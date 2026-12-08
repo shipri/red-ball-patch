@@ -417,6 +417,231 @@ package
          addChild(btn);
       }
       
+      /** The player's name, on the menu: one name, kept, used by every run. */
+      private function addNameButton() : void
+      {
+         var btn:Sprite = new Sprite();
+         var panel:Shape = new Shape();
+         panel.graphics.beginFill(0x0E1A22);
+         panel.graphics.drawRect(0,0,132,24);
+         panel.graphics.endFill();
+         panel.graphics.beginFill(0x2E4453);
+         panel.graphics.drawRect(0,0,132,1);
+         panel.graphics.drawRect(0,23,132,1);
+         panel.graphics.drawRect(0,0,1,24);
+         panel.graphics.drawRect(131,0,1,24);
+         panel.graphics.endFill();
+         panel.graphics.beginFill(0x9BE86A);
+         panel.graphics.drawRect(0,0,3,24);
+         panel.graphics.endFill();
+         btn.addChild(panel);
+         var label:PixLabel = new PixLabel(PixelText.fit(this.nameButtonText(),124,1),1,0xE8EEF2,PixLabel.CENTER);
+         label.x = 68;
+         label.y = 9;
+         label.name = "label";
+         btn.addChild(label);
+         btn.x = 394;
+         btn.y = 360;
+         btn.name = "nameButton";
+         btn.buttonMode = true;
+         btn.mouseChildren = false;
+         btn.addEventListener(MouseEvent.CLICK,this.openNameBox);
+         addChild(btn);
+      }
+
+      private function nameButtonText() : String
+      {
+         return Profile.hasName() ? "NAME: " + Profile.getName().toUpperCase() : "SET NAME";
+      }
+
+      /** A small box to type the name in, with the name it will replace. */
+      public function openNameBox(param1:MouseEvent = null) : void
+      {
+         if(this.getChildByName("nameBox") != null)
+         {
+            return;
+         }
+         var box:Sprite = new Sprite();
+         box.name = "nameBox";
+         var shade:Shape = new Shape();
+         shade.graphics.beginFill(0x000000,0.72);
+         shade.graphics.drawRect(0,0,550,400);
+         shade.graphics.endFill();
+         box.addChild(shade);
+
+         var panel:Shape = new Shape();
+         panel.graphics.beginFill(0x121A21);
+         panel.graphics.drawRect(60,120,430,150);
+         panel.graphics.endFill();
+         panel.graphics.beginFill(0x2E4453);
+         panel.graphics.drawRect(60,120,430,2);
+         panel.graphics.endFill();
+         box.addChild(panel);
+
+         var title:PixLabel = new PixLabel("YOUR NAME",1,0xF2F6F8);
+         title.x = 72;
+         title.y = 132;
+         box.addChild(title);
+
+         var hint:PixLabel = new PixLabel("LETTERS, DIGITS, SPACE, _ - .  UP TO 16",1,0x7F8F9C);
+         hint.x = 72;
+         hint.y = 146;
+         box.addChild(hint);
+
+         var field:TextField = new TextField();
+         try
+         {
+            var fmt:TextFormat = new TextFormat();
+            fmt.font = "Consolas";
+            fmt.size = 14;
+            fmt.color = 0xFFFFFF;
+            field.defaultTextFormat = fmt;
+            field.background = true;
+            field.backgroundColor = 0x05080B;
+            field.border = true;
+            field.borderColor = 0x2E4453;
+            field.selectable = true;
+            field.type = "input";
+            field.maxChars = 16;
+            field.restrict = "A-Za-z0-9 _.-";
+         }
+         catch(e:Error)
+         {
+         }
+         field.x = 72;
+         field.y = 164;
+         field.width = 406;
+         field.height = 24;
+         field.text = Profile.getName();
+         field.name = "nameField";
+         box.addChild(field);
+
+         var note:PixLabel = new PixLabel("",1,0xFFC24A);
+         note.x = 72;
+         note.y = 196;
+         note.name = "nameNote";
+         box.addChild(note);
+
+         var ok:Sprite = this.nameBoxButton("nameOk",72,234,80,20,"SAVE",0x1B6B36);
+         var cancel:Sprite = this.nameBoxButton("nameCancel",160,234,80,20,"CANCEL",0x1E2A33);
+         box.addChild(ok);
+         box.addChild(cancel);
+
+         addChild(box);
+         try
+         {
+            stage.focus = field;
+         }
+         catch(e:Error)
+         {
+         }
+      }
+
+      private function nameBoxButton(param1:String, param2:Number, param3:Number, param4:Number, param5:Number, param6:String, param7:uint) : Sprite
+      {
+         var s:Sprite = new Sprite();
+         var g:Shape = new Shape();
+         g.graphics.beginFill(param7);
+         g.graphics.drawRect(0,0,param4,param5);
+         g.graphics.endFill();
+         s.addChild(g);
+         var l:PixLabel = new PixLabel(param6,1,0xE8EEF2,PixLabel.CENTER);
+         l.x = Math.round(param4 / 2);
+         l.y = Math.round((param5 - 7) / 2);
+         s.addChild(l);
+         s.x = param2;
+         s.y = param3;
+         s.name = param1;
+         s.buttonMode = true;
+         s.mouseChildren = false;
+         s.addEventListener(MouseEvent.CLICK,this.onNameBox);
+         return s;
+      }
+
+      private function onNameBox(param1:MouseEvent) : void
+      {
+         var box:Sprite = this.getChildByName("nameBox") as Sprite;
+         if(box == null)
+         {
+            return;
+         }
+         var s:DisplayObject = param1.currentTarget as DisplayObject;
+         var id:String = s == null ? "" : s.name;
+         if(id == "nameCancel")
+         {
+            this.closeNameBox();
+            return;
+         }
+         if(id != "nameOk")
+         {
+            return;
+         }
+         var field:TextField = box.getChildByName("nameField") as TextField;
+         var why:String = Profile.setName(field == null ? "" : field.text);
+         if(why != null)
+         {
+            var note:PixLabel = box.getChildByName("nameNote") as PixLabel;
+            if(note != null)
+            {
+               try
+               {
+                  note.text = PixelText.fit(why.toUpperCase(),406,1);
+               }
+               catch(e:Error)
+               {
+               }
+            }
+            return;
+         }
+         var btn:Sprite = this.getChildByName("nameButton") as Sprite;
+         if(btn != null)
+         {
+            var label:PixLabel = btn.getChildByName("label") as PixLabel;
+            if(label != null)
+            {
+               // a pixel label is drawn once, so re-lettering it is not always
+               // possible: when it fails, the button is built again instead
+               try
+               {
+                  label.text = PixelText.fit(this.nameButtonText(),124,1);
+                  if(label.text != this.nameButtonText())
+                  {
+                     btn.removeChild(label);
+                  }
+               }
+               catch(e:Error)
+               {
+                  btn.removeChild(label);
+               }
+               if(btn.numChildren < 2)
+               {
+                  var fresh:PixLabel = new PixLabel(PixelText.fit(this.nameButtonText(),124,1),1,0xE8EEF2,PixLabel.CENTER);
+                  fresh.x = 68;
+                  fresh.y = 9;
+                  fresh.name = "label";
+                  btn.addChild(fresh);
+               }
+            }
+         }
+         this.closeNameBox();
+      }
+
+      private function closeNameBox() : void
+      {
+         var box:Sprite = this.getChildByName("nameBox") as Sprite;
+         if(box != null)
+         {
+            removeChild(box);
+         }
+         try
+         {
+            stage.focus = null;
+         }
+         catch(e:Error)
+         {
+         }
+      }
+
       public function openEditor(param1:MouseEvent) : void
       {
          openEditorScreen();
@@ -471,6 +696,7 @@ package
          highscoreButton.addEventListener(MouseEvent.MOUSE_OVER,boxCheckMoveHandler);
          kingLogo1.addEventListener(MouseEvent.CLICK,kingClickHandler);
          addEditorButton();
+         addNameButton();
       }
       
       internal function frame4() : *

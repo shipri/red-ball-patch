@@ -1,0 +1,220 @@
+/**
+ * Red Ball — leaderboard for levels made in the editor.
+ *
+ * One Cloudflare Worker in front of one D1 database.  A run is filed under the
+ * level's own text code, so every level anybody shares gets its own table
+ * without the worker knowing anything about levels.
+ *
+ *   GET  /health                     -> { ok: true }
+ *   GET  /crossdomain.xml            -> the Flash policy that allows the game
+ *   GET  /top?level=<code>&limit=20  -> { level, runs: [{ id, name, time_ms }] }
+ *   GET  /replay?id=<run>            -> { id, level, name, time_ms, replay }
+ *   POST /submit                     -> body: { level, name, time_ms, deaths, replay }
+ *                                       -> { ok: true, id, rank }
+ *
+ * The replay is the balls' positions, one "x,y" pair every few frames, joined
+ * by ";".  It is checked for shape and size here and nothing else: this is a
+ * friendly board, not an anti-cheat service.
+ *
+ * Bindings: DB, a D1 database.  Run schema.sql against it once.
+ */
+
+const MAX_BODY = 96 * 1024;
+const MAX_REPLAY = 80 * 1024;
+const MAX_SAMPLES = 6000;
+const MAX_NAME = 16;
+const MIN_TIME = 1000;
+const MAX_TIME = 3600 * 1000;
+const MAX_LEVEL = 600;
+const LIMIT = 20;
+const THROTTLE_MS = 4000;
+
+const CORS = {
+  "access-control-allow-origin": "*",
+  "access-control-allow-methods": "GET, POST, OPTIONS",
+  "access-control-allow-headers": "content-type",
+  "access-control-max-age": "86400"
+};
+
+function json(body, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...CORS }
+  });
+}
+
+function bad(why, status = 400) {
+  return json({ ok: false, error: why }, status);
+}
+
+/** A level code: what EditorState.toCode makes, lowercased. */
+function cleanLevel(value) {
+  if (typeof value !== "string") return null;
+  const level = value.trim().toLowerCase();
+  if (level.length < 10 || level.length > MAX_LEVEL) return null;
+  if (!/^rb1l[0-9a-z]+$/.test(level)) return null;
+  return level;
+}
+
+/** A name: letters, digits, spaces and _ - . up to 16 characters. */
+function cleanName(value) {
+  if (typeof value !== "string") return null;
+  const name = value.replace(/\s+/g, " ").trim();
+  if (name.length < 1 || name.length > MAX_NAME) return null;
+  if (!/^[\p{L}\p{N}][\p{L}\p{N} _.\-]*$/u.test(name)) return null;
+  return name;
+}
+
+/** The ball's track: "x,y;x,y;..." */
+function cleanReplay(value) {
+  if (typeof value !== "string") return null;
+  const replay = value.trim();
+  if (replay.length < 6 || replay.length > MAX_REPLAY) return null;
+  if (!/^-?\d{1,5}(,-?\d{1,5})?(;-?\d{1,5}(,-?\d{1,5})?)*;?$/.test(replay)) return null;
+  if (replay.split(";").length > MAX_SAMPLES) return null;
+  return replay;
+}
+
+function intIn(value, low, high) {
+  const n = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(n)) return null;
+  const i = Math.round(n);
+  if (i < low || i > high) return null;
+  return i;
+}
+
+function limitOf(value) {
+  const n = intIn(value, 1, LIMIT);
+  return n == null ? 10 : n;
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    const route = url.pathname.replace(/\/+$/, "") || "/";
+
+    if (request.method === "OPTIONS") {
+      return new Response(null, { status: 204, headers: CORS });
+    }
+    // Flash Player asks for this before it will talk to another domain.
+    if (route === "/crossdomain.xml") {
+      return new Response(
+        '<?xml version="1.0"?>\n' +
+          '<!DOCTYPE cross-domain-policy SYSTEM "http://www.adobe.com/xml/dtds/cross-domain-policy.dtd">\n' +
+          '<cross-domain-policy>\n  <allow-access-from domain="*" />\n</cross-domain-policy>\n',
+        { headers: { "content-type": "text/x-cross-domain-policy", "access-control-allow-origin": "*", ...CORS } }
+      );
+    }
+    if (!env || !env.DB) {
+      return bad("no database bound — add a D1 binding named DB", 500);
+    }
+
+    try {
+      if (route === "/" || route === "/health") {
+        return json({ ok: true, service: "red-ball leaderboard", version: 1 });
+      }
+      if (route === "/top" && request.method === "GET") {
+        return await top(url, env);
+      }
+      if (route === "/replay" && request.method === "GET") {
+        return await replay(url, env);
+      }
+      if (route === "/submit" && request.method === "POST") {
+        return await submit(request, env);
+      }
+      return bad("no such thing", 404);
+    } catch (e) {
+      return bad("the board broke: " + (e && e.message ? e.message : String(e)), 500);
+    }
+  }
+};
+
+/** Every player's best run on a level, fastest first. */
+async function top(url, env) {
+  const level = cleanLevel(url.searchParams.get("level"));
+  if (!level) return bad("that is not a level code");
+  const limit = limitOf(url.searchParams.get("limit"));
+
+  // Each name once, on its fastest run -- and that run's own id, so WATCH
+  // shows the replay the time belongs to.
+  const { results } = await env.DB.prepare(
+    "SELECT id, name, time_ms FROM (" +
+      "SELECT id, name, time_ms, " +
+      "ROW_NUMBER() OVER (PARTITION BY name ORDER BY time_ms ASC, id ASC) AS place " +
+      "FROM runs WHERE level = ?" +
+      ") WHERE place = 1 ORDER BY time_ms ASC, name ASC LIMIT ?"
+  )
+    .bind(level, limit)
+    .all();
+
+  return json({ ok: true, level, runs: results || [] });
+}
+
+async function replay(url, env) {
+  const id = intIn(url.searchParams.get("id"), 1, Number.MAX_SAFE_INTEGER);
+  if (id == null) return bad("which run?");
+  const row = await env.DB.prepare("SELECT id, level, name, time_ms, deaths, replay FROM runs WHERE id = ?")
+    .bind(id)
+    .first();
+  if (!row) return bad("no such run", 404);
+  return json({ ok: true, id: row.id, level: row.level, name: row.name, time_ms: row.time_ms, deaths: row.deaths, replay: row.replay });
+}
+
+async function submit(request, env) {
+  const text = await request.text();
+  if (text.length > MAX_BODY) return bad("that is too big", 413);
+
+  let body;
+  try {
+    body = JSON.parse(text);
+  } catch (e) {
+    return bad("that is not JSON");
+  }
+
+  const level = cleanLevel(body.level);
+  const name = cleanName(body.name);
+  const time = intIn(body.time_ms, MIN_TIME, MAX_TIME);
+  const deaths = intIn(body.deaths == null ? 0 : body.deaths, 0, 999);
+  const replayText = cleanReplay(body.replay);
+  const client = typeof body.client === "string" ? body.client.slice(0, 40) : "";
+
+  if (!level) return bad("that is not a level code");
+  if (!name) return bad("a name is 1 to 16 letters, spaces, _ - or .");
+  if (time == null) return bad("that time makes no sense");
+  if (replayText == null) return bad("that replay makes no sense");
+  if (deaths == null) return bad("deaths?");
+
+  const ip = request.headers.get("cf-connecting-ip") || "";
+  const now = Date.now();
+
+  // One submission every few seconds is all a person needs.
+  const gate = await env.DB.prepare("SELECT at FROM throttle WHERE who = ?").bind(ip || name).first();
+  if (gate && now - Number(gate.at) < THROTTLE_MS) {
+    return bad("easy — wait a few seconds", 429);
+  }
+
+  const inserted = await env.DB.prepare(
+    "INSERT INTO runs (level, name, time_ms, deaths, replay, client, ip, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+  )
+    .bind(level, name, time, deaths, replayText, client, ip ? ip.slice(0, 64) : null, now)
+    .run();
+
+  await env.DB.prepare(
+    "INSERT INTO throttle (who, at) VALUES (?, ?) " +
+      "ON CONFLICT(who) DO UPDATE SET at = excluded.at"
+  )
+    .bind(ip || name, now)
+    .run();
+
+  const id = inserted && inserted.meta ? inserted.meta.last_row_id : null;
+
+  // Where it sits: one better than the number of players who are faster.
+  const faster = await env.DB.prepare(
+    "SELECT COUNT(DISTINCT name) AS n FROM runs WHERE level = ? AND time_ms < ?"
+  )
+    .bind(level, time)
+    .first();
+  const rank = (faster && Number(faster.n) || 0) + 1;
+
+  return json({ ok: true, id, rank });
+}

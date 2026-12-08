@@ -1,0 +1,22 @@
+-- Red Ball leaderboard: one table of runs, one of throttles.
+-- Paste this into the D1 console for the database the worker is bound to.
+
+CREATE TABLE IF NOT EXISTS runs (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  level      TEXT    NOT NULL,
+  name       TEXT    NOT NULL,
+  time_ms    INTEGER NOT NULL,
+  deaths     INTEGER NOT NULL DEFAULT 0,
+  replay     TEXT    NOT NULL,
+  client     TEXT,
+  ip         TEXT,
+  created_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_runs_level_time ON runs (level, time_ms);
+CREATE INDEX IF NOT EXISTS idx_runs_level_name ON runs (level, name);
+
+CREATE TABLE IF NOT EXISTS throttle (
+  who TEXT PRIMARY KEY,
+  at  INTEGER NOT NULL
+);

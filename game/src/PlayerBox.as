@@ -30,6 +30,7 @@ package
          var _loc6_:b2CircleDef = null;
          testPoints = new Array();
          super();
+         name = "playerBall";
          _loc5_ = new b2BodyDef();
          _loc6_ = new b2CircleDef();
          m_worldIn = param3;

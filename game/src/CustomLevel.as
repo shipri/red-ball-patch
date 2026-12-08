@@ -31,12 +31,59 @@ package
       private var killers:Array = [];
       private var movers:Array = [];
       private var started:Number = 0;
+      private var frames:int = 0;
+      private var finished:Boolean = false;
+      private var watchLabel:PixLabel;
 
       public function CustomLevel()
       {
          super();
          this.started = getTimer();
          this.Build(EditorState.layout);
+         if(Replay.isWatching())
+         {
+            this.watchLabel = new PixLabel(PixelText.fit("REPLAY  " + Replay.watchingName.toUpperCase() + "  " + Replay.clock(Replay.watchingTime),240,1),1,0x9BE86A);
+            this.watchLabel.y = this.playerBox.y - 34;
+            this.m_sprite.addChild(this.watchLabel);
+         }
+         else
+         {
+            Replay.startRecording();
+         }
+      }
+
+      /** Crossing the line: the run is filed, unless this is somebody's replay. */
+      override public function PlayerWin() : void
+      {
+         super.PlayerWin();
+         if(this.finished || Replay.isWatching())
+         {
+            return;
+         }
+         this.finished = true;
+         if(this.frames < 30)
+         {
+            return;
+         }
+         var ms:int = Math.round(this.frames / 30 * 1000);
+         var path:String = Replay.encoded();
+         if(!Profile.hasName())
+         {
+            Board.notice = "FINISHED IN " + Replay.clock(ms) + " -- SET A NAME ON THE MENU TO GET ON THE BOARD";
+            return;
+         }
+         Board.notice = "SENDING YOUR RUN...";
+         Board.submit(EditorState.toCode(),Profile.getName(),ms,0,path,function(param1:Boolean, param2:Object):void
+         {
+            if(param1 && param2 != null)
+            {
+               Board.notice = "ON THE BOARD AT " + int(param2.rank) + " -- " + Replay.clock(ms);
+            }
+            else
+            {
+               Board.notice = "FINISHED IN " + Replay.clock(ms) + " -- COULD NOT SEND IT";
+            }
+         });
       }
 
       private function Build(param1:Array) : void
@@ -193,6 +240,32 @@ package
        * is measured from where the part was put, and is as long as the part is
        * wide (or tall, for one that goes up and down).
        */
+      /** A replay's ball: put it where the run had it, and let go of it. */
+      private function Pose() : void
+      {
+         if(this.playerBox == null || this.playerBox.body == null)
+         {
+            return;
+         }
+         var point:Array = Replay.next();
+         if(point == null)
+         {
+            point = Replay.last();
+         }
+         if(point == null)
+         {
+            return;
+         }
+         var x:Number = Number(point[0]);
+         var y:Number = Number(point[1]);
+         this.playerBox.body.SetXForm(new b2Vec2(x / Level.m_physScale,y / Level.m_physScale),0);
+         this.playerBox.body.SetLinearVelocity(new b2Vec2(0,0));
+         if(this.watchLabel != null)
+         {
+            this.watchLabel.y = y - 34;
+         }
+      }
+
       private function Drive(param1:Number) : void
       {
          var i:int = 0;
@@ -247,12 +320,22 @@ package
 
       override public function Update(param1:Event) : void
       {
+         if(Replay.isWatching())
+         {
+            this.Pose();
+         }
          this.Drive(STEP);
          super.Update(param1);
          if(!this.playerBox.IsLive())
          {
             return;
          }
+         if(Replay.isWatching())
+         {
+            return;
+         }
+         this.frames++;
+         Replay.sample(this.playerBox.x,this.playerBox.y);
          if(this.playerBox.y > 900)
          {
             PlayerDie();

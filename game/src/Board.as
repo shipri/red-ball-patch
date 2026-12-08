@@ -1,0 +1,192 @@
+package
+{
+   import flash.events.Event;
+   import flash.events.TimerEvent;
+   import flash.net.URLLoader;
+   import flash.net.URLRequest;
+   import flash.utils.Timer;
+
+   /**
+    * The leaderboard, as seen from the game.
+    *
+    * Three calls: what the board looks like for a level, one run's replay, and
+    * a run to file.  Every call answers through a callback with
+    * (ok, data) and always answers -- a player with no network, a worker that
+    * is asleep or a CORS mistake all come back as ok = false with a reason,
+    * so a screen can say so instead of hanging.
+    *
+    * The URL is one constant: paste the workers.dev address here.
+    */
+   public class Board
+   {
+      /** Where the worker lives. */
+      public static const URL:String = "https://redball1.meguminnn.workers.dev";
+
+      public static const TIMEOUT_MS:int = 9000;
+
+      /** The last thing the board had to say, for a screen to show. */
+      public static var notice:String = "";
+      public static const CLIENT:String = "redball-swf";
+
+      /** The top runs on a level: [{ id, name, time_ms }, ...] */
+      public static function top(param1:String, param2:int, param3:Function) : void
+      {
+         var level:String = param1 == null ? "" : param1.toLowerCase();
+         get("/top?level=" + encodeURIComponent(level) + "&limit=" + param2,function(param1:Boolean, param2:Object):void
+         {
+            var runs:Array = param1 && param2 != null && param2.runs is Array ? param2.runs as Array : [];
+            param3(param1,runs,param2 == null ? null : String(param2.error == null ? "" : param2.error));
+         });
+      }
+
+      /** One run, replay and all: { level, name, time_ms, replay } */
+      public static function run(param1:int, param2:Function) : void
+      {
+         getReplay(param1,param2);
+      }
+
+      private static function getReplay(param1:int, param2:Function) : void
+      {
+         var ask:Function = param2;
+         var id:int = param1;
+         get("/replay?id=" + id,function(param1:Boolean, param2:Object):void
+         {
+            ask(param1,param2);
+         });
+      }
+
+      /** File a run.  data: { id, rank } */
+      public static function submit(param1:String, param2:String, param3:int, param4:int, param5:String, param6:Function) : void
+      {
+         var body:Object = {
+            "level":String(param1).toLowerCase(),
+            "name":param2,
+            "time_ms":param3,
+            "deaths":param4,
+            "replay":param5,
+            "client":CLIENT
+         };
+         post("/submit",Json.stringify(body),param6);
+      }
+
+      private static function get(param1:String, param2:Function) : void
+      {
+         send(param1,false,null,param2);
+      }
+
+      private static function post(param1:String, param2:String, param3:Function) : void
+      {
+         send(param1,true,param2,param3);
+      }
+
+      /**
+       * One request.  The callback takes (ok, object); object is whatever the
+       * worker answered, or { error } when there was no answer at all.
+       */
+      private static function send(param1:String, param2:Boolean, param3:String, param4:Function) : void
+      {
+         var loader:* = null;
+         var done:Boolean = false;
+         var timer:Timer = null;
+
+         var finish:Function = function(param1:Boolean, param2:Object):void
+         {
+            if(done)
+            {
+               return;
+            }
+            done = true;
+            if(timer != null)
+            {
+               try
+               {
+                  timer.stop();
+               }
+               catch(e:Error)
+               {
+               }
+            }
+            if(loader != null)
+            {
+               try
+               {
+                  loader.close();
+               }
+               catch(e2:Error)
+               {
+               }
+               loader.removeEventListener("complete",onLoad);
+               loader.removeEventListener("ioError",onFail);
+               loader.removeEventListener("securityError",onFail);
+            }
+            param4(param1,param2);
+         };
+
+         var onLoad:Function = function(param1:Event):void
+         {
+            var text:String = "";
+            try
+            {
+               text = String(loader.data);
+            }
+            catch(e:Error)
+            {
+               text = "";
+            }
+            var parsed:* = null;
+            try
+            {
+               parsed = Json.parse(text);
+            }
+            catch(e3:Error)
+            {
+               parsed = null;
+            }
+            if(parsed == null || !(parsed is Object))
+            {
+               finish(false,{"error":"the board answered something odd"});
+               return;
+            }
+            if(parsed.ok == false)
+            {
+               finish(false,parsed);
+               return;
+            }
+            finish(true,parsed);
+         };
+
+         var onFail:Function = function(param1:Event):void
+         {
+            finish(false,{"error":"could not reach the board"});
+         };
+
+         try
+         {
+            var request:* = new URLRequest(URL + param1);
+            request.method = param2 ? "POST" : "GET";
+            if(param2)
+            {
+               request.data = param3 == null ? "" : param3;
+               request.contentType = "application/json";
+            }
+            loader = new URLLoader();
+            loader.dataFormat = "text";
+            loader.addEventListener("complete",onLoad);
+            loader.addEventListener("ioError",onFail);
+            loader.addEventListener("securityError",onFail);
+            loader.load(request);
+
+            timer = new Timer(TIMEOUT_MS,1);
+            timer.addEventListener(TimerEvent.TIMER,function(param1:TimerEvent):void
+            {
+               finish(false,{"error":"the board took too long"});
+            });
+            timer.start();
+         }
+         catch(e:Error)
+         {
+            finish(false,{"error":"this player cannot reach the network"});
+         }
+      }
+   }
+}

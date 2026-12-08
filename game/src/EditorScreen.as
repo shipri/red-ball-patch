@@ -248,6 +248,7 @@ package
          this.addButton("load",376,3,34,14,"LOAD",0x1E2A33);
          this.addButton("clear",414,3,26,14,"CLR",0x5A2A2A);
          this.addButton("exit",444,3,32,14,"EXIT",0x1E2A33);
+         this.addButton("ranks",480,3,42,14,"RANKS",0x24313C);
 
          this.statusLeft = new PixLabel("",1,0xE0E6EC);
          this.statusLeft.x = 4;
@@ -907,6 +908,10 @@ package
          else if(id == "exit")
          {
             this.exit();
+         }
+         else if(id == "ranks")
+         {
+            this.openRanks();
          }
          else if(id == "snap")
          {
@@ -2418,6 +2423,19 @@ package
             this.parent.removeChild(this);
          }
          this.preloader.gotoAndStop("game");
+      }
+
+      /** The board for this level, in place of the editor. */
+      private function openRanks() : void
+      {
+         EditorState.save();
+         Replay.stopWatching();
+         this.unhook();
+         if(this.parent != null)
+         {
+            this.parent.removeChild(this);
+         }
+         this.preloader.addChild(new RanksScreen(this.preloader));
       }
 
       private function exit() : void

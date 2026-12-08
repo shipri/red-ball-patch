@@ -1,0 +1,71 @@
+# Leaderboard
+
+One Cloudflare Worker, one D1 database. No dependencies, no build step, no
+account for the players.
+
+```
+GET  /health                        { ok: true }
+GET  /top?level=<code>&limit=10     { ok, level, runs: [{ id, name, time_ms }] }
+GET  /replay?id=<run>               { ok, id, level, name, time_ms, deaths, replay }
+POST /submit                        { level, name, time_ms, deaths, replay, client } -> { ok, id, rank }
+GET  /crossdomain.xml               the policy Flash Player asks for
+```
+
+A run is filed under the level's own text code (`RB1L...`, lowercased), so a
+level that is shared at all gets its own board without the worker knowing
+anything about levels.  Each name appears once, on its fastest run, and the
+row carries that run's id so WATCH plays back the run the time belongs to.
+
+## Deploying it by hand (what to do on the dashboard)
+
+1. **D1** → *Create database* → name it `redball` (or anything).
+   Open it, tab *Console*, paste the whole of [`schema.sql`](schema.sql), *Run*.
+2. **Workers & Pages** → *Create* → *Worker* → name it `redball1` (the name
+   decides the address: `redball1.<your-subdomain>.workers.dev`).
+   *Edit code*, select everything in the editor, replace it with the whole of
+   [`worker.js`](worker.js), *Deploy*.
+3. In that worker, **Settings** → *Bindings* → *Add binding* → **D1 database**,
+   variable name `DB`, pick the database from step 1, *Save*.
+4. Open `https://<worker>.workers.dev/health` -- it should say
+   `{"ok":true,...}`.  (Too many redirects usually means the address is wrong;
+   `no database bound` means step 3 was skipped or the name is not `DB`.)
+5. Put that address in `game/src/Board.as` (`URL`) and rebuild.  The game
+   needs nothing else: `GET /top`, then `GET /replay` for what it watches,
+   then `POST /submit` when a run finishes.
+
+`/crossdomain.xml` allows any origin, because the game is a SWF that people
+run from wherever they happen to keep it.
+
+## The tables
+
+`runs` -- one row per submission: level code, name, `time_ms`, `deaths`, the
+replay text, a client tag, the IP (for easing only) and the time filed.
+`throttle` -- one row per IP: when it last submitted, so a run cannot be
+filed four times a second.
+
+## Trying it without Cloudflare
+
+`worker.js` only needs a D1-shaped `env.DB` (`prepare`, `bind`, `all`,
+`first`, `run`), so it can be exercised against SQLite in Node:
+
+```js
+import { DatabaseSync } from "node:sqlite";
+const db = new DatabaseSync(":memory:");
+db.exec(schemaSql);
+const env = { DB: { prepare(sql) { const st = () => db.prepare(sql); return { bind: (...a) => ({
+  all: async () => ({ results: st().all(...a) }),
+  first: async () => st().get(...a) ?? null,
+  run: async () => { const i = st().run(...a); return { meta: { last_row_id: Number(i.lastInsertRowid) } }; }
+}) }; } } };
+const res = await worker.fetch(new Request("https://x/top?level=rb1l3001egekfeek00eeen00g00yc"), env);
+```
+
+## Worth knowing
+
+- Times under a second are refused; a real run is never that quick.
+- The throttle is per IP, four seconds apart, and the board never refuses
+  reading.
+- The replay is checked for shape and size (at most 6000 samples, 80 KB) and
+  nothing else.  This is a friendly board, not an anti-cheat service: a run
+  that lies about its time still has to carry a plausible path, and anyone can
+  watch it.

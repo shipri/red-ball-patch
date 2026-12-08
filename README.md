@@ -63,6 +63,9 @@ byte.
 | `tools/playerglobal.abc` | Flash Player 11.9 `playerglobal`, merged into one ABC, imported by every compile |
 | `game/src/DiscordRPC.as` | Discord rich presence: a WebSocket client for the desktop client's local RPC server, and the RPC protocol on top |
 | `game/src/ClientConfig.as` | the Discord application id, in one place |
+| `leaderboard/worker.js` | the leaderboard: one Cloudflare Worker, one D1 database |
+| `leaderboard/schema.sql` | the two tables that worker needs |
+| `game/src/Board.as` | the game's side of it: the worker's URL, and three calls |
 
 ## Discord rich presence
 
@@ -86,6 +89,31 @@ time as the flashvar `discord_id=<id>` -- which is what an embed does and
 needs no rebuild.  The application must list `http://localhost` among its
 RPC origins, or the client will refuse the connection.  Set the id to "0" and
 nothing is attempted.
+
+## Leaderboard
+
+Levels made in the editor get a board of their own, filed under the level's
+text code -- share a level by its code and nothing else needs to be said: the
+code *is* the key.  Runs carry a name, a time and the ball's path, so any row
+can be watched back.
+
+On the main menu, **NAME** sets the one name every run is filed under (kept in
+a `SharedObject`, so it is asked for once).  In the editor, **RANKS** in the top
+bar asks the board for this level's fastest runs; **WATCH** on a row fetches
+that run's replay, rebuilds the level from its code and plays the ball along
+the recorded path.  Finishing a run in a playtest submits it quietly -- no name
+set, no submission, and nothing at all happens if the network is missing.
+
+The replay is positions, not keypresses: a sample of the ball's `x,y` every
+third frame, `"x,y;x,y;..."`.  Positions are what happened, so a replay plays
+the same on any machine, whatever the physics does there; a long run is a few
+kilobytes.
+
+`leaderboard/worker.js` is the whole server: `GET /top`, `GET /replay`,
+`POST /submit`, `GET /health` and the Flash policy at `/crossdomain.xml`, with
+per-IP easing and a schema of two tables.  `leaderboard/README.md` has the
+deploy as five steps.  Its URL lives in one place, `Board.URL`, in
+`game/src/Board.as`.
 
 ## Level editor
 
