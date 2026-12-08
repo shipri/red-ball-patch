@@ -9,7 +9,9 @@ package
    import flash.events.KeyboardEvent;
    import flash.events.MouseEvent;
    import flash.geom.Rectangle;
+   import flash.display.Stage;
    import flash.media.SoundMixer;
+   import flash.media.SoundTransform;
    import flash.net.FileFilter;
    import flash.net.FileReference;
    import flash.system.System;
@@ -38,11 +40,11 @@ package
       private static const W:int = 550;
       private static const H:int = 400;
       private static const BAR:int = 22;
-      private static const PAL_W:int = 148;
+      private static const PAL_W:int = 130;
       private static const STATUS_Y:int = 378;
       private static const ROW_H:int = 22;
-      private static const ROWS:int = 13;
-      private static const PAL_TOP:int = 60;
+      private static const ROWS:int = 12;
+      private static const PAL_TOP:int = 74;
       private static const GRID:int = 10;
       private static const STEP:Number = 15;
 
@@ -86,6 +88,13 @@ package
       private var pageLabel:PixLabel;
       private var toolLabel:PixLabel;
       private var toolButton:Sprite;
+      private var snapButton:Sprite;
+      private var searchBox:TextField;
+      private var search:String = "";
+      private var redoStack:Array = [];
+      private var snap:Boolean = true;
+      private var lastWheel:Number = 0;
+      private var stageRef:Stage = null;
       private var modal:Sprite;
       private var modalCode:TextField;
       private var modalIsInput:Boolean = false;
@@ -215,16 +224,19 @@ package
          title.y = 8;
          addChild(title);
 
-         this.addButton("zoomout",176,3,18,16,"-",0x1E2A33);
-         this.addButton("fit",196,3,26,16,"FIT",0x1E2A33);
-         this.addButton("zoomin",224,3,18,16,"+",0x1E2A33);
-         this.toolButton = this.addButton("tool",248,3,40,16,"PLACE",0x1E2A33);
-         this.addButton("pal",292,3,32,16,"PAL",0x1E2A33);
-         this.addButton("play",328,3,36,16,"PLAY",0x1B6B36);
-         this.addButton("save",368,3,36,16,"SAVE",0x1E2A33);
-         this.addButton("load",408,3,36,16,"LOAD",0x1E2A33);
-         this.addButton("clear",448,3,32,16,"CLR",0x5A2A2A);
-         this.addButton("exit",484,3,40,16,"EXIT",0x1E2A33);
+         this.addButton("zoomout",104,3,16,16,"-",0x1E2A33);
+         this.addButton("fit",122,3,24,16,"FIT",0x1E2A33);
+         this.addButton("zoomin",148,3,16,16,"+",0x1E2A33);
+         this.toolButton = this.addButton("tool",168,3,38,16,"PLACE",0x1E2A33);
+         this.addButton("pal",208,3,28,16,"PAL",0x1E2A33);
+         this.snapButton = this.addButton("snap",238,3,34,16,"SNAP",0x1E2A33);
+         this.addButton("undo",274,3,32,16,"UNDO",0x1E2A33);
+         this.addButton("redo",308,3,32,16,"REDO",0x1E2A33);
+         this.addButton("play",342,3,36,16,"PLAY",0x1B6B36);
+         this.addButton("save",380,3,36,16,"SAVE",0x1E2A33);
+         this.addButton("load",418,3,36,16,"LOAD",0x1E2A33);
+         this.addButton("clear",456,3,30,16,"CLR",0x5A2A2A);
+         this.addButton("exit",488,3,38,16,"EXIT",0x1E2A33);
 
          this.statusLeft = new PixLabel("",1,0xE0E6EC);
          this.statusLeft.x = 6;
@@ -290,7 +302,7 @@ package
          var i:int = 0;
          while(i < 6)
          {
-            var chip:Sprite = this.button("c:" + i,4 + (i % 3) * 47,26 + int(i / 3) * 16,44,14,String(CAT_SHORT[i]),0x16212A);
+            var chip:Sprite = this.button("c:" + i,4 + (i % 3) * 42,24 + int(i / 3) * 16,40,14,String(CAT_SHORT[i]),0x16212A);
             this.chipLayer.addChild(chip);
             var dot:Shape = new Shape();
             dot.graphics.beginFill(uint(CAT_COLOURS[i]));
@@ -301,6 +313,26 @@ package
             i++;
          }
          this.positionChips();
+
+         var fmt:TextFormat = new TextFormat();
+         fmt.font = "Consolas";
+         fmt.size = 10;
+         fmt.color = 0xDDE6EC;
+         this.searchBox = new TextField();
+         this.searchBox.defaultTextFormat = fmt;
+         this.searchBox.background = true;
+         this.searchBox.backgroundColor = 0x05080B;
+         this.searchBox.border = true;
+         this.searchBox.borderColor = 0x2E4453;
+         this.searchBox.x = 4;
+         this.searchBox.y = 57;
+         this.searchBox.width = PAL_W - 8;
+         this.searchBox.height = 16;
+         this.searchBox.type = TextFieldType.INPUT;
+         this.searchBox.text = "";
+         this.searchBox.name = "search";
+         this.searchBox.addEventListener(Event.CHANGE,this.onSearch);
+         this.palette.addChild(this.searchBox);
 
          this.rowsLayer = new Sprite();
          this.palette.addChild(this.rowsLayer);
@@ -422,6 +454,24 @@ package
          {
             this.exit();
          }
+         else if(id == "snap")
+         {
+            this.snap = !this.snap;
+            var l:PixLabel = this.snapButton.getChildByName("label") as PixLabel;
+            if(l != null)
+            {
+               l.text = this.snap ? "SNAP" : "FREE";
+               l.colourOf(this.snap ? 0xE8EEF2 : 0xFFC24A);
+            }
+         }
+         else if(id == "undo")
+         {
+            this.undo();
+         }
+         else if(id == "redo")
+         {
+            this.redo();
+         }
          else if(id == "prev")
          {
             this.page--;
@@ -465,6 +515,22 @@ package
 
       // ---- the palette ------------------------------------------------------
 
+      private function onSearch(param1:Event) : void
+      {
+         this.search = this.searchBox == null ? "" : this.searchBox.text.toLowerCase();
+         this.rebuildView();
+      }
+
+      private function matches(param1:Object) : Boolean
+      {
+         if(this.search == "")
+         {
+            return true;
+         }
+         var name:String = param1.special == null ? String(EditorBlocks.ALL[int(param1.block)].n) : (param1.special == "start" ? "ball start" : "exit goal");
+         return name.toLowerCase().indexOf(this.search) >= 0;
+      }
+
       private function rebuildView() : void
       {
          this.view = [];
@@ -472,7 +538,7 @@ package
          while(i < this.entries.length)
          {
             var e:Object = this.entries[i];
-            if(this.category == CAT_ALL || e.special != null || int(e.cat) == this.category)
+            if((this.category == CAT_ALL || e.special != null || int(e.cat) == this.category) && this.matches(e))
             {
                this.view.push(e);
             }
@@ -580,7 +646,7 @@ package
          }
 
          var name:String = e.special != null ? (e.special == "start" ? "BALL START" : "EXIT") : String(EditorBlocks.ALL[int(e.block)].n);
-         var l:PixLabel = new PixLabel(PixelText.fit(name,94,1),1,0xE8EEF2);
+         var l:PixLabel = new PixLabel(PixelText.fit(name,80,1),1,0xE8EEF2);
          l.x = 42;
          l.y = param2 + 8;
          row.addChild(l);
@@ -742,22 +808,43 @@ package
 
       private function snapX(param1:Number) : Number
       {
-         return Math.round(this.toWorldX(param1) / GRID) * GRID;
+         var v:Number = this.toWorldX(param1);
+         return this.snap ? Math.round(v / GRID) * GRID : Math.round(v);
       }
 
       private function snapY(param1:Number) : Number
       {
-         return Math.round(this.toWorldY(param1) / GRID) * GRID;
+         var v:Number = this.toWorldY(param1);
+         return this.snap ? Math.round(v / GRID) * GRID : Math.round(v);
+      }
+
+      /**
+       * A world point in the "quantised" form the text code carries: tens of
+       * pixels, and rounded here so the code and the level agree.
+       */
+      private function quant(param1:Number) : Number
+      {
+         return Math.round(param1 / 10) * 10;
       }
 
       private function setZoom(param1:Number) : void
       {
-         var z:Number = Math.max(0.3,Math.min(2.5,param1));
-         var wx:Number = this.toWorldX(this.canvasX + this.canvasW / 2);
-         var wy:Number = this.toWorldY(this.canvasY + this.canvasH / 2);
+         this.zoomAt(param1,this.canvasX + this.canvasW / 2,this.canvasY + this.canvasH / 2);
+      }
+
+      /** Zoom, keeping the level point under (sx,sy) where it is on screen. */
+      private function zoomAt(param1:Number, param2:Number, param3:Number) : void
+      {
+         var z:Number = Math.max(0.3,Math.min(3,param1));
+         if(z == this.zoom)
+         {
+            return;
+         }
+         var wx:Number = this.toWorldX(param2);
+         var wy:Number = this.toWorldY(param3);
          this.zoom = z;
-         this.camX = wx - this.canvasW / 2 / z;
-         this.camY = wy - this.canvasH / 2 / z;
+         this.camX = wx - (param2 - this.canvasX) / z;
+         this.camY = wy - (param3 - this.canvasY) / z;
          this.updateCamera();
       }
 
@@ -1004,6 +1091,17 @@ package
          {
             return;
          }
+         // A click on the level takes the keyboard back from the search box.
+         try
+         {
+            if(stage != null && stage.focus is TextField)
+            {
+               stage.focus = null;
+            }
+         }
+         catch(e:Error)
+         {
+         }
          if(this.mouseX < this.canvasX || this.mouseX > this.canvasX + this.canvasW)
          {
             return;
@@ -1138,18 +1236,38 @@ package
          {
             return;
          }
-         if(d > 0)
+         if(d == 0)
          {
-            this.setZoom(this.zoom / 1.15);
+            return;
          }
-         else if(d < 0)
+         var now:Number = new Date().time;
+         if(now - this.lastWheel < 40)
          {
-            this.setZoom(this.zoom * 1.15);
+            return;
+         }
+         this.lastWheel = now;
+         this.zoomAt(d > 0 ? this.zoom / 1.25 : this.zoom * 1.25,this.mouseX,this.mouseY);
+      }
+
+      /** Whether a text field has the keyboard, as the search box and the code box do. */
+      private function typing() : Boolean
+      {
+         try
+         {
+            return stage != null && stage.focus is TextField;
+         }
+         catch(e:Error)
+         {
+            return false;
          }
       }
 
       private function onKeyDown(param1:KeyboardEvent) : void
       {
+         if(this.modal == null && this.typing())
+         {
+            return;
+         }
          if(this.modal != null)
          {
             if(param1.keyCode == Keyboard.ESCAPE)
@@ -1260,10 +1378,25 @@ package
             this.updateStatus("nothing to undo");
             return;
          }
+         this.redoStack.push(EditorState.cloneLayout());
          EditorState.layout = this.undoStack.pop() as Array;
          this.rebuild();
          EditorState.save();
          this.updateStatus("undone");
+      }
+
+      private function redo() : void
+      {
+         if(this.redoStack.length == 0)
+         {
+            this.updateStatus("nothing to redo");
+            return;
+         }
+         this.undoStack.push(EditorState.cloneLayout());
+         EditorState.layout = this.redoStack.pop() as Array;
+         this.rebuild();
+         EditorState.save();
+         this.updateStatus("redone");
       }
 
       private function rotateHovered(param1:Number) : void
@@ -1601,17 +1734,23 @@ package
          }
          if(param1 != null)
          {
-            this.statusLeft.text = param1;
+            this.statusLeft.text = PixelText.fit(param1,260,1);
          }
          else if(EditorState.layout.length > 0 && this.groundUnder(EditorState.startX,EditorState.startY) == null)
          {
-            this.statusLeft.text = "NO GROUND UNDER THE BALL START -- PLAY will drop it over a block for you";
+            this.statusLeft.text = PixelText.fit("NO GROUND UNDER THE BALL -- PLAY drops it over a block",260,1);
          }
          else
          {
-            this.statusLeft.text = this.describe();
+            this.statusLeft.text = PixelText.fit(this.describe(),260,1);
          }
-         this.statusRight.text = EditorState.layout.length + " BLOCKS   POINT AT A BLOCK: R TURN  C COPY  DEL ERASE   ARROWS/RIGHT DRAG: MOVE THE VIEW";
+         var right:String = EditorState.layout.length + " BLOCKS    SNAP " + (this.snap ? "ON" : "OFF") + "    R TURN   C COPY   DEL ERASE";
+         var room:Number = W - 12 - PixelText.measure(this.statusLeft.text,1) - 12;
+         if(PixelText.measure(right,1) > room)
+         {
+            right = EditorState.layout.length + " BLOCKS";
+         }
+         this.statusRight.text = right;
       }
 
       private function describe() : String
@@ -1671,20 +1810,15 @@ package
       {
          this.open = true;
          addEventListener(Event.ENTER_FRAME,this.onFrame);
-         try
+         this.stageRef = stage;
+         this.mute(true);
+         if(this.stageRef != null)
          {
-            SoundMixer.stopAll();
-         }
-         catch(e:Error)
-         {
-         }
-         if(stage != null)
-         {
-            stage.addEventListener(KeyboardEvent.KEY_DOWN,this.onKeyDown);
-            stage.addEventListener(KeyboardEvent.KEY_UP,this.onKeyUp);
-            stage.addEventListener(MouseEvent.MOUSE_UP,this.onStageUp);
-            stage.addEventListener(MouseEvent.MOUSE_MOVE,this.onStageMove);
-            stage.showDefaultContextMenu = false;
+            this.stageRef.addEventListener(KeyboardEvent.KEY_DOWN,this.onKeyDown);
+            this.stageRef.addEventListener(KeyboardEvent.KEY_UP,this.onKeyUp);
+            this.stageRef.addEventListener(MouseEvent.MOUSE_UP,this.onStageUp);
+            this.stageRef.addEventListener(MouseEvent.MOUSE_MOVE,this.onStageMove);
+            this.stageRef.showDefaultContextMenu = false;
          }
          this.fit();
       }
@@ -1693,13 +1827,56 @@ package
       {
          this.open = false;
          removeEventListener(Event.ENTER_FRAME,this.onFrame);
-         if(stage != null)
+         this.unhook();
+      }
+
+      /**
+       * Let go of the stage.  It has to be the reference kept from when we
+       * were added: by the time REMOVED_FROM_STAGE arrives the stage is
+       * already gone from this object, and the listeners would stay on it and
+       * answer the game's keys.
+       */
+      private function unhook() : void
+      {
+         if(this.stageRef != null)
          {
-            stage.removeEventListener(KeyboardEvent.KEY_DOWN,this.onKeyDown);
-            stage.removeEventListener(KeyboardEvent.KEY_UP,this.onKeyUp);
-            stage.removeEventListener(MouseEvent.MOUSE_UP,this.onStageUp);
-            stage.removeEventListener(MouseEvent.MOUSE_MOVE,this.onStageMove);
-            stage.showDefaultContextMenu = true;
+            this.stageRef.removeEventListener(KeyboardEvent.KEY_DOWN,this.onKeyDown);
+            this.stageRef.removeEventListener(KeyboardEvent.KEY_UP,this.onKeyUp);
+            this.stageRef.removeEventListener(MouseEvent.MOUSE_UP,this.onStageUp);
+            this.stageRef.removeEventListener(MouseEvent.MOUSE_MOVE,this.onStageMove);
+            this.stageRef.showDefaultContextMenu = true;
+            try
+            {
+               if(this.stageRef.focus is TextField)
+               {
+                  this.stageRef.focus = null;
+               }
+            }
+            catch(e:Error)
+            {
+            }
+            this.stageRef = null;
+         }
+         this.mute(false);
+      }
+
+      /** Silence while the editor is open: the palette's blocks have their own sounds. */
+      private function mute(param1:Boolean) : void
+      {
+         try
+         {
+            if(param1)
+            {
+               SoundMixer.stopAll();
+               SoundMixer.soundTransform = new SoundTransform(0,0);
+            }
+            else
+            {
+               SoundMixer.soundTransform = new SoundTransform(1,0);
+            }
+         }
+         catch(e:Error)
+         {
          }
       }
 
@@ -1718,6 +1895,7 @@ package
          }
          this.fixStart();
          Preloader.startLevelNum = EditorState.LEVEL_ID;
+         this.unhook();
          if(this.parent != null)
          {
             this.parent.removeChild(this);
@@ -1728,6 +1906,7 @@ package
       private function exit() : void
       {
          EditorState.save();
+         this.unhook();
          if(this.parent != null)
          {
             this.parent.removeChild(this);

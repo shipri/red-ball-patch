@@ -2,6 +2,7 @@ package
 {
    import flash.display.DisplayObject;
    import flash.display.MovieClip;
+   import flash.events.Event;
    import Levels.Level;
    import Levels.Level_1;
    import Levels.Level_2;
@@ -140,6 +141,16 @@ package
             lv.cullHandler(null);
          }
          catch(e2:Error)
+         {
+         }
+         // Levels that start anything on their own -- level 11's train horn is
+         // a ten second timer -- only stop it when they leave the stage, which
+         // a level stood up for its art never does.  Tell it that it has.
+         try
+         {
+            lv.dispatchEvent(new Event(Event.REMOVED_FROM_STAGE));
+         }
+         catch(e3:Error)
          {
          }
       }

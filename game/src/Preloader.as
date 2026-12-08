@@ -419,6 +419,12 @@ package
       
       public function openEditor(param1:MouseEvent) : void
       {
+         openEditorScreen();
+      }
+
+      /** Open the editor: from the menu button, or back out of a playtest. */
+      public function openEditorScreen() : void
+      {
          try
          {
             SoundMixer.stopAll();

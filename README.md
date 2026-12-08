@@ -89,6 +89,10 @@ nothing is attempted.
 
 ## Level editor
 
+The SWF's stage is 550x400 (4:3) and players show it scaled to whatever the
+window is -- 800x600, usually -- so the editor is drawn against that stage and
+fills it; PAL folds the palette away when you want the whole of it.
+
 **LEVEL EDITOR** at the bottom right of the main menu opens it; it takes the
 whole screen, and **PLAY** in it plays what you built.  It is drawn in the
 game's own style -- a 5x7 pixel font (`PixelText`) made of little rectangles,
@@ -105,18 +109,21 @@ says what the block you picked is and how big, and `<`/`>` page through.
 
 | | |
 |---|---|
+| the box under the tabs | search the palette by name |
 | click a row | pick that block |
 | click the level | place it (drag to line it up) |
 | `R` / `Shift+R` | turn the block 15 or 90 degrees |
 | `C` | copy the block under the pointer |
 | `Del` | erase it |
-| `Z` | undo |
+| `Z` | undo (UNDO / REDO buttons too) |
+| SNAP / `G` | keep blocks on the 10 pixel grid, or place them freely |
 | right-drag, arrows, WASD | move the view |
 | wheel, `+` / `-`, FIT | zoom |
 | PLACE / PAN | what the left button does |
 | PAL | fold the palette away for the whole screen |
 | row 1 / row 2 | set where the ball starts, and the exit |
 | SAVE / LOAD | the level as a text code, or as a `.rb1l` file |
+| in a playtest, `P` | pause, then **BACK TO EDITOR** |
 | CLR / EXIT | empty it / back to the menu |
 
 SAVE copies the code to the clipboard and shows it; LOAD takes a pasted one,
@@ -132,6 +139,9 @@ PLAY builds the level with the game's own code (`CustomLevel`, a `Level`
 subclass doing what `Level_1.as` does: `CreateBodyAt` per block,
 `SetStartPosition`, `SetAim`), so the ball, camera, timer, deaths and Discord
 presence behave as in a built-in level; falling off the bottom kills you.
+The clock waits in a playtest, as it does on level 1, and starts on the first
+move or jump.  `P` pauses, and the pause screen has **BACK TO EDITOR** for the
+level you came from.
 
 A ball that starts in mid-air can only fall, so the editor checks the start
 before handing over: a dashed line shows what the ball will land on (red if

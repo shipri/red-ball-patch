@@ -21,6 +21,7 @@ package
    import Levels.Level_9;
    import com.midasplayer.KingAPI;
    import flash.display.MovieClip;
+   import flash.display.Shape;
    import flash.display.Sprite;
    import flash.events.Event;
    import flash.events.KeyboardEvent;
@@ -76,6 +77,11 @@ package
       public var kingGameButton:com;
       
       private var pause:Boolean;
+
+      /** The level number the editor's own levels play as. */
+      public static const EDITOR_LEVEL:int = 100;
+
+      private var editorButton:Sprite;
       
       private var m_currId:int = 1;
       
@@ -111,7 +117,7 @@ package
             this.entered = Preloader.startLevelNum;
             ClockDisp.lastLevelCompleted = 0;
             ClockDisp.getInstance().reset();
-            if(this.entered != 1)
+            if(this.entered != 1 && this.entered != EDITOR_LEVEL)
             {
                ClockDisp.getInstance().unpause();
             }
@@ -120,6 +126,7 @@ package
          addEventListener(Event.ENTER_FRAME,this.Update);
          Preloader.stageLink.addEventListener(KeyboardEvent.KEY_DOWN,this.KeyDownHandler);
          this.pauseSprite.visible = false;
+         this.buildEditorButton();
          this.quitSprite = getChildByName("quitText") as Sprite;
          this.quitSprite.visible = false;
          addEventListener(Event.DEACTIVATE,this.deactivateHandler);
@@ -130,6 +137,56 @@ package
          this.kingGameButton.addEventListener(MouseEvent.CLICK,this.kingClickHandler);
       }
       
+      /**
+       * The way back from a playtest: only a level the editor built gets this
+       * button, and only while the game is paused.
+       */
+      private function buildEditorButton() : void
+      {
+         if(this.m_currId != EDITOR_LEVEL)
+         {
+            return;
+         }
+         var s:Sprite = new Sprite();
+         var g:Shape = new Shape();
+         g.graphics.beginFill(0x0E1A22);
+         g.graphics.drawRect(0,0,160,26);
+         g.graphics.endFill();
+         g.graphics.beginFill(0x2E4453);
+         g.graphics.drawRect(0,0,160,1);
+         g.graphics.drawRect(0,25,160,1);
+         g.graphics.drawRect(0,0,1,26);
+         g.graphics.drawRect(159,0,1,26);
+         g.graphics.endFill();
+         g.graphics.beginFill(0x4FC3F7);
+         g.graphics.drawRect(0,0,3,26);
+         g.graphics.endFill();
+         s.addChild(g);
+         var l:PixLabel = new PixLabel("BACK TO EDITOR",1,0xE8EEF2,PixLabel.CENTER);
+         l.x = 82;
+         l.y = 10;
+         s.addChild(l);
+         s.x = Math.round((550 - 160) / 2);
+         s.y = 322;
+         s.name = "backToEditor";
+         s.buttonMode = true;
+         s.mouseChildren = false;
+         s.visible = false;
+         s.addEventListener(MouseEvent.CLICK,this.backToEditorHandler);
+         this.editorButton = s;
+         addChild(s);
+      }
+
+      private function backToEditorHandler(param1:MouseEvent) : void
+      {
+         var parent:Object = this.parent;
+         this.ExitGame();
+         if(parent != null && parent is Preloader)
+         {
+            (parent as Preloader).openEditorScreen();
+         }
+      }
+
       private function KeyDownHandler(param1:KeyboardEvent) : void
       {
          switch(param1.keyCode)
@@ -144,7 +201,7 @@ package
                   if(this.m_currId == this.entered && Level.lastCheckNum == 0)
                   {
                      ClockDisp.getInstance().reset();
-                     if(this.m_currId != 1)
+                     if(this.m_currId != 1 && this.m_currId != EDITOR_LEVEL)
                      {
                         ClockDisp.getInstance().unpause();
                      }
@@ -372,6 +429,11 @@ package
             this.m_currLevel.alpha = 0.5;
             this.setChildIndex(this.pauseSprite,this.numChildren - 1);
             this.pauseSprite.visible = true;
+            if(this.editorButton != null)
+            {
+               this.editorButton.visible = true;
+               this.setChildIndex(this.editorButton,this.numChildren - 1);
+            }
             this.beforePauseSoundIs = soundIs;
             this.SetSound(false);
          }
@@ -382,6 +444,10 @@ package
             this.m_currLevel.alpha = 1;
             this.setChildIndex(this.pauseSprite,this.numChildren - 1);
             this.pauseSprite.visible = false;
+            if(this.editorButton != null)
+            {
+               this.editorButton.visible = false;
+            }
             this.SetSound(this.beforePauseSoundIs);
             this.wasInPause = false;
          }
