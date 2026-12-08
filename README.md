@@ -54,6 +54,7 @@ byte.
 | path | |
 |---|---|
 | `Red Ball - Tournament Edition.swf` | the original game, untouched |
+| `release/Red Ball - Tournament Edition.swf` | the built game, committed because release assets cannot be uploaded from this environment; it is exactly what `make.sh` produces |
 | `game/src/**/*.as` | the decompiled sources, with `[Embed]` asset lines dropped (the art comes from the original SWF's library instead) |
 | `game/files_sorted.txt` | source order: superclasses first, which `asc` needs |
 | `tools/build.py` | the build described above |
