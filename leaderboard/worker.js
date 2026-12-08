@@ -9,8 +9,9 @@
  *   GET  /crossdomain.xml            -> the Flash policy that allows the game
  *   GET  /top?level=<code>&limit=20  -> { level, runs: [{ id, name, time_ms }] }
  *   GET  /replay?id=<run>            -> { id, level, name, time_ms, replay }
- *   POST /submit                     -> body: { level, name, time_ms, deaths, replay }
- *                                       -> { ok: true, id, rank }
+ *   POST /submit                     -> body: { level, name, time_ms, deaths,
+ *                                               replay, token }
+ *                                       -> { ok: true, id, rank, name }
  *
  * The replay is what moved: every few frames, the ball's "x,y" and then a pair
  * per moving part, joined by ";".  It is checked for shape and size here and
