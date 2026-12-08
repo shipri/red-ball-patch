@@ -136,13 +136,15 @@ package
          var density:Number = Number(param2.d);
          if(int(s.a) != 0)
          {
+            // ANCHOR wins over everything, including the part's own weight: a
+            // bolted down block is a static body, full stop.
             density = 0;
          }
          else if(density <= 0)
          {
             density = 1;
          }
-         if(int(s.m) != 0)
+         else if(int(s.m) != 0)
          {
             density = Math.max(density,3);
          }
@@ -214,6 +216,29 @@ package
             {
                dir = 1;
                m.dir = dir;
+            }
+            if(body.IsStatic())
+            {
+               // A bolted down part still travels, but it is moved by hand and
+               // its art moved with it, because the level only follows dynamic
+               // bodies.
+               var next:Number = at + dir * speed * param1;
+               if(next > base + reach)
+               {
+                  next = base + reach;
+                  m.dir = -1;
+               }
+               else if(next < base - reach)
+               {
+                  next = base - reach;
+                  m.dir = 1;
+               }
+               var nx:Number = sideways ? next : body.GetXForm().position.x;
+               var ny:Number = sideways ? body.GetXForm().position.y : next;
+               body.SetXForm(new b2Vec2(nx,ny),body.GetAngle());
+               m.clip.x = nx * Level.m_physScale;
+               m.clip.y = ny * Level.m_physScale;
+               continue;
             }
             body.WakeUp();
             body.SetLinearVelocity(new b2Vec2(sideways ? dir * speed : 0,sideways ? 0 : dir * speed));

@@ -142,7 +142,7 @@ package
          {
             out += "TOUCHING IT KILLS. ";
          }
-         out += int(param1.a) != 0 ? "BOLTED DOWN. " : "FALLS IF UNSET. ";
+         out += int(param1.a) != 0 ? (int(param1.m) != 0 ? "BOLTED DOWN, BUT STILL ON ITS TRACK. " : "BOLTED DOWN. ") : "FALLS IF LOOSE. ";
          var speed:String = int(param1.v) == 0 ? "SLOWLY" : int(param1.v) == 2 ? "QUICKLY" : "";
          if(int(param1.m) == MOVE_X)
          {
