@@ -318,7 +318,10 @@ package
          {
             a += ",\"timestamps\":{\"start\":" + Math.round(startStamp) + "}";
          }
-         a += ",\"assets\":{\"large_image\":\"" + (image == null ? "redball" : image) + "\",\"large_text\":\"Red Ball - Tournament Edition\"}";
+         if(image != null)
+         {
+            a += ",\"assets\":{\"large_image\":\"" + image + "\",\"large_text\":\"Red Ball - Tournament Edition\"}";
+         }
          a += ",\"instance\":true}";
          this.activity = a;
          this.push();

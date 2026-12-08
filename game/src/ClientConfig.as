@@ -15,7 +15,7 @@ package
     */
    public class ClientConfig
    {
-      public static const applicationId:String = "0";
+      public static const applicationId:String = "1579785292880158793";
 
       public static const rpcOrigin:String = "http://localhost";
    }

@@ -77,16 +77,14 @@ the RPC handshake and `SET_ACTIVITY`.  Because the client checks the
 connection's `Origin` against the application's registered RPC origins, it
 sends `Origin: http://localhost`.
 
-To turn it on:
-
-1. Create an application at <https://discord.com/developers/applications>
-   and copy its Application ID.
-2. Add `http://localhost` to that application's RPC origins.
-3. Put the id in `game/src/ClientConfig.as` (`applicationId`) and rebuild, or
-   pass it at run time as the flashvar `discord_id=<id>` -- which is what an
-   embed does, and needs no rebuild.
-
-Set nothing and nothing is attempted.
+The app id is baked in already (`1579785292880158793`, the "Red Ball"
+Discord application); its avatar and name are what Discord shows, so no
+image asset is sent.  To use another application, put its id in
+`game/src/ClientConfig.as` (`applicationId`) and rebuild, or pass it at run
+time as the flashvar `discord_id=<id>` -- which is what an embed does and
+needs no rebuild.  The application must list `http://localhost` among its
+RPC origins, or the client will refuse the connection.  Set the id to "0" and
+nothing is attempted.
 
 ## Notes on the decompilation
 
