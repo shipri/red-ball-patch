@@ -104,6 +104,19 @@ that run's replay, rebuilds the level from its code and plays the run back.
 Finishing a run in a playtest submits it quietly -- no name set, no submission,
 and nothing at all happens if the network is missing.
 
+Finishing a run says what became of it in a line at the bottom of the game.
+A run is measured against your own best time for that level first, kept in a
+`SharedObject` (`RedBallRecords`) on this machine: slower than your best and it
+says by how much and is filed nowhere; a personal best is kept, then sent, and
+the line follows it -- "sending to the leaderboard...", then "filed as NAME #3"
+or the reason it could not be.  A won playtest stays on screen so that line can
+be read: **R** restarts, **L** opens the board, **P** pauses.
+
+Names are claimed.  Each copy of the game makes a random token once; the first
+token to send a name keeps it, and anyone else who sends the same name is filed
+as `name_2`, `name_3` -- so a row is always one player, and the line tells you
+which name you ended up with.
+
 The board is also there *while you play*: **L** during a run (or **LEADERBOARD**
 on the pause screen) puts it over the game, paused, and **WATCH** there plays a
 run back in place -- same level, rebuilt from its code.  **ESC** or **L** closes

@@ -122,6 +122,7 @@ src/Diag.as
 src/Preloader.as
 src/Profile.as
 src/RanksScreen.as
+src/Records.as
 src/Replay.as
 src/Shipik.as
 src/Ships10.as

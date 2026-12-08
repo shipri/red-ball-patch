@@ -7,9 +7,16 @@ account for the players.
 GET  /health                        { ok: true }
 GET  /top?level=<code>&limit=10     { ok, level, runs: [{ id, name, time_ms }] }
 GET  /replay?id=<run>               { ok, id, level, name, time_ms, deaths, replay }
-POST /submit                        { level, name, time_ms, deaths, replay, client } -> { ok, id, rank }
+POST /submit                        { level, name, time_ms, deaths, replay, client, token }
+                                    -> { ok, id, rank, name } (name as filed)
 GET  /crossdomain.xml               the policy Flash Player asks for
 ```
+
+Names are claimed: each copy of the game sends a random `token`, the first
+token to send a name owns it, and a later player using that name is filed as
+`name_2`, `name_3` and so on.  A board row is therefore one player, and the
+reply says which name was used (`{ ok, id, rank, name }`).  The `players` table
+is made by the worker on first use.
 
 A run is filed under the level's own text code (`RB1L...`, lowercased), so a
 level that is shared at all gets its own board without the worker knowing

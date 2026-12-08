@@ -67,7 +67,8 @@ package
          title.y = 13;
          addChild(title);
 
-         var who:PixLabel = new PixLabel(PixelText.fit(this.noteText.length > 0 ? this.noteText : "YOU ARE " + (Profile.hasName() ? Profile.getName() : "UNSET -- NAME ON THE MENU"),200,1),1,0x7F8F9C);
+         var me:String = Profile.hasName() ? Profile.filedName().toUpperCase() : "UNSET -- NAME ON THE MENU";
+         var who:PixLabel = new PixLabel(PixelText.fit(this.noteText.length > 0 ? this.noteText : "YOU ARE " + me,200,1),1,0x7F8F9C);
          who.x = 130;
          who.y = 13;
          addChild(who);
@@ -158,7 +159,9 @@ package
             self.busy = false;
             if(!param1)
             {
-               self.setStatus("NO ANSWER: " + (param3 == null || param3.length == 0 ? "THE BOARD IS NOT THERE" : param3.toUpperCase()));
+               // the address is part of the message: a wrong one is the first
+               // thing to rule out when nothing comes back
+               self.setStatus(PixelText.fit("NO ANSWER FROM " + Board.hostName().toUpperCase() + " -- " + (param3 == null || param3.length == 0 ? "NOTHING CAME BACK" : param3.toUpperCase()),W - 16,1));
                return;
             }
             self.show(param2);

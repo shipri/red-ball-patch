@@ -16,10 +16,15 @@
  * per moving part, joined by ";".  It is checked for shape and size here and
  * nothing else: this is a friendly board, not an anti-cheat service.
  *
+ * Names are claimed.  The first token to send a name owns it, and anybody
+ * else arriving with the same name is filed as name_2, name_3 and so on, so a
+ * board row always means one player.
+ *
  * Bindings: DB, a D1 database.  Run schema.sql against it once.
  */
 
 const MAX_BODY = 96 * 1024;
+const MAX_TOKEN = 32;
 const MAX_REPLAY = 80 * 1024;
 const MAX_SAMPLES = 6000;
 const MAX_NAME = 16;
@@ -179,12 +184,14 @@ async function submit(request, env) {
   const deaths = intIn(body.deaths == null ? 0 : body.deaths, 0, 999);
   const replayText = cleanReplay(body.replay);
   const client = typeof body.client === "string" ? body.client.slice(0, 40) : "";
+  const token = typeof body.token === "string" ? body.token.replace(/[^0-9a-zA-Z]/g, "").slice(0, MAX_TOKEN) : "";
 
   if (!level) return bad("that is not a level code");
   if (!name) return bad("a name is 1 to 16 letters, spaces, _ - or .");
   if (time == null) return bad("that time makes no sense");
   if (replayText == null) return bad("that replay makes no sense");
   if (deaths == null) return bad("deaths?");
+  if (token.length < 8) return bad("no player token — this game is older than the board");
 
   const ip = request.headers.get("cf-connecting-ip") || "";
   const now = Date.now();
@@ -195,10 +202,15 @@ async function submit(request, env) {
     return bad("easy — wait a few seconds", 429);
   }
 
+  // Whose name is it?  The first token to send it keeps it; anyone else is
+  // filed as name_2, name_3 ... so one row is always one player.
+  const filed = await claimName(env, name, token, now);
+  if (filed == null) return bad("that name is taken", 409);
+
   const inserted = await env.DB.prepare(
     "INSERT INTO runs (level, name, time_ms, deaths, replay, client, ip, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
   )
-    .bind(level, name, time, deaths, replayText, client, ip ? ip.slice(0, 64) : null, now)
+    .bind(level, filed, time, deaths, replayText, client, ip ? ip.slice(0, 64) : null, now)
     .run();
 
   await env.DB.prepare(
@@ -218,5 +230,53 @@ async function submit(request, env) {
     .first();
   const rank = (faster && Number(faster.n) || 0) + 1;
 
-  return json({ ok: true, id, rank });
+  return json({ ok: true, id, rank, name: filed });
+}
+
+/** The table of who owns which name; made on first use if it is not there. */
+let tableReady = false;
+
+async function ensurePlayers(env) {
+  if (tableReady) return;
+  await env.DB.prepare(
+    "CREATE TABLE IF NOT EXISTS players (name TEXT PRIMARY KEY, token TEXT NOT NULL, created_at INTEGER NOT NULL)"
+  ).run();
+  tableReady = true;
+}
+
+/**
+ * The name this token is filed under: its own if it got there first, otherwise
+ * the first of name_2, name_3 ... that is free or already its own.  null when
+ * a hundred of them are taken.
+ */
+async function claimName(env, name, token, now) {
+  await ensurePlayers(env);
+
+  const owner = await env.DB.prepare("SELECT token FROM players WHERE name = ?").bind(name).first();
+  if (!owner) {
+    return insertClaim(env, name, token, now) ? name : claimName(env, name, token, now);
+  }
+  if (owner.token === token) return name;
+
+  for (let n = 2; n < 100; n++) {
+    const suffix = "_" + n;
+    const candidate = name.slice(0, MAX_NAME - suffix.length) + suffix;
+    const other = await env.DB.prepare("SELECT token FROM players WHERE name = ?").bind(candidate).first();
+    if (!other) {
+      if (insertClaim(env, candidate, token, now)) return candidate;
+      continue;
+    }
+    if (other.token === token) return candidate;
+  }
+  return null;
+}
+
+/** One attempt at taking a name; false when somebody got there first. */
+async function insertClaim(env, name, token, now) {
+  try {
+    await env.DB.prepare("INSERT INTO players (name, token, created_at) VALUES (?, ?, ?)").bind(name, token, now).run();
+    return true;
+  } catch (e) {
+    return false;
+  }
 }

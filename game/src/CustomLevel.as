@@ -52,7 +52,12 @@ package
          }
       }
 
-      /** Crossing the line: the run is filed, unless this is somebody's replay. */
+      /**
+       * Crossing the line.  The celebration plays; underneath it the run is
+       * measured against this machine's best for the level first -- a slower
+       * run says so and is not sent anywhere -- and only a personal best is
+       * filed, with the line at the bottom saying how that went.
+       */
       override public function PlayerWin() : void
       {
          super.PlayerWin();
@@ -65,25 +70,53 @@ package
          {
             return;
          }
+         var self:CustomLevel = this;
+         var host:Game = this.parent as Game;
          var ms:int = Math.round(this.frames / 30 * 1000);
-         var path:String = Replay.encoded();
-         if(!Profile.hasName())
+         var code:String = EditorState.toCode();
+         var was:int = Records.best(code);
+
+         if(was > 0 && ms >= was)
          {
-            Board.notice = "FINISHED IN " + Replay.clock(ms) + " -- SET A NAME ON THE MENU TO GET ON THE BOARD";
+            var slower:Number = (ms - was) / 1000;
+            this.say(host,"RUN COMPLETED -- " + slower.toFixed(2) + "S SLOWER THAN YOUR PB " + Replay.clock(was),0xFFC24A);
             return;
          }
-         Board.notice = "SENDING YOUR RUN...";
-         Board.submit(EditorState.toCode(),Profile.getName(),ms,0,path,function(param1:Boolean, param2:Object):void
+
+         // a personal best: kept here whether or not the board can be reached
+         Records.offer(code,ms);
+         var better:String = was > 0 ? " " + ((was - ms) / 1000).toFixed(2) + "S BETTER THAN YOUR PB" : "";
+
+         if(!Profile.hasName())
+         {
+            this.say(host,"RUN COMPLETED -- NEW PB " + Replay.clock(ms) + better + " -- SET A NAME ON THE MENU TO FILE IT",0x9BE86A);
+            return;
+         }
+
+         this.say(host,"RUN COMPLETED -- NEW PB " + Replay.clock(ms) + better + " -- SENDING TO THE LEADERBOARD...",0x7FD4FF);
+         var path:String = Replay.encoded();
+         Board.submit(code,Profile.getName(),ms,0,path,function(param1:Boolean, param2:Object):void
          {
             if(param1 && param2 != null)
             {
-               Board.notice = "ON THE BOARD AT " + int(param2.rank) + " -- " + Replay.clock(ms);
+               var filed:String = String(param2.name == null ? Profile.getName() : param2.name);
+               Profile.setFiledName(filed);
+               self.say(host,"FILED AS " + filed + "  #" + int(param2.rank) + "  " + Replay.clock(ms),0x9BE86A);
+               return;
             }
-            else
-            {
-               Board.notice = "FINISHED IN " + Replay.clock(ms) + " -- COULD NOT SEND IT";
-            }
+            var why:String = param2 == null || param2.error == null ? "no answer" : String(param2.error);
+            self.say(host,"NEW PB " + Replay.clock(ms) + " -- COULD NOT FILE IT: " + why,0xFF7B72);
          });
+      }
+
+      /** The line at the bottom of the game, when there is a game to say it on. */
+      private function say(param1:Game, param2:String, param3:uint) : void
+      {
+         if(param1 == null || param1.parent == null)
+         {
+            return;
+         }
+         param1.notice(param2,param3);
       }
 
       private function Build(param1:Array) : void

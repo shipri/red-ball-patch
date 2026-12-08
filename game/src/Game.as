@@ -51,6 +51,8 @@ package
       public var pauseSprite:MovieClip;
       private var boardButton:Sprite;
       private var boardScreen:Sprite;
+      private var noticeStrip:Shape;
+      private var noticeLabel:PixLabel;
       
       public var quitText:MovieClip;
       
@@ -209,6 +211,55 @@ package
          addChild(b);
       }
 
+      /**
+       * A line at the bottom of the play area: what became of the run.  Made
+       * fresh each time, because a pixel label is drawn once from its text.
+       */
+      public function notice(param1:String, param2:uint = 0xE8EEF2) : void
+      {
+         this.clearNotice();
+         var strip:Shape = new Shape();
+         strip.graphics.beginFill(0x000000,0.74);
+         strip.graphics.drawRect(0,368,550,32);
+         strip.graphics.endFill();
+         strip.graphics.beginFill(param2);
+         strip.graphics.drawRect(0,368,550,1);
+         strip.graphics.endFill();
+         this.noticeStrip = strip;
+         addChild(strip);
+
+         var text:String = PixelText.fit(String(param1).toUpperCase(),530,1);
+         var label:PixLabel = new PixLabel(text,1,param2);
+         label.name = "noticeLabel";
+         label.x = Math.round((550 - PixelText.measure(text,1)) / 2);
+         label.y = 381;
+         this.noticeLabel = label;
+         addChild(label);
+
+         setChildIndex(strip,this.numChildren - 1);
+         setChildIndex(label,this.numChildren - 1);
+      }
+
+      public function clearNotice() : void
+      {
+         if(this.noticeLabel != null)
+         {
+            if(this.noticeLabel.parent != null)
+            {
+               this.noticeLabel.parent.removeChild(this.noticeLabel);
+            }
+            this.noticeLabel = null;
+         }
+         if(this.noticeStrip != null)
+         {
+            if(this.noticeStrip.parent != null)
+            {
+               this.noticeStrip.parent.removeChild(this.noticeStrip);
+            }
+            this.noticeStrip = null;
+         }
+      }
+
       private function boardButtonHandler(param1:MouseEvent) : void
       {
          this.openBoard();
@@ -346,6 +397,7 @@ package
       
       public function SetLevel(param1:int) : void
       {
+         this.clearNotice();
          if(this.m_currLevel)
          {
             removeChild(this.m_currLevel);
@@ -579,6 +631,13 @@ package
          this.m_currLevel.Update(param1);
          if(this.m_currLevel.Win())
          {
+            if(this.m_currId == EDITOR_LEVEL)
+            {
+               // a playtest that was won stays where it is: the celebration
+               // plays, the line at the bottom says what became of the run,
+               // and R restarts, L opens the board, P pauses
+               return;
+            }
             ++this.m_currId;
             Level.lastCheckNum = 0;
             if(this.m_currId < 13 || this.m_currId < 18 && KingAPI.isHome)

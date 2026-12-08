@@ -16,6 +16,8 @@ package
 
       private static var so:SharedObject;
       private static var name:String = "";
+      private static var tokenValue:String = "";
+      private static var filed:String = "";
       private static var loaded:Boolean = false;
 
       public static function getName() : String
@@ -71,6 +73,72 @@ package
          return s;
       }
 
+      /**
+       * Who this copy of the game is, for the board: a random string made once
+       * and kept.  It is what makes a name *yours* -- the first token to send
+       * a name owns it, and anyone else with that name is filed as name_2.
+       */
+      public static function token() : String
+      {
+         load();
+         if(tokenValue.length >= 8)
+         {
+            return tokenValue;
+         }
+         var made:String = "";
+         var i:int = 0;
+         while(i < 20)
+         {
+            made += int(Math.random() * 36).toString(36);
+            i++;
+         }
+         tokenValue = made;
+         var store:SharedObject = shared();
+         if(store != null)
+         {
+            try
+            {
+               store.data.token = tokenValue;
+               store.flush();
+            }
+            catch(e:Error)
+            {
+            }
+         }
+         return tokenValue;
+      }
+
+      /**
+       * The name the board filed us under: the one we asked for, unless it was
+       * somebody else's, in which case the board made one up (name_2).
+       */
+      public static function filedName() : String
+      {
+         load();
+         return filed.length > 0 ? filed : getName();
+      }
+
+      public static function setFiledName(param1:String) : void
+      {
+         if(param1 == null || param1.length == 0)
+         {
+            return;
+         }
+         filed = param1;
+         var store:SharedObject = shared();
+         if(store != null)
+         {
+            try
+            {
+               store.data.filed = filed;
+               store.flush();
+            }
+            catch(e:Error)
+            {
+            }
+         }
+      }
+
       /** null when it was kept, otherwise why not. */
       public static function setName(param1:String) : String
       {
@@ -80,6 +148,10 @@ package
             return "a name is letters or digits, then letters, digits, space, _ - or .";
          }
          name = s;
+         if(s != filed)
+         {
+            filed = "";
+         }
          var store:SharedObject = shared();
          if(store != null)
          {
@@ -113,6 +185,16 @@ package
             if(saved is String)
             {
                name = clean(saved as String);
+            }
+            var who:* = store.data.token;
+            if(who is String)
+            {
+               tokenValue = String(who);
+            }
+            var went:* = store.data.filed;
+            if(went is String)
+            {
+               filed = String(went);
             }
          }
          catch(e:Error)

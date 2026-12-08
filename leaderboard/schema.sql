@@ -20,3 +20,14 @@ CREATE TABLE IF NOT EXISTS throttle (
   who TEXT PRIMARY KEY,
   at  INTEGER NOT NULL
 );
+
+-- Who owns which name.  A player's copy of the game makes a random token once;
+-- the first token to send a name keeps it, and anyone else who sends the same
+-- name is filed as name_2, name_3 ... so a row is always one player.
+-- The worker also makes this table itself on first use, so pasting this is
+-- only needed if you want it up front.
+CREATE TABLE IF NOT EXISTS players (
+  name       TEXT PRIMARY KEY,
+  token      TEXT    NOT NULL,
+  created_at INTEGER NOT NULL
+);

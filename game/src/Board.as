@@ -30,8 +30,6 @@ package
 
       public static const TIMEOUT_MS:int = 9000;
 
-      /** The last thing the board had to say, for a screen to show. */
-      public static var notice:String = "";
       public static const CLIENT:String = "redball-swf";
 
       /** The top runs on a level: [{ id, name, time_ms }, ...] */
@@ -70,9 +68,25 @@ package
             "time_ms":param3,
             "deaths":param4,
             "replay":param5,
-            "client":CLIENT
+            "client":CLIENT,
+            "token":Profile.token()
          };
          post("/submit",Json.stringify(body),param6);
+      }
+
+      /** The address the game is talking to, for a screen to show. */
+      public static function hostName() : String
+      {
+         var h:String = URL;
+         if(h.indexOf("://") >= 0)
+         {
+            h = h.substr(h.indexOf("://") + 3);
+         }
+         while(h.length > 0 && h.charAt(h.length - 1) == "/")
+         {
+            h = h.substr(0,h.length - 1);
+         }
+         return h;
       }
 
       private static function get(param1:String, param2:Function) : void
