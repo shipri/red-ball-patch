@@ -281,13 +281,16 @@ package
             this.SetPause(true);
          }
          var self:Game = this;
-         var screen:Sprite = new RanksScreen(EditorState.toCode(),function(param1:Array, param2:String, param3:int, param4:int):void
+         var screen:Sprite = new RanksScreen(EditorState.toCode(),function(param1:Array):void
          {
-            self.startReplay(param1,param2,param3,param4);
+            self.startReplay(param1);
          },function():void
          {
             self.closeBoard();
-         },"LEADERBOARD  ESC BACK TO THE RUN");
+         },"LEADERBOARD  ESC BACK TO THE RUN",function(param1:Object):void
+         {
+            self.startRace(param1);
+         });
          this.boardScreen = screen;
          addChild(screen);
          setChildIndex(screen,this.numChildren - 1);
@@ -306,11 +309,37 @@ package
          this.boardScreen = null;
       }
 
-      /** Watch a run: same level, rebuilt, with the recorded world put back. */
-      private function startReplay(param1:Array, param2:String, param3:int, param4:int = 100) : void
+      /**
+       * Watch runs: the first is the world -- level rebuilt from its code, its
+       * parts put back where it left them -- and the rest are balls that move
+       * with it, so several runs can be seen at once.
+       */
+      private function startReplay(param1:Array) : void
       {
          this.closeBoard();
-         Replay.startWatching(param1,param2,param3,param4);
+         if(param1 == null || param1.length == 0)
+         {
+            return;
+         }
+         Replay.watchEntry(param1[0]);
+         Replay.startGhosts(param1);
+         this.SetLevel(this.m_currId);
+         this.SetPause(false);
+      }
+
+      /** Race a run: the level as it was run, with its ball alongside yours. */
+      private function startRace(param1:Object) : void
+      {
+         this.closeBoard();
+         if(param1 == null)
+         {
+            return;
+         }
+         Replay.stopWatching();
+         Replay.stopGhosts();
+         Replay.setLevelCode(String(param1.code));
+         Replay.startGhosts([param1]);
+         Replay.racing = true;
          this.SetLevel(this.m_currId);
          this.SetPause(false);
       }
@@ -373,6 +402,15 @@ package
                   // stop watching: the level goes back to being a level, and
                   // stays paused where it is
                   Replay.stopWatching();
+                  Replay.stopGhosts();
+                  this.SetLevel(this.m_currId);
+                  this.SetPause(true);
+                  break;
+               }
+               if(Replay.racing)
+               {
+                  // stop racing: the run is over, the ghosts go
+                  Replay.stopGhosts();
                   this.SetLevel(this.m_currId);
                   this.SetPause(true);
                   break;
@@ -525,6 +563,7 @@ package
             return;
          }
          Replay.stopWatching();
+         Replay.stopGhosts();
          this.SetLevel(this.m_currId);
          this.SetPause(true);
          this.openBoard();

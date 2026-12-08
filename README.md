@@ -126,6 +126,13 @@ on the pause screen) puts it over the game, paused, and **WATCH** there plays a
 run back in place -- same level, rebuilt from its code.  **ESC** or **L** closes
 it and leaves the run paused where it was.
 
+**Click a row** to pick it: picked rows are marked, and **WATCH PICKED (n)** at
+the foot of the board plays them all at once -- the first is the world, and
+every other one is a ball in its own colour following its own run, so a whole
+board can be watched together and judged by eye.  **RACE** on a row starts the
+level with that run's ball in it: it stands still until you press a key, then
+runs with you, so there is something to run against and someone to beat.
+
 **WIPE MY RUNS** at the foot of the board deletes every run this copy of the
 game put on that level, on the server and here: press it once and it asks
 `DELETE YOUR RUNS HERE? CLICK AGAIN`, press it again and it goes.  Only this
@@ -146,16 +153,23 @@ watched, closed, and the next one picked.  **ESC** goes back to the level
 instead, paused at the start.
 
 A replay is the world, not the keys.  The first record is a header -- the
-level's own code, the sample spacing, how many parts are in the level -- and
-each record after it is one sample of the run: the ball's `x,y`, its angle, and
-the keys it was holding, then every part that moved since the sample before:
+level's own code, the sample spacing, and which layout slot each part came
+from -- and each record after it is one sample of the run: the ball's place,
+its angle and the keys it was holding, then how far every part that moved has
+moved since the sample before:
 
-    99999,2,100,12,29,<the level code>,...; 161,140,4,2; 5,320,150,0; ...
+    99999,3,100,12,3,7,19,...,29,<the level code>,...; 1633,1396,182,2,0,600,1500,0; ...
 
-Only the parts that changed are listed, so a level with a hundred parts costs
-what its few moving ones cost, and everything that did not move is where the
-level put it.  The whole run is still only tens of kilobytes (samples thin
-out, doubling the spacing, if a level has enough parts to make that tight).
+Places are tenths of a pixel and angles tenths of a degree, and a turn is
+written the short way round, so a rolling ball and a spinning part come back
+spinning the way they spun instead of being sent the long way between two
+samples.  Parts are named by the layout slot they were built from rather than
+by the order they were built in, so a rebuild that cannot make one of them
+cannot put the others out of step -- which is what used to send blocks
+scattering across the level.  Only the parts that changed are listed, so a
+level with a hundred parts costs what its few moving ones cost, and the whole
+run is still only tens of kilobytes (samples thin out, doubling the spacing,
+if a level has enough parts to make that tight).
 
 Carrying the level code is what makes a replay one in one: a run is rebuilt
 from the level it was actually made on, so a viewer who has never opened that
@@ -170,6 +184,11 @@ sampled at travels with it (`sample_ms` on `POST /submit`, handed back by
 `GET /replay`), so a run is played back at the speed it was run at whatever the
 frame rate is here: a slow machine records fewer, longer samples and a fast one
 more, and both come out the same length.
+
+The clock starts with the first key pressed, not when the level appears, and
+the one on screen is the one that is filed: the game's counter is set from the
+run's own elapsed time every frame, so waiting at the start costs nothing and
+the time the board gets is the time you watched.
 
 `leaderboard/worker.js` is the whole server: `GET /top`, `GET /replay`,
 `POST /submit`, `POST /wipe`, `GET /health` and the Flash policy at

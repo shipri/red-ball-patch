@@ -252,15 +252,29 @@ package
       private function board(param1:String) : void
       {
          var pre:Preloader = this.preloader;
-         var screen:RanksScreen = new RanksScreen(param1,function(param2:Array, param3:String, param4:int, param5:int):void
+         var screen:RanksScreen = new RanksScreen(param1,function(param2:Array):void
          {
-            Replay.startWatching(param2,param3,param4,param5);
+            if(param2 == null || param2.length == 0)
+            {
+               return;
+            }
+            Replay.watchEntry(param2[0]);
+            Replay.startGhosts(param2);
             Preloader.startLevelNum = EditorState.LEVEL_ID;
             pre.gotoAndStop("game");
          },function():void
          {
             pre.openPlayedScreen();
-         },"PLAYED LEVELS");
+         },"PLAYED LEVELS",function(param2:Object):void
+         {
+            Replay.stopWatching();
+            Replay.stopGhosts();
+            Replay.setLevelCode(String(param2.code));
+            Replay.startGhosts([param2]);
+            Replay.racing = true;
+            Preloader.startLevelNum = EditorState.LEVEL_ID;
+            pre.gotoAndStop("game");
+         });
          this.close();
          pre.addChild(screen);
       }

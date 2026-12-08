@@ -22,7 +22,10 @@ package
       private static const ROW_H:int = 22;
 
       private var hostWatch:Function;
+      private var hostRace:Function;
       private var hostClose:Function;
+      private var runsNow:Array = [];
+      private var picked:Object = {};
       private var noteText:String = "";
       private var code:String = "";
       private var rows:Sprite;
@@ -33,18 +36,19 @@ package
       private var wipeButton:Sprite;
 
       /**
-       * `code` is the level to read; `onWatch` is handed a run's path as
-       * (path, name, time_ms) and decides what playing it back means; `onClose`
-       * is where CLOSE goes.  The screen itself knows nothing about where it
-       * was opened from, which is what lets the editor and a paused run share
-       * it.
+       * `code` is the level to read; `onWatch` is handed the runs picked, as an
+       * array of decoded runs, and decides what watching them means; `onClose`
+       * is where CLOSE goes; `onRace` is handed one decoded run to race.  The
+       * screen itself knows nothing about where it was opened from, which is
+       * what lets the editor and a paused run share it.
        */
-      public function RanksScreen(param1:String, param2:Function, param3:Function, param4:String = "")
+      public function RanksScreen(param1:String, param2:Function, param3:Function, param4:String = "", param5:Function = null)
       {
          super();
          this.code = param1;
          this.hostWatch = param2;
          this.hostClose = param3;
+         this.hostRace = param5;
          this.noteText = param4 == null ? "" : param4;
          this.draw();
          this.reload();
@@ -88,6 +92,7 @@ package
 
          this.button("refresh",8,368,90,20,"REFRESH",0x1E2A33);
          this.wipeButton = this.button("wipe",106,368,120,20,"WIPE MY RUNS",0x3A1E1E);
+         this.button("many",234,368,150,20,"WATCH PICKED (0)",0x1B5B7A);
          this.button("close",W - 98,368,90,20,"CLOSE",0x1E2A33);
       }
 
@@ -180,20 +185,41 @@ package
          }
       }
 
+      /** How many rows are picked, and the button that says so. */
+      private function pickedCount() : int
+      {
+         var n:int = 0;
+         for(var key:String in this.picked)
+         {
+            if(this.picked[key])
+            {
+               n++;
+            }
+         }
+         return n;
+      }
+
+      private function refreshPicked() : void
+      {
+         this.label("many","WATCH PICKED (" + this.pickedCount() + ")",this.pickedCount() > 0 ? 0xE8EEF2 : 0x7F8F9C,75);
+      }
+
       private function show(param1:Array) : void
       {
+         this.runsNow = param1 == null ? [] : param1;
          this.clearRows();
-         if(param1 == null || param1.length == 0)
+         this.refreshPicked();
+         if(this.runsNow.length == 0)
          {
             this.setStatus("NOBODY HAS FINISHED THIS LEVEL YET");
             return;
          }
          var mine:String = Profile.hasName() ? Profile.getName() : "";
-         this.setStatus(PixelText.fit(param1.length + " RUN" + (param1.length == 1 ? "" : "S") + " ON THE BOARD -- CLICK WATCH TO SEE ONE",W - 16,1));
+         this.setStatus(PixelText.fit(this.runsNow.length + " RUN" + (this.runsNow.length == 1 ? "" : "S") + " -- CLICK A ROW TO PICK IT, WATCH TO SEE IT, RACE TO RUN AGAINST IT",W - 16,1));
          var i:int = 0;
-         while(i < param1.length && i < ROWS)
+         while(i < this.runsNow.length && i < ROWS)
          {
-            var run:Object = param1[i];
+            var run:Object = this.runsNow[i];
             this.row(i,int(run.id),String(run.name),int(run.time_ms),String(run.name) == mine);
             i++;
          }
@@ -202,11 +228,33 @@ package
       private function row(param1:int, param2:int, param3:String, param4:int, param5:Boolean) : void
       {
          var y:Number = ROW_Y + param1 * ROW_H;
+         var on:Boolean = Boolean(this.picked[param2]);
          var bg:Shape = new Shape();
-         bg.graphics.beginFill(param5 ? 0x14251F : (param1 % 2 == 0 ? 0x121A21 : 0x0E151B));
+         bg.graphics.beginFill(on ? 0x1E3A46 : (param5 ? 0x14251F : (param1 % 2 == 0 ? 0x121A21 : 0x0E151B)));
          bg.graphics.drawRect(6,y,W - 12,ROW_H - 2);
          bg.graphics.endFill();
          this.rows.addChild(bg);
+
+         // the row itself is the picker: click anywhere on it to add the run
+         var pick:Sprite = new Sprite();
+         pick.graphics.beginFill(0xFFFFFF,0.001);
+         pick.graphics.drawRect(6,y,W - 152,ROW_H - 2);
+         pick.graphics.endFill();
+         pick.x = 0;
+         pick.y = 0;
+         pick.name = "pick:" + param2;
+         pick.buttonMode = true;
+         pick.addEventListener(MouseEvent.CLICK,this.onButton);
+         this.rows.addChild(pick);
+
+         if(on)
+         {
+            var tick:PixLabel = new PixLabel("+",1,0x7FD4FF);
+            tick.x = 8;
+            tick.y = y + 6;
+            tick.name = "tick";
+            this.rows.addChild(tick);
+         }
 
          var rank:PixLabel = new PixLabel(String(param1 + 1),1,param5 ? 0x9BE86A : 0x7F8F9C,PixLabel.RIGHT);
          rank.x = 26;
@@ -219,27 +267,33 @@ package
          this.rows.addChild(name);
 
          var time:PixLabel = new PixLabel(Replay.clock(param4),1,0x9FC7D8,PixLabel.RIGHT);
-         time.x = 340;
+         time.x = 330;
          time.y = y + 6;
          this.rows.addChild(time);
 
-         var watch:Sprite = new Sprite();
+         this.rowButton("watch:" + param2,"WATCH",344,y + 2,52,0x1B5B7A);
+         this.rowButton("race:" + param2,"RACE",400,y + 2,44,0x3A2E1E);
+      }
+
+      private function rowButton(param1:String, param2:String, param3:Number, param4:Number, param5:Number, param6:uint) : void
+      {
+         var s:Sprite = new Sprite();
          var g:Shape = new Shape();
-         g.graphics.beginFill(0x1B5B7A);
-         g.graphics.drawRect(0,0,56,16);
+         g.graphics.beginFill(param6);
+         g.graphics.drawRect(0,0,param5,16);
          g.graphics.endFill();
-         watch.addChild(g);
-         var wl:PixLabel = new PixLabel("WATCH",1,0xE8EEF2,PixLabel.CENTER);
-         wl.x = 28;
-         wl.y = 5;
-         watch.addChild(wl);
-         watch.x = 392;
-         watch.y = y + 2;
-         watch.name = "watch:" + param2;
-         watch.buttonMode = true;
-         watch.mouseChildren = false;
-         watch.addEventListener(MouseEvent.CLICK,this.onButton);
-         this.rows.addChild(watch);
+         s.addChild(g);
+         var l:PixLabel = new PixLabel(param2,1,0xE8EEF2,PixLabel.CENTER);
+         l.x = Math.round(param5 / 2);
+         l.y = 5;
+         l.name = "label";
+         s.addChild(l);
+         s.x = param3;
+         s.y = param4;
+         s.name = param1;
+         s.buttonMode = true;
+         s.addEventListener(MouseEvent.CLICK,this.onButton);
+         this.rows.addChild(s);
       }
 
       private function onButton(param1:MouseEvent) : void
@@ -265,9 +319,39 @@ package
             this.wipe();
             return;
          }
+         if(id.indexOf("pick:") == 0)
+         {
+            var key:int = int(id.substr(5));
+            this.picked[key] = this.picked[key] ? false : true;
+            this.show(this.runsNow);
+            return;
+         }
          if(id.indexOf("watch:") == 0)
          {
-            this.watch(int(id.substr(6)));
+            this.fetch([int(id.substr(6))]);
+            return;
+         }
+         if(id.indexOf("race:") == 0)
+         {
+            this.fetch([int(id.substr(5))],true);
+            return;
+         }
+         if(id == "many")
+         {
+            var list:Array = [];
+            for(var k:String in this.picked)
+            {
+               if(this.picked[k])
+               {
+                  list.push(int(k));
+               }
+            }
+            if(list.length == 0)
+            {
+               this.setStatus("CLICK A ROW TO PICK IT -- PICK TWO AND THEY RACE EACH OTHER");
+               return;
+            }
+            this.fetch(list);
          }
       }
 
@@ -311,7 +395,7 @@ package
       }
 
       /** Re-letter a button by giving it a new label. */
-      private function label(param1:String, param2:String, param3:uint) : void
+      private function label(param1:String, param2:String, param3:uint, param4:Number = 60) : void
       {
          var s:Sprite = this.getChildByName(param1) as Sprite;
          if(s == null)
@@ -324,45 +408,72 @@ package
             s.removeChild(old);
          }
          var fresh:PixLabel = new PixLabel(PixelText.fit(param2.toUpperCase(),100,1),1,param3,PixLabel.CENTER);
-         fresh.x = 60;
+         fresh.x = param4;
          fresh.y = 7;
          fresh.name = "label";
          s.addChild(fresh);
       }
 
-      private function watch(param1:int) : void
+      /**
+       * One run or several: each replay is fetched, decoded into a run, and
+       * the lot handed over -- to be watched together or raced against.
+       */
+      private function fetch(param1:Array, param2:Boolean = false) : void
       {
          if(this.busy)
          {
             return;
          }
          this.busy = true;
-         this.setStatus("FETCHING THE REPLAY...");
+         this.setStatus(param1.length > 0 ? "FETCHING " + param1.length + " REPLAY" + (param1.length == 1 ? "" : "S") + "..." : "NOTHING PICKED");
          var self:RanksScreen = this;
          var code:String = this.code;
-         Board.run(param1,function(param1:Boolean, param2:Object):void
+         var entries:Array = [];
+         var at:int = 0;
+         var next:Function = function():void
          {
-            self.busy = false;
-            if(!param1 || param2 == null)
+            if(at >= param1.length)
             {
-               self.setStatus("COULD NOT FETCH THAT REPLAY");
+               self.busy = false;
+               if(entries.length == 0)
+               {
+                  self.setStatus("COULD NOT FETCH THAT REPLAY");
+                  return;
+               }
+               if(param2 && entries.length > 0 && self.hostRace != null)
+               {
+                  self.hostRace(entries[0]);
+                  return;
+               }
+               self.hostWatch(entries);
                return;
             }
-            var path:Array = Replay.decode(String(param2.replay == null ? "" : param2.replay));
-            if(path == null)
+            var id:int = int(param1[at]);
+            at++;
+            Board.run(id,function(param1:Boolean, param2:Object):void
             {
-               self.setStatus("THAT REPLAY IS EMPTY");
-               return;
-            }
-            // a run carries the level it was made on; an older one does not, so
-            // it is watched on the level the row was filed under
-            if(Replay.levelCode().length == 0)
-            {
-               Replay.setLevelCode(String(param2.level == null ? code : param2.level));
-            }
-            var spacing:int = param2.sample_ms == null ? 100 : int(param2.sample_ms);
-            self.hostWatch(path,String(param2.name == null ? "?" : param2.name),int(param2.time_ms),spacing);
-         });
+               if(!param1 || param2 == null)
+               {
+                  next();
+                  return;
+               }
+               var spacing:int = param2.sample_ms == null ? 100 : int(param2.sample_ms);
+               var level:String = String(param2.level == null ? code : param2.level);
+               var e:Object = Replay.entry(String(param2.replay == null ? "" : param2.replay),String(param2.name == null ? "?" : param2.name),int(param2.time_ms),spacing);
+               if(e != null)
+               {
+                  // a run carries the level it was made on; an older one does
+                  // not, so it is shown on the level the row was filed under
+                  if(String(e.code).length == 0)
+                  {
+                     e.code = level;
+                  }
+                  entries.push(e);
+               }
+               next();
+            });
+         };
+         next();
       }
 
       private function close() : void

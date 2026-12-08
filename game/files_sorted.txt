@@ -88,6 +88,7 @@ src/DiscordRPC.as
 src/Game.as
 src/GameLoop1.as
 src/Game_2.as
+src/Ghost.as
 src/Json.as
 src/JumpPlatformSound.as
 src/King/com.as

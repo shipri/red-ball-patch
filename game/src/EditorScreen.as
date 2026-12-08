@@ -2433,17 +2433,32 @@ package
          var self:EditorScreen = this;
          var pre:Preloader = this.preloader;
          var code:String = EditorState.toCode();
-         var screen:RanksScreen = new RanksScreen(code,function(param1:Array, param2:String, param3:int, param4:int):void
+         var screen:RanksScreen = new RanksScreen(code,function(param1:Array):void
          {
-            // watching is a playtest: the level rebuilds from the code the row
-            // was filed under, and the ball runs the recorded path
-            Replay.startWatching(param1,param2,param3,param4);
+            // watching is a playtest: the level rebuilds from the code the run
+            // carries, and every ball picked runs its recorded path
+            if(param1 == null || param1.length == 0)
+            {
+               return;
+            }
+            Replay.watchEntry(param1[0]);
+            Replay.startGhosts(param1);
             Preloader.startLevelNum = EditorState.LEVEL_ID;
             pre.gotoAndStop("game");
          },function():void
          {
             pre.openEditorScreen();
-         },"EDITOR -- ESC BACK TO THE LEVEL");
+         },"EDITOR -- ESC BACK TO THE LEVEL",function(param1:Object):void
+         {
+            // racing is a playtest with someone else's ball in it
+            Replay.stopWatching();
+            Replay.stopGhosts();
+            Replay.setLevelCode(String(param1.code));
+            Replay.startGhosts([param1]);
+            Replay.racing = true;
+            Preloader.startLevelNum = EditorState.LEVEL_ID;
+            pre.gotoAndStop("game");
+         });
          this.unhook();
          if(this.parent != null)
          {

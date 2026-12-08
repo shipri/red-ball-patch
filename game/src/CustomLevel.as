@@ -26,12 +26,16 @@ package
     * walked along its track every frame with a velocity that carries whatever
     * is standing on it, and a part that is not anchored is left to gravity.
     *
-    * A playtest is also a recording: every part's place goes into a Replay
-    * along with the ball's, so the run can be watched back exactly.  Watching
-    * one puts the level together from the level code the run carries, and then
-    * hands the world back to the recording every frame -- the ball's place and
-    * lean, the keys that were held, every part where it was -- so what plays is
-    * what happened rather than a fresh physics run that might not step the same.
+    * A playtest is also a recording, and the clock it is timed by starts with
+    * the first key the player presses -- the same moment the game's own clock
+    * starts, so what is filed is what is shown.
+    *
+    * Watching a run puts the level together from the code the run carries and
+    * then hands the world back to the recording every frame: the ball's place
+    * and lean, the keys that were held, every part where it was.  Parts are
+    * looked up by the layout slot they came from, so a part the rebuild cannot
+    * make cannot put the others out of step, and anything that moved is put
+    * back in tenths of a pixel, gliding between samples.
     */
    public class CustomLevel extends Level
    {
@@ -46,10 +50,18 @@ package
       private var killers:Array = [];
       private var movers:Array = [];
       private var parts:Array = [];
+      private var bySlot:Object = {};
+      private var slots:Array = [];
+      private var ghosts:Array = [];
       private var started:Number = 0;
       private var finished:Boolean = false;
       private var lastTick:int = 0;
       private var watching:Boolean = false;
+      private var racing:Boolean = false;
+
+      /** Whether the run has begun: the clock starts with the first key. */
+      private var startedRun:Boolean = false;
+      private var clock:ClockDisp;
 
       /** Keys held right now, and whether this frame set a jump off. */
       private var left:Boolean = false;
@@ -67,17 +79,18 @@ package
          super();
          this.started = getTimer();
          this.watching = Replay.isWatching();
+         this.racing = Replay.isGhosting() && !this.watching;
 
          // a run carries the level it was made on: build that one, without
-         // taking it away from whoever is watching
+         // taking it away from whoever is watching or racing on it
          var keep:Object = null;
-         if(this.watching)
+         if(this.watching || this.racing)
          {
-            var watched:String = Replay.levelCode();
-            if(watched.length > 0 && watched.toLowerCase() != EditorState.toCode().toLowerCase())
+            var borrowed:String = Replay.levelCode();
+            if(borrowed.length > 0 && borrowed.toLowerCase() != EditorState.toCode().toLowerCase())
             {
                var was:Object = EditorState.snapshot();
-               if(EditorState.fromCode(watched) == null)
+               if(EditorState.fromCode(borrowed) == null)
                {
                   keep = was;
                }
@@ -89,12 +102,18 @@ package
          }
 
          this.Build(EditorState.layout);
+         // what was actually built is what a recording of it should say
+         var builtCode:String = EditorState.toCode();
          if(keep != null)
          {
             EditorState.restore(keep);
          }
 
          this.lastTick = getTimer();
+         this.clock = ClockDisp.getInstance();
+         // a fresh run reads 00:00.000 until the first key is pressed, and a
+         // replay is not a run at all: its time is on the bar
+         this.clock.reset();
          PlayedLevels.note(EditorState.toCode());
          this.addEventListener(Event.REMOVED_FROM_STAGE,this.dispose);
 
@@ -107,9 +126,31 @@ package
          }
          else
          {
-            Replay.startRecording(this.parts.length,EditorState.toCode());
+            Replay.startRecording(this.slots,builtCode);
             Preloader.stageLink.addEventListener(KeyboardEvent.KEY_DOWN,this.recordKeyDown);
             Preloader.stageLink.addEventListener(KeyboardEvent.KEY_UP,this.recordKeyUp);
+         }
+         this.makeGhosts();
+      }
+
+      /** The runs shown beside this one: their balls, in their own colours. */
+      private function makeGhosts() : void
+      {
+         var first:int = this.watching ? 1 : 0;
+         var i:int = first;
+         while(i < Replay.ghostCount())
+         {
+            var spot:Array = Replay.ghostAt(i);
+            var e:Object = Replay.ghosts[i];
+            var view:Ghost = new Ghost(String(e.name),uint(e.colour));
+            view.name = "ghost" + String(i);
+            if(spot != null)
+            {
+               view.moveTo(Number(spot[0]),Number(spot[1]));
+            }
+            addChildAt(view,0);
+            this.ghosts.push({"view":view,"index":i});
+            i++;
          }
       }
 
@@ -141,6 +182,7 @@ package
          var ms:int = Replay.runMs;
          var code:String = EditorState.toCode();
          var was:int = Records.best(code);
+         Replay.stopGhosts();
 
          if(ms < 1200)
          {
@@ -224,16 +266,35 @@ package
             case 37:
             case 65:
                this.left = true;
+               this.begin();
                break;
             case 39:
             case 68:
                this.right = true;
+               this.begin();
                break;
             case 38:
             case 87:
                this.up = true;
+               this.begin();
                break;
          }
+      }
+
+      /**
+       * The run starts with the first key pressed -- the moment the game's own
+       * clock starts -- so the time filed is the time shown.
+       */
+      private function begin() : void
+      {
+         if(this.startedRun)
+         {
+            return;
+         }
+         this.startedRun = true;
+         this.lastTick = getTimer();
+         this.clock.frames = 0;
+         this.clock.unpause();
       }
 
       private function recordKeyUp(param1:KeyboardEvent) : void
@@ -296,6 +357,7 @@ package
          var i:int = 0;
          while(i < param1.length)
          {
+            var slot:int = i;
             var item:Object = param1[i];
             i++;
             var k:int = int(item.k);
@@ -319,7 +381,7 @@ package
             }
             else
             {
-               this.MakePart(item,block,clip);
+               this.MakePart(item,block,clip,slot);
             }
          }
          if(goal == null)
@@ -379,7 +441,7 @@ package
       }
 
       /** One block: its body, and whatever its settings say it does. */
-      private function MakePart(param1:Object, param2:Object, param3:MovieClip) : void
+      private function MakePart(param1:Object, param2:Object, param3:MovieClip, param4:int) : void
       {
          var s:Object = PartSettings.of(param1,param2);
          var density:Number = Number(param2.d);
@@ -402,9 +464,11 @@ package
          {
             return;
          }
-         // every part is recorded, in the order it was built, so a run can put
-         // each one back where it was
-         this.parts.push({"body":body,"clip":param3});
+         // every part is recorded under the layout slot it came from, so a
+         // rebuild that cannot make one of them cannot shift the others
+         this.slots.push(param4);
+         this.parts.push({"slot":param4,"body":body,"clip":param3});
+         this.bySlot[param4] = this.parts.length - 1;
          if(int(s.k) != 0)
          {
             this.killers.push(body);
@@ -436,13 +500,13 @@ package
          }
       }
 
-      /** An angle in degrees as a sample carries it: a whole number under 360. */
+      /** An angle as a sample carries it: tenths of a degree, under a turn. */
       private function Degrees(param1:Number) : Number
       {
-         var d:Number = Math.round(param1 * 180 / Math.PI) % 360;
+         var d:Number = Math.round(param1 * 1800 / Math.PI) % 3600;
          if(d < 0)
          {
-            d += 360;
+            d += 3600;
          }
          return d;
       }
@@ -475,13 +539,18 @@ package
          this.playerBox.y = y;
          this.playerBox.rotation = deg;
 
+         var recorded:Array = Replay.partSlots();
          var i:int = 0;
-         while(i < this.parts.length)
+         while(i < recorded.length)
          {
             var at:int = 4 + i * 3;
             if(at + 2 < point.length)
             {
-               this.PosePart(this.parts[i],Number(point[at]),Number(point[at + 1]),Number(point[at + 2]));
+               var index:int = int(this.bySlot[int(recorded[i])]);
+               if(this.bySlot[int(recorded[i])] != null)
+               {
+                  this.PosePart(this.parts[index],Number(point[at]),Number(point[at + 1]),Number(point[at + 2]));
+               }
             }
             i++;
          }
@@ -504,6 +573,21 @@ package
             clip.x = param2;
             clip.y = param3;
             clip.rotation = param4;
+         }
+      }
+
+      /** Where the runs shown beside this one have got to. */
+      private function driveGhosts() : void
+      {
+         var i:int = 0;
+         while(i < this.ghosts.length)
+         {
+            var spot:Array = Replay.ghostAt(int(this.ghosts[i].index));
+            if(spot != null)
+            {
+               (this.ghosts[i].view as Ghost).moveTo(Number(spot[0]),Number(spot[1]));
+            }
+            i++;
          }
       }
 
@@ -641,6 +725,10 @@ package
          else
          {
             this.Drive(STEP);
+            if(this.startedRun && !this.finished)
+            {
+               Replay.advanceRace(delta);
+            }
          }
 
          super.Update(param1);
@@ -650,6 +738,7 @@ package
             // after the world has stepped, so what is drawn is what was run
             this.Pose();
             this.WatchKeys();
+            this.driveGhosts();
             return;
          }
 
@@ -658,25 +747,37 @@ package
             return;
          }
 
+         this.driveGhosts();
+
          if(this.up && this.Standing())
          {
             this.jumped = true;
          }
 
-         var sample:Array = [this.playerBox.x,this.playerBox.y,this.DegreesOf(this.playerBox.body),this.keyMask()];
-         var i:int = 0;
-         while(i < this.parts.length)
+         if(this.startedRun)
          {
-            var part:Object = this.parts[i];
-            sample.push(Number(part.clip.x));
-            sample.push(Number(part.clip.y));
-            sample.push(this.DegreesOf(part.body as b2Body));
-            i++;
-         }
-         if(Replay.tick(sample,delta))
-         {
-            // the jump bit belongs to the sample that took it
-            this.jumped = false;
+            // the clock the player reads is the clock the board is given
+            this.clock.frames = Math.round(Replay.runMs * 31 / 1000);
+            var sample:Array = [
+               Math.round(this.playerBox.x * 10),
+               Math.round(this.playerBox.y * 10),
+               this.DegreesOf(this.playerBox.body),
+               this.keyMask()
+            ];
+            var i:int = 0;
+            while(i < this.parts.length)
+            {
+               var part:Object = this.parts[i];
+               sample.push(Math.round(Number(part.clip.x) * 10));
+               sample.push(Math.round(Number(part.clip.y) * 10));
+               sample.push(this.DegreesOf(part.body as b2Body));
+               i++;
+            }
+            if(Replay.tick(sample,delta))
+            {
+               // the jump bit belongs to the sample that took it
+               this.jumped = false;
+            }
          }
 
          if(this.playerBox.y > 900)
@@ -684,15 +785,15 @@ package
             PlayerDie();
             return;
          }
-         i = 0;
-         while(i < this.killers.length)
+         var k:int = 0;
+         while(k < this.killers.length)
          {
-            if(this.myContactListener.playerContactBodies.indexOf(this.killers[i]) != -1)
+            if(this.myContactListener.playerContactBodies.indexOf(this.killers[k]) != -1)
             {
                PlayerDie();
                return;
             }
-            i++;
+            k++;
          }
       }
    }
