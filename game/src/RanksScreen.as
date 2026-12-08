@@ -21,18 +21,29 @@ package
       private static const ROW_Y:int = 52;
       private static const ROW_H:int = 22;
 
-      private var preloader:Preloader;
+      private var hostWatch:Function;
+      private var hostClose:Function;
+      private var noteText:String = "";
       private var code:String = "";
       private var rows:Sprite;
       private var status:PixLabel;
       private static const STATUS_Y:Number = 320;
       private var busy:Boolean = false;
 
-      public function RanksScreen(param1:Preloader)
+      /**
+       * `code` is the level to read; `onWatch` is handed a run's path as
+       * (path, name, time_ms) and decides what playing it back means; `onClose`
+       * is where CLOSE goes.  The screen itself knows nothing about where it
+       * was opened from, which is what lets the editor and a paused run share
+       * it.
+       */
+      public function RanksScreen(param1:String, param2:Function, param3:Function, param4:String = "")
       {
          super();
-         this.preloader = param1;
-         this.code = EditorState.toCode();
+         this.code = param1;
+         this.hostWatch = param2;
+         this.hostClose = param3;
+         this.noteText = param4 == null ? "" : param4;
          this.draw();
          this.reload();
       }
@@ -56,7 +67,7 @@ package
          title.y = 13;
          addChild(title);
 
-         var who:PixLabel = new PixLabel(PixelText.fit("YOU ARE " + (Profile.hasName() ? Profile.getName() : "UNSET -- NAME ON THE MENU"),200,1),1,0x7F8F9C);
+         var who:PixLabel = new PixLabel(PixelText.fit(this.noteText.length > 0 ? this.noteText : "YOU ARE " + (Profile.hasName() ? Profile.getName() : "UNSET -- NAME ON THE MENU"),200,1),1,0x7F8F9C);
          who.x = 130;
          who.y = 13;
          addChild(who);
@@ -279,26 +290,8 @@ package
                return;
             }
             EditorState.save();
-            Replay.startWatching(path,String(param2.name == null ? "?" : param2.name),int(param2.time_ms));
-            self.playIt();
+            self.hostWatch(path,String(param2.name == null ? "?" : param2.name),int(param2.time_ms));
          });
-      }
-
-      /** The same hand-over the editor's PLAY does, into a replay. */
-      private function playIt() : void
-      {
-         Preloader.startLevelNum = EditorState.LEVEL_ID;
-         if(this.parent != null)
-         {
-            this.parent.removeChild(this);
-         }
-         try
-         {
-            this.preloader.gotoAndStop("game");
-         }
-         catch(e:Error)
-         {
-         }
       }
 
       private function close() : void
@@ -308,13 +301,7 @@ package
          {
             this.parent.removeChild(this);
          }
-         try
-         {
-            this.preloader.openEditorScreen();
-         }
-         catch(e:Error)
-         {
-         }
+         this.hostClose();
       }
    }
 }

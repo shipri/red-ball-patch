@@ -100,20 +100,33 @@ can be watched back.
 On the main menu, **NAME** sets the one name every run is filed under (kept in
 a `SharedObject`, so it is asked for once).  In the editor, **RANKS** in the top
 bar asks the board for this level's fastest runs; **WATCH** on a row fetches
-that run's replay, rebuilds the level from its code and plays the ball along
-the recorded path.  Finishing a run in a playtest submits it quietly -- no name
-set, no submission, and nothing at all happens if the network is missing.
+that run's replay, rebuilds the level from its code and plays the run back.
+Finishing a run in a playtest submits it quietly -- no name set, no submission,
+and nothing at all happens if the network is missing.
 
-The replay is positions, not keypresses: a sample of the ball's `x,y` every
-third frame, `"x,y;x,y;..."`.  Positions are what happened, so a replay plays
-the same on any machine, whatever the physics does there; a long run is a few
-kilobytes.
+The board is also there *while you play*: **L** during a run (or **LEADERBOARD**
+on the pause screen) puts it over the game, paused, and **WATCH** there plays a
+run back in place -- same level, rebuilt from its code.  **ESC** or **L** closes
+it and leaves the run paused where it was.
+
+A replay is positions, not keypresses.  A sample is the ball's `x,y` and then a
+pair per part that travels a track, every third frame:
+
+    bx,by; px,py,px,py; bx,by; px,py,px,py; ...
+
+so the platforms are exactly where the run left them -- a part that was stood
+on, nudged or carried is replayed where it actually was, not where a fresh
+start would have put it -- and the whole run is still only tens of kilobytes
+(samples thin out if a level has enough parts to make that tight).  Positions
+are what happened, so a replay plays the same on any machine, whatever the
+physics does there.
 
 `leaderboard/worker.js` is the whole server: `GET /top`, `GET /replay`,
 `POST /submit`, `GET /health` and the Flash policy at `/crossdomain.xml`, with
 per-IP easing and a schema of two tables.  `leaderboard/README.md` has the
-deploy as five steps.  Its URL lives in one place, `Board.URL`, in
-`game/src/Board.as`.
+deploy as five steps.  Its address is in one place, `Board.URL` in
+`game/src/Board.as` (with one alternate host to fall back to if the first
+cannot be reached at all).
 
 ## Level editor
 

@@ -48,7 +48,7 @@ package
          }
          else
          {
-            Replay.startRecording();
+            Replay.startRecording(this.movers.length);
          }
       }
 
@@ -264,6 +264,30 @@ package
          {
             this.watchLabel.y = y - 34;
          }
+         var i:int = 0;
+         while(i < this.movers.length)
+         {
+            var k:int = 2 + i * 2;
+            if(k + 1 < point.length)
+            {
+               this.PosePart(this.movers[i],Number(point[k]),Number(point[k + 1]));
+            }
+            i++;
+         }
+      }
+
+      /** A replay's moving part: the body and its art, where the run had them. */
+      private function PosePart(param1:Object, param2:Number, param3:Number) : void
+      {
+         var body:b2Body = param1.body as b2Body;
+         if(body == null)
+         {
+            return;
+         }
+         body.SetXForm(new b2Vec2(param2 / Level.m_physScale,param3 / Level.m_physScale),body.GetAngle());
+         body.SetLinearVelocity(new b2Vec2(0,0));
+         param1.clip.x = param2;
+         param1.clip.y = param3;
       }
 
       private function Drive(param1:Number) : void
@@ -322,9 +346,14 @@ package
       {
          if(Replay.isWatching())
          {
+            // a replay moves the world itself, so nothing is walked along a
+            // track underneath it
             this.Pose();
          }
-         this.Drive(STEP);
+         else
+         {
+            this.Drive(STEP);
+         }
          super.Update(param1);
          if(!this.playerBox.IsLive())
          {
@@ -335,13 +364,21 @@ package
             return;
          }
          this.frames++;
-         Replay.sample(this.playerBox.x,this.playerBox.y);
+         var sample:Array = [this.playerBox.x,this.playerBox.y];
+         var i:int = 0;
+         while(i < this.movers.length)
+         {
+            sample.push(Number(this.movers[i].clip.x));
+            sample.push(Number(this.movers[i].clip.y));
+            i++;
+         }
+         Replay.sample(sample);
          if(this.playerBox.y > 900)
          {
             PlayerDie();
             return;
          }
-         var i:int = 0;
+         i = 0;
          while(i < this.killers.length)
          {
             if(this.myContactListener.playerContactBodies.indexOf(this.killers[i]) != -1)

@@ -49,6 +49,8 @@ package
       private var gameLoop1Channel:SoundChannel;
       
       public var pauseSprite:MovieClip;
+      private var boardButton:Sprite;
+      private var boardScreen:Sprite;
       
       public var quitText:MovieClip;
       
@@ -175,6 +177,90 @@ package
          s.addEventListener(MouseEvent.CLICK,this.backToEditorHandler);
          this.editorButton = s;
          addChild(s);
+
+         // and the board, a keypress or a click away from any run
+         var b:Sprite = new Sprite();
+         var bg:Shape = new Shape();
+         bg.graphics.beginFill(0x0E1A22);
+         bg.graphics.drawRect(0,0,160,26);
+         bg.graphics.endFill();
+         bg.graphics.beginFill(0x2E4453);
+         bg.graphics.drawRect(0,0,160,1);
+         bg.graphics.drawRect(0,25,160,1);
+         bg.graphics.drawRect(0,0,1,26);
+         bg.graphics.drawRect(159,0,1,26);
+         bg.graphics.endFill();
+         bg.graphics.beginFill(0x9BE86A);
+         bg.graphics.drawRect(0,0,3,26);
+         bg.graphics.endFill();
+         b.addChild(bg);
+         var bl:PixLabel = new PixLabel("LEADERBOARD  L",1,0xE8EEF2,PixLabel.CENTER);
+         bl.x = 82;
+         bl.y = 10;
+         b.addChild(bl);
+         b.x = Math.round((550 - 160) / 2);
+         b.y = 290;
+         b.name = "boardButton";
+         b.buttonMode = true;
+         b.mouseChildren = false;
+         b.visible = false;
+         b.addEventListener(MouseEvent.CLICK,this.boardButtonHandler);
+         this.boardButton = b;
+         addChild(b);
+      }
+
+      private function boardButtonHandler(param1:MouseEvent) : void
+      {
+         this.openBoard();
+      }
+
+      /**
+       * The board, over a paused run: every run on this level, each with a
+       * replay to watch.  Reachable with L, and from the pause screen.
+       */
+      public function openBoard() : void
+      {
+         if(this.m_currId != EDITOR_LEVEL || this.boardScreen != null)
+         {
+            return;
+         }
+         if(!this.pause)
+         {
+            this.SetPause(true);
+         }
+         var self:Game = this;
+         var screen:Sprite = new RanksScreen(EditorState.toCode(),function(param1:Array, param2:String, param3:int):void
+         {
+            self.startReplay(param1,param2,param3);
+         },function():void
+         {
+            self.closeBoard();
+         },"LEADERBOARD  ESC BACK TO THE RUN");
+         this.boardScreen = screen;
+         addChild(screen);
+         setChildIndex(screen,this.numChildren - 1);
+      }
+
+      private function closeBoard() : void
+      {
+         if(this.boardScreen == null)
+         {
+            return;
+         }
+         if(this.boardScreen.parent != null)
+         {
+            this.boardScreen.parent.removeChild(this.boardScreen);
+         }
+         this.boardScreen = null;
+      }
+
+      /** Watch a run: same level, rebuilt, with the recorded world put back. */
+      private function startReplay(param1:Array, param2:String, param3:int) : void
+      {
+         this.closeBoard();
+         Replay.startWatching(param1,param2,param3);
+         this.SetLevel(this.m_currId);
+         this.SetPause(false);
       }
 
       private function backToEditorHandler(param1:MouseEvent) : void
@@ -214,7 +300,22 @@ package
                   this.scoreText.text = "Death: " + Game.scoreKills.toString();
                }
                break;
+            case 76:
+               if(this.boardScreen != null)
+               {
+                  this.closeBoard();
+               }
+               else
+               {
+                  this.openBoard();
+               }
+               break;
             case 27:
+               if(this.boardScreen != null)
+               {
+                  this.closeBoard();
+                  break;
+               }
                this.PressEsc();
                break;
             case 89:
@@ -434,6 +535,11 @@ package
                this.editorButton.visible = true;
                this.setChildIndex(this.editorButton,this.numChildren - 1);
             }
+            if(this.boardButton != null)
+            {
+               this.boardButton.visible = true;
+               this.setChildIndex(this.boardButton,this.numChildren - 1);
+            }
             this.beforePauseSoundIs = soundIs;
             this.SetSound(false);
          }
@@ -447,6 +553,10 @@ package
             if(this.editorButton != null)
             {
                this.editorButton.visible = false;
+            }
+            if(this.boardButton != null)
+            {
+               this.boardButton.visible = false;
             }
             this.SetSound(this.beforePauseSoundIs);
             this.wasInPause = false;

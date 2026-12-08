@@ -20,7 +20,13 @@ package
    public class Board
    {
       /** Where the worker lives. */
-      public static const URL:String = "https://redball1.meguminnn.workers.dev";
+      public static const URL:String = "https://redball1.meguminnnn.workers.dev";
+
+      /**
+       * Tried in order if the first cannot be reached at all: one host is a
+       * name typed twice, and a wrong one should not look like a broken board.
+       */
+      private static const HOSTS:Array = ["https://redball1.meguminnn.workers.dev"];
 
       public static const TIMEOUT_MS:int = 9000;
 
@@ -80,10 +86,23 @@ package
       }
 
       /**
-       * One request.  The callback takes (ok, object); object is whatever the
-       * worker answered, or { error } when there was no answer at all.
+       * One request, over each host in turn if the first cannot be reached.
+       * The callback takes (ok, object); object is whatever the worker
+       * answered, or { error } when there was no answer at all.
        */
       private static function send(param1:String, param2:Boolean, param3:String, param4:Function) : void
+      {
+         var hosts:Array = [URL];
+         var i:int = 0;
+         while(i < HOSTS.length)
+         {
+            hosts.push(HOSTS[i]);
+            i++;
+         }
+         attempt(hosts,0,param1,param2,param3,param4);
+      }
+
+      private static function attempt(param1:Array, param2:int, param3:String, param4:Boolean, param5:String, param6:Function) : void
       {
          var loader:* = null;
          var done:Boolean = false;
@@ -119,7 +138,43 @@ package
                loader.removeEventListener("ioError",onFail);
                loader.removeEventListener("securityError",onFail);
             }
-            param4(param1,param2);
+            param6(param1,param2);
+         };
+
+         /** Nowhere answered: try the next host, or give up. */
+         var unreachable:Function = function():void
+         {
+            if(done)
+            {
+               return;
+            }
+            done = true;
+            if(timer != null)
+            {
+               try
+               {
+                  timer.stop();
+               }
+               catch(e:Error)
+               {
+               }
+            }
+            if(loader != null)
+            {
+               try
+               {
+                  loader.close();
+               }
+               catch(e2:Error)
+               {
+               }
+            }
+            if(param2 + 1 < param1.length)
+            {
+               attempt(param1,param2 + 1,param3,param4,param5,param6);
+               return;
+            }
+            param6(false,{"error":"could not reach the board"});
          };
 
          var onLoad:Function = function(param1:Event):void
@@ -157,16 +212,16 @@ package
 
          var onFail:Function = function(param1:Event):void
          {
-            finish(false,{"error":"could not reach the board"});
+            unreachable();
          };
 
          try
          {
-            var request:* = new URLRequest(URL + param1);
-            request.method = param2 ? "POST" : "GET";
-            if(param2)
+            var request:* = new URLRequest(param1[param2] + param3);
+            request.method = param4 ? "POST" : "GET";
+            if(param4)
             {
-               request.data = param3 == null ? "" : param3;
+               request.data = param5 == null ? "" : param5;
                request.contentType = "application/json";
             }
             loader = new URLLoader();
@@ -179,13 +234,13 @@ package
             timer = new Timer(TIMEOUT_MS,1);
             timer.addEventListener(TimerEvent.TIMER,function(param1:TimerEvent):void
             {
-               finish(false,{"error":"the board took too long"});
+               unreachable();
             });
             timer.start();
          }
          catch(e:Error)
          {
-            finish(false,{"error":"this player cannot reach the network"});
+            unreachable();
          }
       }
    }

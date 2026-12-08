@@ -12,9 +12,9 @@
  *   POST /submit                     -> body: { level, name, time_ms, deaths, replay }
  *                                       -> { ok: true, id, rank }
  *
- * The replay is the balls' positions, one "x,y" pair every few frames, joined
- * by ";".  It is checked for shape and size here and nothing else: this is a
- * friendly board, not an anti-cheat service.
+ * The replay is what moved: every few frames, the ball's "x,y" and then a pair
+ * per moving part, joined by ";".  It is checked for shape and size here and
+ * nothing else: this is a friendly board, not an anti-cheat service.
  *
  * Bindings: DB, a D1 database.  Run schema.sql against it once.
  */
@@ -70,7 +70,9 @@ function cleanReplay(value) {
   if (typeof value !== "string") return null;
   const replay = value.trim();
   if (replay.length < 6 || replay.length > MAX_REPLAY) return null;
-  if (!/^-?\d{1,5}(,-?\d{1,5})?(;-?\d{1,5}(,-?\d{1,5})?)*;?$/.test(replay)) return null;
+  // One sample is the ball's x,y and then a pair per moving part, so a sample
+  // is two numbers or more; samples are split by ";" and nothing else is said.
+  if (!/^-?\d{1,5}(,-?\d{1,5})*(;-?\d{1,5}(,-?\d{1,5})*)*;?$/.test(replay)) return null;
   if (replay.split(";").length > MAX_SAMPLES) return null;
   return replay;
 }

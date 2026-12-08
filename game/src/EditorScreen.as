@@ -2430,12 +2430,26 @@ package
       {
          EditorState.save();
          Replay.stopWatching();
+         var self:EditorScreen = this;
+         var pre:Preloader = this.preloader;
+         var code:String = EditorState.toCode();
+         var screen:RanksScreen = new RanksScreen(code,function(param1:Array, param2:String, param3:int):void
+         {
+            // watching is a playtest: the level rebuilds from the code the row
+            // was filed under, and the ball runs the recorded path
+            Replay.startWatching(param1,param2,param3);
+            Preloader.startLevelNum = EditorState.LEVEL_ID;
+            pre.gotoAndStop("game");
+         },function():void
+         {
+            pre.openEditorScreen();
+         },"EDITOR -- ESC BACK TO THE LEVEL");
          this.unhook();
          if(this.parent != null)
          {
             this.parent.removeChild(this);
          }
-         this.preloader.addChild(new RanksScreen(this.preloader));
+         pre.addChild(screen);
       }
 
       private function exit() : void
