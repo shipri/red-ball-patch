@@ -3,33 +3,34 @@ package
    import flash.display.DisplayObject;
    import flash.display.DisplayObjectContainer;
    import flash.events.Event;
+   import flash.events.KeyboardEvent;
    import flash.system.Capabilities;
    import flash.text.TextField;
    import flash.text.TextFormat;
+   import flash.ui.Keyboard;
 
    /**
-    * A diagnostic build: the game draws what it is doing in the corner, so a
-    * player it gets stuck in can be read off the screen (the timeline frame,
-    * whether the constructor ran, whether the shared object opened, and the
-    * first exception).
+    * A report you can call up in a player that is misbehaving.
     *
-    * Off in normal builds: `enabled` is false, every entry point returns at
-    * once and nothing is added to the stage.
+    * The game notes what it does at startup (the constructor, the save file,
+    * which frame scripts ran, the first exception) and keeps the last few
+    * lines.  Nothing is drawn until it is asked for: Ctrl+Alt+D, or the
+    * flashvar `diag=1` in an embed, puts the report in the top-left corner,
+    * with the timeline frame it is on, so a stuck player can be read off the
+    * screen instead of guessed at.
     */
    public class Diag
    {
-      public static const enabled:Boolean = false;
+      public static var enabled:Boolean = false;
 
+      private static var root:DisplayObject;
       private static var tf:TextField;
       private static var lines:Array;
       private static var failure:String;
 
+      /** Record what happened; costs a few strings, draws nothing. */
       public static function note(param1:String) : void
       {
-         if(!enabled)
-         {
-            return;
-         }
          try
          {
             if(lines == null)
@@ -41,6 +42,10 @@ package
             {
                lines.shift();
             }
+            if(enabled)
+            {
+               render();
+            }
          }
          catch(e:Error)
          {
@@ -49,17 +54,54 @@ package
 
       public static function fail(param1:String, param2:Error) : void
       {
-         if(!enabled)
-         {
-            return;
-         }
          failure = param1 + ": " + (param2 == null ? "?" : param2.message);
          note("!! " + failure);
       }
 
       public static function init(param1:DisplayObject) : void
       {
-         if(!enabled)
+         root = param1;
+         note("ctor");
+         try
+         {
+            note("player " + Capabilities.version + " " + Capabilities.playerType);
+         }
+         catch(ev:Error)
+         {
+         }
+         try
+         {
+            note("url " + param1.loaderInfo.loaderURL);
+         }
+         catch(e:Error)
+         {
+         }
+         try
+         {
+            if(param1.stage != null)
+            {
+               param1.stage.addEventListener(KeyboardEvent.KEY_DOWN,onKey);
+            }
+         }
+         catch(e2:Error)
+         {
+         }
+         try
+         {
+            var v:Object = param1.loaderInfo.parameters.diag;
+            if(v != null && String(v) != "0" && String(v) != "")
+            {
+               show();
+            }
+         }
+         catch(e3:Error)
+         {
+         }
+      }
+
+      public static function show() : void
+      {
+         if(enabled || root == null)
          {
             return;
          }
@@ -80,44 +122,40 @@ package
             tf.selectable = false;
             tf.textColor = 0xFFFF00;
             tf.text = "diag";
-            (param1 as DisplayObjectContainer).addChild(tf);
-            param1.addEventListener(Event.ENTER_FRAME,Diag.tick);
-            note("ctor");
-            note("player " + Capabilities.version + " " + Capabilities.playerType);
-            try
-            {
-               note("url " + param1.loaderInfo.loaderURL);
-            }
-            catch(e3:Error)
-            {
-            }
+            (root as DisplayObjectContainer).addChild(tf);
+            enabled = true;
+            render();
          }
          catch(e:Error)
          {
-            failure = "diag init: " + e.message;
+            failure = "diag: " + e.message;
          }
       }
 
-      private static function tick(param1:Event) : void
+      private static function onKey(param1:KeyboardEvent) : void
+      {
+         if(param1.ctrlKey && param1.altKey && param1.keyCode == 68)
+         {
+            show();
+         }
+      }
+
+      private static function render() : void
       {
          try
          {
-            var obj:Object = param1.target;
-            var f:Object = obj.currentFrame;
-            var t:Object = obj.totalFrames;
-            if(tf == null)
+            if(tf == null || tf.parent == null)
             {
                return;
             }
+            var f:Object = (tf.parent as Object).currentFrame;
+            var t:Object = (tf.parent as Object).totalFrames;
             tf.text = "frame " + f + "/" + t + "\n" + (lines == null ? "" : lines.join("\n"));
-            if(tf.parent != null && tf.parent.numChildren > 0)
-            {
-               tf.parent.setChildIndex(tf,tf.parent.numChildren - 1);
-            }
+            tf.parent.setChildIndex(tf,tf.parent.numChildren - 1);
          }
          catch(e:Error)
          {
-            failure = "diag tick: " + e.message;
+            failure = "diag: " + e.message;
          }
       }
    }

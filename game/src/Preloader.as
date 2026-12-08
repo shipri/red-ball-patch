@@ -377,12 +377,51 @@ package
             ++i;
          }
          addChild(selectSprite);
+         addEditorButton();
          matrix = new Array();
          matrix = matrix.concat([0.4,0.4,0.4,0,0]);
          matrix = matrix.concat([0.4,0.4,0.4,0,0]);
          matrix = matrix.concat([0.4,0.4,0.4,0,0]);
          matrix = matrix.concat([0,0,0,1,0]);
          filter = new ColorMatrixFilter(matrix);
+      }
+      
+      /** The way into the level editor, from the screen the Play button opens. */
+      private function addEditorButton() : void
+      {
+         var btn:Sprite = new Sprite();
+         var shape:Shape = new Shape();
+         shape.graphics.beginFill(0x2E7D32);
+         shape.graphics.drawRoundRect(0,0,190,34,8,8);
+         shape.graphics.endFill();
+         shape.graphics.lineStyle(2,0xFFFFFF,0.7);
+         shape.graphics.drawRoundRect(1,1,188,32,8,8);
+         btn.addChild(shape);
+         var fmt:TextFormat = new TextFormat();
+         fmt.size = 16;
+         fmt.font = "Consolas";
+         fmt.bold = true;
+         fmt.color = 0xFFFFFF;
+         fmt.align = "center";
+         var tf:TextField = new TextField();
+         tf.defaultTextFormat = fmt;
+         tf.text = "LEVEL EDITOR";
+         tf.width = 190;
+         tf.height = 20;
+         tf.y = 7;
+         tf.selectable = false;
+         tf.mouseEnabled = false;
+         btn.addChild(tf);
+         btn.x = (550 - 190) / 2;
+         btn.y = 330;
+         btn.buttonMode = true;
+         btn.addEventListener(MouseEvent.CLICK,openEditor);
+         addChild(btn);
+      }
+      
+      public function openEditor(param1:MouseEvent) : void
+      {
+         addChild(new EditorScreen(this));
       }
       
       internal function frame2() : *

@@ -255,6 +255,9 @@ package
                break;
             case 17:
                this.m_currLevel = new Level_17();
+               break;
+            case 100:
+               this.m_currLevel = new CustomLevel();
          }
          addChildAt(this.m_currLevel,0);
          this.rpcPresence();

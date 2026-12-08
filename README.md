@@ -87,6 +87,41 @@ needs no rebuild.  The application must list `http://localhost` among its
 RPC origins, or the client will refuse the connection.  Set the id to "0" and
 nothing is attempted.
 
+## Level editor
+
+**Play** in the menu gives the level select; the **LEVEL EDITOR** button at the
+bottom of it opens the editor, and **PLAY** in the editor plays what you built.
+
+The palette on the left lists every block the game has -- all 211 distinct
+clips used by the 17 levels, with their real art, since the art is taken from
+the levels themselves: the editor keeps a pool per block and asks the level it
+came from for another copy (`game/src/ArtFactory.as`), so a placed block
+behaves exactly like the one in the game, physics included.  `<` and `>` page
+through the list ten at a time.
+
+| | |
+|---|---|
+| click a palette row | pick that block |
+| click the canvas | place it (drag it to line it up) |
+| `R` | turn the block a quarter turn |
+| right-click a block | remove it |
+| row 1 / row 2 | set the ball's start, and the exit |
+| arrow keys, `Delete`, `Backspace` | pan the view, remove the last block |
+| SAVE | write the level to the shared object `RedBallEditor` |
+| CLEAR | empty it |
+| EXIT | back to the level select |
+
+The level is built at play time by `game/src/CustomLevel.as`, a subclass of the
+game's `Level` that does what `Level_1.as` does -- `CreateBodyAt` for every
+block, `SetStartPosition`, `SetAim` -- so the ball, the camera, the timer, the
+death counter and Discord presence all behave as in a built-in level.  Falling
+off the bottom of the world kills the ball, as it should.
+
+The catalogue (`game/src/EditorBlocks.as`) is generated from the levels'
+`PlaceObject` records by `tools/editor_blocks.py`; run it again after changing
+a level.  Clips whose name the level computes at run time (`"box" + i`) are
+matched as a wildcard (`box*`).
+
 ## Where the code goes in the file
 
 The ABCs go where the original had its first one: after
@@ -98,15 +133,12 @@ runs a line of its script (the symptom: a first frame that never moves on).
 
 ## When it gets stuck
 
-`game/src/Diag.as` holds a compile-time switch (`enabled`) that draws the
-timeline frame, how far the constructor got, whether the save file opened and
-the first exception into the top-left corner. Build with it on to get a report
-from a machine that cannot be debugged directly:
-
-```sh
-# set Diag.enabled = true, then
-python3 tools/build.py --out "build/diagnostic.swf"
-```
+The game keeps a short log of its own startup -- the constructor, the save
+file, which frame scripts ran, the first exception -- and shows it on demand:
+press **Ctrl+Alt+D** (or pass the flashvar `diag=1` in an embed) and the
+report appears in the top-left corner, starting with the timeline frame it is
+on (`frame 3/6`).  It is in the shipped file; nothing is drawn until it is
+asked for, and it costs a few strings.
 
 `tools/build.py --single` wraps every class in one ABC, the way a normal
 mxmlc build does; the runtime used here rejects that layout (error 1007 in a

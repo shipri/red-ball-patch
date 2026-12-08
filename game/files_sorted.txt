@@ -80,6 +80,8 @@ src/CarSound.as
 src/CheckBoxSound.as
 src/ClickButtonSound.as
 src/ClockDisp.as
+src/EditorBlocks.as
+src/EditorState.as
 src/ClientConfig.as
 src/DiscordRPC.as
 src/Game.as
@@ -99,6 +101,8 @@ src/Levels/Level_14.as
 src/Levels/Level_15.as
 src/Levels/Level_16.as
 src/Levels/Level_17.as
+src/ArtFactory.as
+src/CustomLevel.as
 src/Levels/Level_2.as
 src/Levels/Level_3.as
 src/Levels/Level_4.as
@@ -143,3 +147,4 @@ src/movie_fla/mcFireLogo_4.as
 src/movie_fla/mcPlayBtn_7.as
 src/sfxBell.as
 src/spark.as
+src/EditorScreen.as

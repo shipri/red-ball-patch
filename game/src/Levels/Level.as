@@ -64,7 +64,7 @@ package Levels
       
       protected var transformCheckBoxSound:SoundTransform = new SoundTransform(4,0);
       
-      private var levelAim:MovieClip;
+      protected var m_aim:MovieClip;
       
       private var scaleTimer:Timer;
       
@@ -135,9 +135,15 @@ package Levels
          this.myContactListener = new MyContactListener();
          this.m_world.SetContactListener(this.myContactListener);
          this.backGround = this.m_sprite.getChildByName("backGroundMC") as BackGround;
-         this.backGroundStartPosition = new Point(this.backGround.x,this.backGround.y);
-         this.levelAim = this.m_sprite.getChildByName("levelAim") as MovieClip;
-         this.levelAim.stop();
+         if(this.backGround != null)
+         {
+            this.backGroundStartPosition = new Point(this.backGround.x,this.backGround.y);
+         }
+         this.m_aim = this.m_sprite.getChildByName("levelAim") as MovieClip;
+         if(this.m_aim != null)
+         {
+            this.m_aim.stop();
+         }
          this.m_joint = new Sprite();
          this.m_sprite.addChildAt(this.m_joint,this.m_sprite.numChildren);
          this.scaleTimer = new Timer(1000,0);
@@ -159,7 +165,10 @@ package Levels
             }
             _loc4_++;
          }
-         this.playerStartPosition = new Point(this.checkPoints[lastCheckNum].x,this.checkPoints[lastCheckNum].y);
+         if(this.checkPoints.length > lastCheckNum && this.checkPoints[lastCheckNum] != null)
+         {
+            this.playerStartPosition = new Point(this.checkPoints[lastCheckNum].x,this.checkPoints[lastCheckNum].y);
+         }
          this.playerBox = new PlayerBox(this.playerStartPosition.x,this.playerStartPosition.y,this.m_world,this.m_sprite);
          addEventListener(Event.REMOVED_FROM_STAGE,this.cullHandler);
       }
@@ -381,7 +390,10 @@ package Levels
          }
          this.isEnd = true;
          ClockDisp.getInstance().addEventListener("Counter",this.playerWinHandler);
-         this.levelAim.play();
+         if(this.m_aim != null)
+         {
+            this.m_aim.play();
+         }
          this.OutControl();
          switch(this.id)
          {
@@ -416,13 +428,23 @@ package Levels
       
       public function CreateBody(param1:String, param2:String, param3:Number, param4:Number, param5:Number, param6:Array = null) : b2Body
       {
+         return this.CreateBodyAt(this.m_sprite.getChildByName(param1) as Sprite,param2,param3,param4,param5,param6);
+      }
+      
+      /** The same, for art that has no name in the level yet (the editor's blocks). */
+      public function CreateBodyAt(param9:Sprite, param2:String, param3:Number, param4:Number, param5:Number, param6:Array = null) : b2Body
+      {
          var _loc9_:b2BodyDef = null;
          var _loc10_:b2Body = null;
          var _loc11_:b2PolygonDef = null;
          var _loc12_:b2CircleDef = null;
          var _loc13_:int = 0;
          var _loc14_:int = 0;
-         var _loc7_:Sprite = this.m_sprite.getChildByName(param1) as Sprite;
+         var _loc7_:Sprite = param9;
+         if(_loc7_ == null)
+         {
+            return null;
+         }
          var _loc8_:Shape = new Shape();
          _loc9_ = new b2BodyDef();
          _loc9_.position = new b2Vec2(_loc7_.x / m_physScale,_loc7_.y / m_physScale);
@@ -462,6 +484,26 @@ package Levels
          }
          _loc10_.SetMassFromShapes();
          return _loc10_;
+      }
+      
+      /** Where the editor's levels put the ball, and where it comes back. */
+      public function SetStartPosition(param1:Number, param2:Number) : void
+      {
+         this.playerStartPosition = new Point(param1,param2);
+         if(this.playerBox != null && this.playerBox.body != null)
+         {
+            this.playerBox.body.SetXForm(new b2Vec2(param1 / m_physScale,param2 / m_physScale),0);
+            this.playerBox.x = param1;
+            this.playerBox.y = param2;
+            this.m_sprite.x = -param1 + Game.stageWidth / 2;
+            this.m_sprite.y = -param2 + Game.stageHeight / 2;
+         }
+      }
+      
+      /** The goal of an editor's level: the flag the ball has to reach. */
+      public function SetAim(param1:MovieClip) : void
+      {
+         this.m_aim = param1;
       }
       
       public function GetID() : int
@@ -560,9 +602,12 @@ package Levels
             "time":31,
             "transition":"easeOutExpo"
          });
-         this.backGround.x = (0 - this.m_sprite.x) / 10 + this.backGroundStartPosition.x;
-         this.backGround.y = (0 - this.m_sprite.y) / 10 + this.backGroundStartPosition.y;
-         if(this.playerBox.hitTestObject(this.levelAim) && this.levelAim.currentFrame == 1 && !this.isEnd)
+         if(this.backGround != null)
+         {
+            this.backGround.x = (0 - this.m_sprite.x) / 10 + this.backGroundStartPosition.x;
+            this.backGround.y = (0 - this.m_sprite.y) / 10 + this.backGroundStartPosition.y;
+         }
+         if(this.m_aim != null && this.playerBox.hitTestObject(this.m_aim) && this.m_aim.currentFrame == 1 && !this.isEnd)
          {
             if(Game.soundIs && !this.levelSoundChannel)
             {
@@ -572,9 +617,9 @@ package Levels
             }
             this.PlayerWin();
          }
-         if(this.levelAim.currentFrame == 20)
+         if(this.m_aim != null && this.m_aim.currentFrame == 20)
          {
-            this.levelAim.stop();
+            this.m_aim.stop();
          }
          _loc8_ = 0;
          while(_loc8_ < this.m_sprite.numChildren)
