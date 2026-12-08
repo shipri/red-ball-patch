@@ -7,6 +7,7 @@ package
    import flash.display.MovieClip;
    import flash.events.Event;
    import flash.events.KeyboardEvent;
+   import flash.media.SoundChannel;
    import flash.utils.getTimer;
 
    /**
@@ -24,38 +25,101 @@ package
     * that kills is checked against the ball's contacts, a part that moves is
     * walked along its track every frame with a velocity that carries whatever
     * is standing on it, and a part that is not anchored is left to gravity.
+    *
+    * A playtest is also a recording: every part's place goes into a Replay
+    * along with the ball's, so the run can be watched back exactly.  Watching
+    * one puts the level together from the level code the run carries, and then
+    * hands the world back to the recording every frame -- the ball's place and
+    * lean, the keys that were held, every part where it was -- so what plays is
+    * what happened rather than a fresh physics run that might not step the same.
     */
    public class CustomLevel extends Level
    {
       private static const STEP:Number = 0.03333333333333333;
 
+      /** The keys a run records, as bits of one number in a sample. */
+      public static const KEY_LEFT:int = 1;
+      public static const KEY_RIGHT:int = 2;
+      public static const KEY_UP:int = 4;
+      public static const KEY_JUMP:int = 8;
+
       private var killers:Array = [];
       private var movers:Array = [];
+      private var parts:Array = [];
       private var started:Number = 0;
       private var finished:Boolean = false;
       private var lastTick:int = 0;
       private var watching:Boolean = false;
-      private var labelPending:Boolean = false;
+
+      /** Keys held right now, and whether this frame set a jump off. */
+      private var left:Boolean = false;
+      private var right:Boolean = false;
+      private var up:Boolean = false;
+      private var jumped:Boolean = false;
+
+      /** The jump sound, played back from a recording. */
+      private var jumpSound:BallJumpSound = new BallJumpSound();
+      private var jumpChannel:SoundChannel;
+      private var lastMask:int = 0;
 
       public function CustomLevel()
       {
          super();
          this.started = getTimer();
-         this.Build(EditorState.layout);
-         this.lastTick = getTimer();
-         PlayedLevels.note(EditorState.toCode());
          this.watching = Replay.isWatching();
+
+         // a run carries the level it was made on: build that one, without
+         // taking it away from whoever is watching
+         var keep:Object = null;
          if(this.watching)
          {
-            // a run being watched: the transport is the game, so its keys are
-            // taken here -- space to pause, arrows to step a sample at a time
+            var watched:String = Replay.levelCode();
+            if(watched.length > 0 && watched.toLowerCase() != EditorState.toCode().toLowerCase())
+            {
+               var was:Object = EditorState.snapshot();
+               if(EditorState.fromCode(watched) == null)
+               {
+                  keep = was;
+               }
+               else
+               {
+                  EditorState.restore(was);
+               }
+            }
+         }
+
+         this.Build(EditorState.layout);
+         if(keep != null)
+         {
+            EditorState.restore(keep);
+         }
+
+         this.lastTick = getTimer();
+         PlayedLevels.note(EditorState.toCode());
+         this.addEventListener(Event.REMOVED_FROM_STAGE,this.dispose);
+
+         if(this.watching)
+         {
+            // a watched run is the world now, so its keys are taken here: space
+            // to pause, the arrows to step a sample at a time
             Preloader.stageLink.addEventListener(KeyboardEvent.KEY_DOWN,this.replayKey);
-            this.labelPending = true;
+            this.lastMask = Replay.mask();
          }
          else
          {
-            Replay.startRecording(this.movers.length);
+            Replay.startRecording(this.parts.length,EditorState.toCode());
+            Preloader.stageLink.addEventListener(KeyboardEvent.KEY_DOWN,this.recordKeyDown);
+            Preloader.stageLink.addEventListener(KeyboardEvent.KEY_UP,this.recordKeyUp);
          }
+      }
+
+      /** Everything this level put on the stage by hand, and what it listens to. */
+      private function dispose(param1:Event) : void
+      {
+         Preloader.stageLink.removeEventListener(KeyboardEvent.KEY_DOWN,this.replayKey);
+         Preloader.stageLink.removeEventListener(KeyboardEvent.KEY_DOWN,this.recordKeyDown);
+         Preloader.stageLink.removeEventListener(KeyboardEvent.KEY_UP,this.recordKeyUp);
+         this.jumpChannel = null;
       }
 
       /**
@@ -133,34 +197,85 @@ package
             {
                Replay.unpause();
             }
-            this.replayLabel();
             return;
          }
          if(param1.keyCode == 37)
          {
             Replay.stepBy(-1);
-            this.replayLabel();
             return;
          }
          if(param1.keyCode == 39)
          {
             Replay.stepBy(1);
-            this.replayLabel();
+            return;
+         }
+         if(param1.keyCode == 36)
+         {
+            Replay.seek(0);
             return;
          }
       }
 
-      /** Where the transport is, in the line at the bottom of the game. */
-      private function replayLabel() : void
+      /** The keys a playtest records: the game's own three, and the jump. */
+      private function recordKeyDown(param1:KeyboardEvent) : void
       {
-         var host:Game = this.parent as Game;
-         if(host == null)
+         switch(param1.keyCode)
          {
-            return;
+            case 37:
+            case 65:
+               this.left = true;
+               break;
+            case 39:
+            case 68:
+               this.right = true;
+               break;
+            case 38:
+            case 87:
+               this.up = true;
+               break;
          }
-         var where:String = String(Replay.index() + 1) + "/" + String(Replay.total());
-         var state:String = Replay.playing ? "PLAYING" : "PAUSED";
-         host.notice(Replay.watchingName + " " + Replay.clock(Replay.watchingTime) + " -- " + state + " " + where + " -- SPACE PLAY/PAUSE  ARROWS STEP",Replay.playing ? 0x9BE86A : 0xFFC24A);
+      }
+
+      private function recordKeyUp(param1:KeyboardEvent) : void
+      {
+         switch(param1.keyCode)
+         {
+            case 37:
+            case 65:
+               this.left = false;
+               break;
+            case 39:
+            case 68:
+               this.right = false;
+               break;
+            case 38:
+            case 87:
+               this.up = false;
+               break;
+         }
+      }
+
+      /** The keys held right now, as the bits a sample records. */
+      private function keyMask() : int
+      {
+         var m:int = 0;
+         if(this.left)
+         {
+            m = m | KEY_LEFT;
+         }
+         if(this.right)
+         {
+            m = m | KEY_RIGHT;
+         }
+         if(this.up)
+         {
+            m = m | KEY_UP;
+         }
+         if(this.jumped)
+         {
+            m = m | KEY_JUMP;
+         }
+         return m;
       }
 
       /** The line at the bottom of the game, when there is a game to say it on. */
@@ -287,6 +402,9 @@ package
          {
             return;
          }
+         // every part is recorded, in the order it was built, so a run can put
+         // each one back where it was
+         this.parts.push({"body":body,"clip":param3});
          if(int(s.k) != 0)
          {
             this.killers.push(body);
@@ -318,16 +436,23 @@ package
          }
       }
 
-      /**
-       * Walk every moving part along its track before the world steps.
-       *
-       * A part is pushed rather than teleported, so whatever is standing on it
-       * is carried along by friction, the way level 7's platforms carry the
-       * ball; when it reaches the end of its track it turns round.  The track
-       * is measured from where the part was put, and is as long as the part is
-       * wide (or tall, for one that goes up and down).
-       */
-      /** A replay's ball: put it where the run had it, and let go of it. */
+      /** An angle in degrees as a sample carries it: a whole number under 360. */
+      private function Degrees(param1:Number) : Number
+      {
+         var d:Number = Math.round(param1 * 180 / Math.PI) % 360;
+         if(d < 0)
+         {
+            d += 360;
+         }
+         return d;
+      }
+
+      private function DegreesOf(param1:b2Body) : Number
+      {
+         return param1 == null ? 0 : this.Degrees(param1.GetAngle());
+      }
+
+      /** A replay's world: the ball, the keys, and every part where it was. */
       private function Pose() : void
       {
          if(this.playerBox == null || this.playerBox.body == null)
@@ -341,34 +466,95 @@ package
          }
          var x:Number = Number(point[0]);
          var y:Number = Number(point[1]);
-         this.playerBox.body.SetXForm(new b2Vec2(x / Level.m_physScale,y / Level.m_physScale),0);
-         this.playerBox.body.SetLinearVelocity(new b2Vec2(0,0));
+         var deg:Number = point.length > 2 ? Number(point[2]) : 0;
+         var body:b2Body = this.playerBox.body;
+         body.SetXForm(new b2Vec2(x / Level.m_physScale,y / Level.m_physScale),deg * Math.PI / 180);
+         body.SetLinearVelocity(new b2Vec2(0,0));
+         body.SetAngularVelocity(0);
+         this.playerBox.x = x;
+         this.playerBox.y = y;
+         this.playerBox.rotation = deg;
+
          var i:int = 0;
-         while(i < this.movers.length)
+         while(i < this.parts.length)
          {
-            var k:int = 2 + i * 2;
-            if(k + 1 < point.length)
+            var at:int = 4 + i * 3;
+            if(at + 2 < point.length)
             {
-               this.PosePart(this.movers[i],Number(point[k]),Number(point[k + 1]));
+               this.PosePart(this.parts[i],Number(point[at]),Number(point[at + 1]),Number(point[at + 2]));
             }
             i++;
          }
       }
 
-      /** A replay's moving part: the body and its art, where the run had them. */
-      private function PosePart(param1:Object, param2:Number, param3:Number) : void
+      /** A replay's part: the body and its art, where the run had them. */
+      private function PosePart(param1:Object, param2:Number, param3:Number, param4:Number) : void
       {
          var body:b2Body = param1.body as b2Body;
          if(body == null)
          {
             return;
          }
-         body.SetXForm(new b2Vec2(param2 / Level.m_physScale,param3 / Level.m_physScale),body.GetAngle());
+         body.SetXForm(new b2Vec2(param2 / Level.m_physScale,param3 / Level.m_physScale),param4 * Math.PI / 180);
          body.SetLinearVelocity(new b2Vec2(0,0));
-         param1.clip.x = param2;
-         param1.clip.y = param3;
+         body.SetAngularVelocity(0);
+         var clip:MovieClip = param1.clip as MovieClip;
+         if(clip != null)
+         {
+            clip.x = param2;
+            clip.y = param3;
+            clip.rotation = param4;
+         }
       }
 
+      /**
+       * The world's own keys, taken from the recording: something to see, and
+       * the jump sound the run made.
+       */
+      private function WatchKeys() : void
+      {
+         var mask:int = Replay.mask();
+         if((mask & KEY_JUMP) != 0 && (this.lastMask & KEY_JUMP) == 0)
+         {
+            this.PlayJump();
+         }
+         this.lastMask = mask;
+      }
+
+      private function PlayJump() : void
+      {
+         if(!Game.soundIs || this.jumpChannel != null)
+         {
+            return;
+         }
+         try
+         {
+            this.jumpChannel = this.jumpSound.play(0,1);
+            if(this.jumpChannel != null)
+            {
+               this.jumpChannel.addEventListener(Event.SOUND_COMPLETE,this.jumpComplete);
+            }
+         }
+         catch(e:Error)
+         {
+            this.jumpChannel = null;
+         }
+      }
+
+      private function jumpComplete(param1:Event) : void
+      {
+         this.jumpChannel = null;
+      }
+
+      /**
+       * Walk every moving part along its track before the world steps.
+       *
+       * A part is pushed rather than teleported, so whatever is standing on it
+       * is carried along by friction, the way level 7's platforms carry the
+       * ball; when it reaches the end of its track it turns round.  The track
+       * is measured from where the part was put, and is as long as the part is
+       * wide (or tall, for one that goes up and down).
+       */
       private function Drive(param1:Number) : void
       {
          var i:int = 0;
@@ -421,6 +607,17 @@ package
          }
       }
 
+      /** Whether the ball is on something, the way the game's own jump test asks. */
+      private function Standing() : Boolean
+      {
+         if(this.playerBox == null || this.playerBox.body == null)
+         {
+            return false;
+         }
+         var p:b2Vec2 = this.playerBox.body.GetPosition();
+         return this.GetBodyAtPoint(p.x,p.y + 0.4,true) != null || this.GetBodyAtPoint(p.x - 0.2,p.y + 0.38,true) != null || this.GetBodyAtPoint(p.x + 0.2,p.y + 0.38,true) != null;
+      }
+
       override public function Update(param1:Event) : void
       {
          var now:int = getTimer();
@@ -440,35 +637,48 @@ package
             // a replay moves the world itself, so nothing is walked along a
             // track underneath it, and it moves at its recorded pace
             Replay.advance(delta);
-            this.Pose();
-            if(this.labelPending)
-            {
-               this.labelPending = false;
-               this.replayLabel();
-            }
          }
          else
          {
             this.Drive(STEP);
          }
+
          super.Update(param1);
+
+         if(this.watching)
+         {
+            // after the world has stepped, so what is drawn is what was run
+            this.Pose();
+            this.WatchKeys();
+            return;
+         }
+
          if(!this.playerBox.IsLive())
          {
             return;
          }
-         if(this.watching)
+
+         if(this.up && this.Standing())
          {
-            return;
+            this.jumped = true;
          }
-         var sample:Array = [this.playerBox.x,this.playerBox.y];
+
+         var sample:Array = [this.playerBox.x,this.playerBox.y,this.DegreesOf(this.playerBox.body),this.keyMask()];
          var i:int = 0;
-         while(i < this.movers.length)
+         while(i < this.parts.length)
          {
-            sample.push(Number(this.movers[i].clip.x));
-            sample.push(Number(this.movers[i].clip.y));
+            var part:Object = this.parts[i];
+            sample.push(Number(part.clip.x));
+            sample.push(Number(part.clip.y));
+            sample.push(this.DegreesOf(part.body as b2Body));
             i++;
          }
-         Replay.tick(sample,delta);
+         if(Replay.tick(sample,delta))
+         {
+            // the jump bit belongs to the sample that took it
+            this.jumped = false;
+         }
+
          if(this.playerBox.y > 900)
          {
             PlayerDie();

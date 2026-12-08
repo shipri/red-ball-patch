@@ -132,23 +132,38 @@ game put on that level, on the server and here: press it once and it asks
 machine's runs go -- the token that filed them is what it looks for -- along
 with this machine's best time for the level.
 
-A watched run can be steered: **SPACE** plays and pauses it, the left and right
-arrows step one sample back and forward, and the line at the bottom says whose
-run it is, how far in it is (`0:04.400 -- PLAYING 12/45`) and what the keys
-do.  **ESC** goes back to the level, paused at the start.
+A watched run is a recording played back, not a level played again: the ball
+rolls and leans as it did, the jump sound comes where the run jumped, and every
+part is wherever the run left it.  A bar along the bottom is the transport --
+**PLAY**/**PAUSE**, **<** and **>** to step one sample, a track to drag through
+the run, and the clock with the sample it is on (`0:04.400/0:12.300  45/124`).
+The same three things the game is played with are **SPACE** (play/pause) and
+the **arrow keys** (step).  The keys the player held are shown top right, the
+three the game uses, so you can see when they went right, left or jumped.
 
-A replay is positions, not keypresses.  A sample is the ball's `x,y` and then a
-pair per part that travels a track, one sample every hundred milliseconds of
-*playing* time:
+**X**, top right, leaves the replay and puts the board back up, so a run can be
+watched, closed, and the next one picked.  **ESC** goes back to the level
+instead, paused at the start.
 
-    bx,by; px,py,px,py; bx,by; px,py,px,py; ...
+A replay is the world, not the keys.  The first record is a header -- the
+level's own code, the sample spacing, how many parts are in the level -- and
+each record after it is one sample of the run: the ball's `x,y`, its angle, and
+the keys it was holding, then every part that moved since the sample before:
 
-so the platforms are exactly where the run left them -- a part that was stood
-on, nudged or carried is replayed where it actually was, not where a fresh
-start would have put it -- and the whole run is still only tens of kilobytes
-(samples thin out, doubling the spacing, if a level has enough parts to make
-that tight).  Positions are what happened, so a replay plays the same on any
-machine, whatever the physics does there.
+    99999,2,100,12,29,<the level code>,...; 161,140,4,2; 5,320,150,0; ...
+
+Only the parts that changed are listed, so a level with a hundred parts costs
+what its few moving ones cost, and everything that did not move is where the
+level put it.  The whole run is still only tens of kilobytes (samples thin
+out, doubling the spacing, if a level has enough parts to make that tight).
+
+Carrying the level code is what makes a replay one in one: a run is rebuilt
+from the level it was actually made on, so a viewer who has never opened that
+level sees it exactly, and an author who has edited it since still sees the
+run on the level it was run on.  The parts' places travel too, so a block that
+was pushed, stacked or toppled is back where the run left it rather than where
+a fresh build would put it.  Positions are what happened, so a replay plays the
+same on any machine, whatever the physics does there.
 
 The run is timed by the clock, not counted in frames, and the spacing it was
 sampled at travels with it (`sample_ms` on `POST /submit`, handed back by
@@ -158,7 +173,8 @@ more, and both come out the same length.
 
 `leaderboard/worker.js` is the whole server: `GET /top`, `GET /replay`,
 `POST /submit`, `POST /wipe`, `GET /health` and the Flash policy at
-`/crossdomain.xml`, with
+`/crossdomain.xml`.  Replays stay plain numbers, so this build's recordings
+need no new worker.  With
 per-IP easing and a schema of two tables.  `leaderboard/README.md` has the
 deploy as five steps.  Its address is in one place, `Board.URL` in
 `game/src/Board.as` (with one alternate host to fall back to if the first

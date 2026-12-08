@@ -126,6 +126,7 @@ src/Profile.as
 src/RanksScreen.as
 src/Records.as
 src/Replay.as
+src/ReplayBar.as
 src/Shipik.as
 src/Ships10.as
 src/SoundCheck.as

@@ -354,13 +354,12 @@ package
                self.setStatus("THAT REPLAY IS EMPTY");
                return;
             }
-            var why:String = EditorState.fromCode(String(param2.level == null ? code : param2.level));
-            if(why != null)
+            // a run carries the level it was made on; an older one does not, so
+            // it is watched on the level the row was filed under
+            if(Replay.levelCode().length == 0)
             {
-               self.setStatus(PixelText.fit("THAT LEVEL WILL NOT LOAD: " + why.toUpperCase(),W - 16,1));
-               return;
+               Replay.setLevelCode(String(param2.level == null ? code : param2.level));
             }
-            EditorState.save();
             var spacing:int = param2.sample_ms == null ? 100 : int(param2.sample_ms);
             self.hostWatch(path,String(param2.name == null ? "?" : param2.name),int(param2.time_ms),spacing);
          });

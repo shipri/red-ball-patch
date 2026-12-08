@@ -137,6 +137,33 @@ package
          save();
       }
 
+      /**
+       * Everything a build reads, so it can be lent to a watched run and given
+       * back: a run carries the level it was made on, and watching it must not
+       * take the level away from whoever is watching.
+       */
+      public static function snapshot() : Object
+      {
+         return {
+            "layout":layout,
+            "startX":startX,
+            "startY":startY,
+            "goalX":goalX,
+            "goalY":goalY,
+            "startSet":startSet
+         };
+      }
+
+      public static function restore(param1:Object) : void
+      {
+         layout = param1.layout as Array;
+         startX = Number(param1.startX);
+         startY = Number(param1.startY);
+         goalX = Number(param1.goalX);
+         goalY = Number(param1.goalY);
+         startSet = Boolean(param1.startSet);
+      }
+
       public static function count() : int
       {
          return layout == null ? 0 : layout.length;

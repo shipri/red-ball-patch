@@ -77,6 +77,10 @@ const res = await worker.fetch(new Request("https://x/top?level=rb1l3001egekfeek
 - Times under a second are refused; a real run is never that quick.
 - The throttle is per IP, four seconds apart, and the board never refuses
   reading.
+- A replay is numbers only: a header record (level code, spacing, part count)
+  and then a sample of the ball and whichever parts moved, joined by `,` and
+  `;`.  A run is rebuilt from the code inside it, so the board needs to know
+  nothing about levels.
 - The replay is checked for shape and size (at most 6000 samples, 80 KB) and
   nothing else.  This is a friendly board, not an anti-cheat service: a run
   that lies about its time still has to carry a plausible path, and anyone can

@@ -15,9 +15,11 @@
  *   POST /wipe                       -> body: { level, token, name }
  *                                       -> { ok: true, deleted }
  *
- * The replay is what moved: every few frames, the ball's "x,y" and then a pair
- * per moving part, joined by ";".  It is checked for shape and size here and
- * nothing else: this is a friendly board, not an anti-cheat service.
+ * The replay is the world: a header record (the level's code, the spacing, how
+ * many parts there are) and then a sample every `sample_ms` -- the ball's x, y,
+ * angle and keys, then every part that moved since the sample before -- all
+ * plain numbers joined by "," and ";".  It is checked for shape and size here
+ * and nothing else: this is a friendly board, not an anti-cheat service.
  *
  * Names are claimed.  The first token to send a name owns it, and anybody
  * else arriving with the same name is filed as name_2, name_3 and so on, so a

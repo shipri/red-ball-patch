@@ -51,6 +51,7 @@ package
       public var pauseSprite:MovieClip;
       private var boardButton:Sprite;
       private var boardScreen:Sprite;
+      private var replayBar:Sprite;
       private var noticeStrip:Shape;
       private var noticeLabel:PixLabel;
       
@@ -407,6 +408,7 @@ package
       public function SetLevel(param1:int) : void
       {
          this.clearNotice();
+         this.hideReplayBar();
          if(this.m_currLevel)
          {
             removeChild(this.m_currLevel);
@@ -479,7 +481,53 @@ package
                this.m_currLevel = new CustomLevel();
          }
          addChildAt(this.m_currLevel,0);
+         if(Replay.isWatching())
+         {
+            this.showReplayBar();
+         }
          this.rpcPresence();
+      }
+
+      /** The transport and the keys of a watched run, over the level. */
+      private function showReplayBar() : void
+      {
+         if(this.replayBar != null)
+         {
+            return;
+         }
+         var bar:ReplayBar = new ReplayBar(this);
+         this.replayBar = bar;
+         addChild(bar);
+         setChildIndex(bar,this.numChildren - 1);
+      }
+
+      private function hideReplayBar() : void
+      {
+         if(this.replayBar == null)
+         {
+            return;
+         }
+         if(this.replayBar.parent != null)
+         {
+            this.replayBar.parent.removeChild(this.replayBar);
+         }
+         this.replayBar = null;
+      }
+
+      /**
+       * Out of a replay, and into the board it was watched from: the level is
+       * rebuilt as a level, paused, with its runs over it.
+       */
+      public function exitReplay() : void
+      {
+         if(!Replay.isWatching())
+         {
+            return;
+         }
+         Replay.stopWatching();
+         this.SetLevel(this.m_currId);
+         this.SetPause(true);
+         this.openBoard();
       }
       
       private function rpcPresence() : void
@@ -541,6 +589,7 @@ package
       public function ExitGame() : void
       {
          DiscordRPC.clear();
+         this.hideReplayBar();
          if(this.m_currLevel)
          {
             removeChild(this.m_currLevel);
