@@ -41,9 +41,9 @@ package
       private static const H:int = 400;
       private static const BAR:int = 22;
       private static const PAL_W:int = 130;
-      private static const STATUS_Y:int = 378;
+      private static const STATUS_Y:int = 352;
       private static const ROW_H:int = 22;
-      private static const ROWS:int = 12;
+      private static const ROWS:int = 11;
       private static const PAL_TOP:int = 74;
       private static const GRID:int = 10;
       private static const STEP:Number = 15;
@@ -107,6 +107,11 @@ package
       private var sel:int = 0;
       private var open:Boolean = false;
 
+      private var partIndex:int = -1;
+      private var partLayer:Sprite;
+      private var partHint:PixLabel;
+      private var partChips:Object = {};
+      private var selShape:Shape;
       private var placedClips:Array = [];
       private var rowClips:Array = [];
       private var sizes:Object = {};
@@ -207,7 +212,7 @@ package
          this.chrome.graphics.beginFill(0x0E141A);
          this.chrome.graphics.drawRect(0,BAR,PAL_W,H - BAR);
          this.chrome.graphics.endFill();
-         this.chrome.graphics.beginFill(0x0A0E12);
+         this.chrome.graphics.beginFill(0x0E141A);
          this.chrome.graphics.drawRect(0,STATUS_Y,W,H - STATUS_Y);
          this.chrome.graphics.endFill();
          addChild(this.chrome);
@@ -240,15 +245,181 @@ package
 
          this.statusLeft = new PixLabel("",1,0xE0E6EC);
          this.statusLeft.x = 6;
-         this.statusLeft.y = STATUS_Y + 8;
+         this.statusLeft.y = STATUS_Y + 5;
          this.statusLeft.name = "statusL";
          addChild(this.statusLeft);
 
          this.statusRight = new PixLabel("",1,0x7F8F9C,PixLabel.RIGHT);
          this.statusRight.x = W - 6;
-         this.statusRight.y = STATUS_Y + 8;
+         this.statusRight.y = STATUS_Y + 5;
          this.statusRight.name = "statusR";
          addChild(this.statusRight);
+
+         this.buildPartPanel();
+      }
+
+      /**
+       * The strip along the bottom: what the block under the cursor does, and
+       * the knobs for the block that is selected.  A part's settings are its
+       * own -- the same spike can kill in one place and be scenery elsewhere --
+       * so they live here rather than in the palette.
+       */
+      private function buildPartPanel() : void
+      {
+         this.partHint = new PixLabel("CLICK A PLACED BLOCK TO SET IT UP",1,0x5E7484);
+         this.partHint.x = 6;
+         this.partHint.y = STATUS_Y + 24;
+         this.partHint.name = "partHint";
+         addChild(this.partHint);
+
+         this.partLayer = new Sprite();
+         this.partLayer.name = "partLayer";
+         addChild(this.partLayer);
+
+         var chips:Array = [["kill",38],["anchor",46],["side",38],["up",28],["speed",40],["close",16]];
+         var x:Number = 6;
+         var i:int = 0;
+         while(i < chips.length)
+         {
+            var b:Sprite = this.button("p:" + chips[i][0],x,STATUS_Y + 22,Number(chips[i][1]),18,"",0x1E2A33);
+            this.partLayer.addChild(b);
+            this.partChips[String(chips[i][0])] = b;
+            x += Number(chips[i][1]) + 4;
+            i++;
+         }
+         this.partLayer.visible = false;
+      }
+
+      private function setChip(param1:String, param2:String, param3:uint) : void
+      {
+         var s:Sprite = this.partChips[param1] as Sprite;
+         if(s == null)
+         {
+            return;
+         }
+         var l:PixLabel = s.getChildByName("label") as PixLabel;
+         if(l != null)
+         {
+            l.text = param2;
+         }
+         var g:Shape = s.getChildAt(0) as Shape;
+         if(g != null)
+         {
+            g.graphics.clear();
+            g.graphics.beginFill(param3);
+            g.graphics.drawRect(0,0,s.width,18);
+            g.graphics.endFill();
+            g.graphics.beginFill(0xFFFFFF,0.06);
+            g.graphics.drawRect(0,0,s.width,1);
+            g.graphics.endFill();
+         }
+      }
+
+      /** The block that is selected, or -1. */
+      private function partOf() : Object
+      {
+         if(this.partIndex < 0 || this.partIndex >= EditorState.layout.length)
+         {
+            return null;
+         }
+         return EditorState.layout[this.partIndex];
+      }
+
+      private function selectPart(param1:int) : void
+      {
+         this.partIndex = param1;
+         this.showPart();
+      }
+
+      private function showPart() : void
+      {
+         this.drawSelection();
+         var it:Object = this.partOf();
+         if(this.partHint != null)
+         {
+            this.partHint.visible = it == null;
+         }
+         if(this.partLayer != null)
+         {
+            this.partLayer.visible = it != null;
+         }
+         if(it == null)
+         {
+            this.updateStatus();
+            return;
+         }
+         var def:Object = EditorBlocks.ALL[int(it.k)];
+         var s:Object = PartSettings.of(it,def);
+         this.setChip("kill",int(s.k) != 0 ? "KILL" : "SAFE",int(s.k) != 0 ? 0x8C2B2B : 0x1E2A33);
+         this.setChip("anchor",int(s.a) != 0 ? "SOLID" : "LOOSE",int(s.a) != 0 ? 0x1E2A33 : 0x255B7A);
+         this.setChip("side","SIDE",int(s.m) == PartSettings.MOVE_X ? 0x1B5B7A : 0x1E2A33);
+         this.setChip("up","UP",int(s.m) == PartSettings.MOVE_Y ? 0x1B5B7A : 0x1E2A33);
+         this.setChip("speed",int(s.v) == 0 ? "SLOW" : int(s.v) == 2 ? "FAST" : "NORM",int(s.m) == PartSettings.MOVE_NONE ? 0x141B21 : 0x1E2A33);
+         this.setChip("close","X",0x33202A);
+         var line:String = "PART " + String(def.n).toUpperCase() + " -- " + PartSettings.describe(s);
+         this.updateStatus(line);
+         if(PixelText.measure(line,1) > 300)
+         {
+            this.statusLeft.text = PixelText.fit(line,300,1);
+            this.statusRight.text = "";
+         }
+      }
+
+      private function drawSelection() : void
+      {
+         if(this.selShape == null)
+         {
+            return;
+         }
+         this.selShape.graphics.clear();
+         if(this.partIndex < 0 || this.partIndex >= this.placedClips.length)
+         {
+            return;
+         }
+         var c:MovieClip = this.placedClips[this.partIndex].clip as MovieClip;
+         if(c == null || c.parent == null)
+         {
+            return;
+         }
+         var b:Rectangle = c.getBounds(this);
+         this.selShape.graphics.lineStyle(2,0x9BE86A,0.95);
+         this.selShape.graphics.drawRect(b.x - 1,b.y - 1,b.width + 2,b.height + 2);
+      }
+
+      /** One knob: whatever it says now, pressed, it says the other thing. */
+      private function togglePart(param1:String) : void
+      {
+         var it:Object = this.partOf();
+         if(it == null)
+         {
+            return;
+         }
+         this.pushUndo();
+         var s:Object = PartSettings.of(it,EditorBlocks.ALL[int(it.k)]);
+         if(param1 == "kill")
+         {
+            s.k = int(s.k) != 0 ? 0 : 1;
+         }
+         else if(param1 == "anchor")
+         {
+            s.a = int(s.a) != 0 ? 0 : 1;
+         }
+         else if(param1 == "side")
+         {
+            s.m = int(s.m) == PartSettings.MOVE_X ? PartSettings.MOVE_NONE : PartSettings.MOVE_X;
+         }
+         else if(param1 == "up")
+         {
+            s.m = int(s.m) == PartSettings.MOVE_Y ? PartSettings.MOVE_NONE : PartSettings.MOVE_Y;
+         }
+         else if(param1 == "speed")
+         {
+            s.v = (int(s.v) + 1) % 3;
+         }
+         it.s = {"k":int(s.k),"a":int(s.a),"m":int(s.m),"v":int(s.v)};
+         EditorState.save();
+         this.showPart();
+         this.updateStatus("PART " + String(EditorBlocks.ALL[int(it.k)].n).toUpperCase() + "  " + PartSettings.describe(it.s));
       }
 
       private function buildBoard() : void
@@ -278,6 +449,10 @@ package
 
          this.hover = new Shape();
          addChild(this.hover);
+
+         this.selShape = new Shape();
+         this.selShape.name = "selShape";
+         addChild(this.selShape);
 
          this.board.mouseEnabled = false;
          this.board.mouseChildren = false;
@@ -337,11 +512,11 @@ package
          this.rowsLayer = new Sprite();
          this.palette.addChild(this.rowsLayer);
 
-         this.addButton("prev",4,352,20,18,"<",0x16212A);
-         this.addButton("next",PAL_W - 24,352,20,18,">",0x16212A);
+         this.addButton("prev",4,320,20,18,"<",0x16212A);
+         this.addButton("next",PAL_W - 24,320,20,18,">",0x16212A);
          this.pageLabel = new PixLabel("",1,0x7F8F9C,PixLabel.CENTER);
          this.pageLabel.x = PAL_W / 2;
-         this.pageLabel.y = 358;
+         this.pageLabel.y = 326;
          this.palette.addChild(this.pageLabel);
       }
 
@@ -401,6 +576,19 @@ package
             return;
          }
          var id:String = s.name;
+         if(id.indexOf("p:") == 0)
+         {
+            var what:String = id.substr(2);
+            if(what == "close")
+            {
+               this.selectPart(-1);
+            }
+            else
+            {
+               this.togglePart(what);
+            }
+            return;
+         }
          if(id.indexOf("c:") == 0)
          {
             this.category = int(id.substr(2));
@@ -444,6 +632,7 @@ package
          else if(id == "clear")
          {
             this.pushUndo();
+            this.partIndex = -1;
             EditorState.clear();
             this.rebuild();
             this.updateCamera();
@@ -749,7 +938,11 @@ package
             this.placedClips.push({"clip":clip,"l":int(def.l),"n":String(def.n)});
             i++;
          }
-         this.updateStatus();
+         if(this.partIndex >= EditorState.layout.length)
+         {
+            this.partIndex = -1;
+         }
+         this.showPart();
       }
 
       private function indexOfClip(param1:DisplayObject) : int
@@ -1003,6 +1196,7 @@ package
          this.markerGoal.x = EditorState.goalX;
          this.markerGoal.y = EditorState.goalY;
          this.updateDrop();
+         this.drawSelection();
       }
 
       private function drawGrid() : void
@@ -1124,6 +1318,7 @@ package
          var idx:int = this.indexOfClip(under);
          if(idx >= 0)
          {
+            this.selectPart(idx);
             this.pushUndo();
             this.dragIndex = idx;
             this.dragDX = Number(EditorState.layout[idx].x) - this.toWorldX(this.mouseX);
@@ -1158,6 +1353,7 @@ package
             return;
          }
          this.pushUndo();
+         this.partIndex = -1;
          var item:Object = {"k":int(e.block),"x":this.snapX(this.mouseX),"y":this.snapY(this.mouseY),"rot":0};
          EditorState.layout.push(item);
          this.rebuild();
@@ -1192,6 +1388,7 @@ package
                c.x = Number(it.x);
                c.y = Number(it.y);
             }
+            this.drawSelection();
             return;
          }
          if(this.mouseX < this.canvasX || this.mouseX > this.canvasX + this.canvasW || this.mouseY < this.canvasY || this.mouseY > this.canvasY + this.canvasH)

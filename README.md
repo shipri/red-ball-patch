@@ -122,6 +122,7 @@ says what the block you picked is and how big, and `<`/`>` page through.
 | PLACE / PAN | what the left button does |
 | PAL | fold the palette away for the whole screen |
 | row 1 / row 2 | set where the ball starts, and the exit |
+| click a placed block | select it, to set what it does (see below) |
 | SAVE / LOAD | the level as a text code, or as a `.rb1l` file |
 | in a playtest, `P` | pause, then **BACK TO EDITOR** |
 | CLR / EXIT | empty it / back to the menu |
@@ -129,11 +130,38 @@ says what the block you picked is and how big, and `<`/`>` page through.
 SAVE copies the code to the clipboard and shows it; LOAD takes a pasted one,
 or opens a `.rb1l` (the same string in a file, saved through the file dialog
 when the player has one).  The code is base36 with fixed widths so a block
-costs seven characters -- `ii` the block, `xx`/`yy` its place in tens of
-pixels biased by 512, `r` its angle in steps of 15 degrees -- and carries a
-two character checksum, so a mangled paste is refused instead of half-loaded.
-A forty-block level is under 300 characters.  The level is also kept in the
-shared object `RedBallEditor`, saved after every change.
+costs nine characters -- `ii` the block, `xx`/`yy` its place in tens of
+pixels biased by 512, `r` its angle in steps of 15 degrees, and `pp` what the
+block does -- and carries a two character checksum, so a mangled paste is
+refused instead of half-loaded.  A forty-block level is under 400 characters,
+and codes from before part settings still load (they get the defaults).  The
+level is also kept in the shared object `RedBallEditor`, saved after every
+change.
+
+### What a block does
+
+In the game a block's behaviour is not in its art, it is in its level's code:
+level 7's platforms move because `Level_7.as` moves them, level 11's stars
+kill because its `Update` says so.  A block placed in the editor has no level
+of its own, so each one carries its own settings, and the strip along the
+bottom sets them for the block you clicked:
+
+| | |
+|---|---|
+| KILL / SAFE | touching it kills the ball (`PlayerDie`), as a star does |
+| SOLID / LOOSE | SOLID is bolted down (a static body); LOOSE falls and can be shoved |
+| SIDE | travels sideways on its own, turning round at the ends of its track |
+| UP | travels up and down, the same way |
+| SLOW / NORM / FAST | 45, 90 or 180 pixels a second, and 1, 1.5 or 2.5 times its own width of track |
+| X | back to what the block is by name |
+
+Defaults come from the block's name and from what its own level made of it,
+so a `killStar` starts out killing, a `movePlatform` starts out moving and a
+platform starts out solid; the settings then change it one block at a time,
+and every change is undoable and saved with the level.  In the playtest
+(`CustomLevel`) a killer is checked against the ball's contacts each frame, a
+mover is pushed along its track so whatever stands on it is carried, and a
+loose part is left to gravity.
 
 PLAY builds the level with the game's own code (`CustomLevel`, a `Level`
 subclass doing what `Level_1.as` does: `CreateBodyAt` per block,

@@ -147,6 +147,7 @@ src/movie_fla/mcFireLogo_4.as
 src/movie_fla/mcPlayBtn_7.as
 src/sfxBell.as
 src/spark.as
+src/PartSettings.as
 src/PixelText.as
 src/PixLabel.as
 src/EditorScreen.as

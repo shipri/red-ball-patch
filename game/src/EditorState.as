@@ -12,10 +12,11 @@ package
     * to the game's own save file, and travels in a short text code -- the
     * same string a `.rb1l` file holds.
     *
-    * The code is base36 with fixed widths, chosen so a block costs seven
-    * characters: `ii` the block, `xx` and `yy` its place in tens of pixels
-    * (biased by 512, so negative places are fine), `r` its angle in whole
-    * turns of 15 degrees.  A forty-block level is under 300 characters.
+    * The code is base36 with fixed widths.  Version 2 costs nine characters a
+    * block: `ii` the block, `xx` and `yy` its place in tens of pixels (biased
+    * by 512, so negative places are fine), `r` its angle in whole turns of 15
+    * degrees, and `pp` what the block does -- see PartSettings.  A forty-block
+    * level is under 400 characters.
     */
    public class EditorState
    {
@@ -26,6 +27,9 @@ package
 
       /** Sixteen degrees of freedom is plenty for a block's angle: 24 steps. */
       private static const ROT_STEP:Number = 15;
+
+      /** Code version: 1 had no per-block settings, 2 has them. */
+      public static const VERSION:String = "2";
 
       /** Places live in tens of pixels, biased by this so they can be negative. */
       private static const BIAS:int = 512;
@@ -215,9 +219,10 @@ package
             body += enc(int(it.k),2);
             body += enc(quantise(Number(it.x)),2) + enc(quantise(Number(it.y)),2);
             body += enc(int(Math.round(Number(it.rot) / ROT_STEP)) % 24,1);
+            body += enc(PartSettings.toBits(PartSettings.of(it,EditorBlocks.ALL[int(it.k)])),2);
             i++;
          }
-         return "RB1L1" + body + checksum(body);
+         return "RB1L" + VERSION + body + checksum(body);
       }
 
       /** null when the code loaded, otherwise why it did not. */
@@ -244,13 +249,19 @@ package
          {
             s = s.substr(4);
          }
+         var stride:int = 7;
          if(s.length > 0 && s.charAt(0) == "1")
          {
             s = s.substr(1);
          }
+         else if(s.length > 0 && s.charAt(0) == "2")
+         {
+            s = s.substr(1);
+            stride = 9;
+         }
          else if(s.length > 0)
          {
-            return "code is version " + s.charAt(0) + ", this build reads 1";
+            return "code is version " + s.charAt(0) + ", this build reads 1 or 2";
          }
          if(s.length < 13)
          {
@@ -264,7 +275,7 @@ package
          }
          var flag:int = dec(body,0,1);
          var n:int = dec(body,1,2);
-         if(flag < 0 || n < 0 || body.length < 11 + n * 7)
+         if(flag < 0 || n < 0 || body.length < 11 + n * stride)
          {
             return "code is truncated";
          }
@@ -281,7 +292,8 @@ package
             var x:int = dec(body,at + 2,2);
             var y:int = dec(body,at + 4,2);
             var r:int = dec(body,at + 6,1);
-            at += 7;
+            var bits:int = stride > 7 ? dec(body,at + 7,2) : -1;
+            at += stride;
             if(k < 0 || x < 0 || y < 0 || r < 0)
             {
                return "code has a bad block at " + j;
@@ -290,7 +302,12 @@ package
             {
                return "code was made by a different build";
             }
-            items.push({"k":k,"x":(x - BIAS) * 10,"y":(y - BIAS) * 10,"rot":r * ROT_STEP});
+            var item:Object = {"k":k,"x":(x - BIAS) * 10,"y":(y - BIAS) * 10,"rot":r * ROT_STEP};
+            if(bits >= 0)
+            {
+               item.s = PartSettings.fromBits(bits);
+            }
+            items.push(item);
             j++;
          }
          defaults();
@@ -335,7 +352,12 @@ package
          while(i < layout.length)
          {
             var it:Object = layout[i];
-            out.push({"k":int(it.k),"x":Number(it.x),"y":Number(it.y),"rot":Number(it.rot)});
+            var copy:Object = {"k":int(it.k),"x":Number(it.x),"y":Number(it.y),"rot":Number(it.rot)};
+            if(it.s != null)
+            {
+               copy.s = PartSettings.fromBits(PartSettings.toBits(PartSettings.of(it,EditorBlocks.ALL[int(it.k)])));
+            }
+            out.push(copy);
             i++;
          }
          return out;

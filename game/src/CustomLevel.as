@@ -1,9 +1,12 @@
 package
 {
+   import Box2D.Common.Math.b2Vec2;
+   import Box2D.Dynamics.b2Body;
    import Levels.Level;
    import flash.display.DisplayObject;
    import flash.display.MovieClip;
    import flash.events.Event;
+   import flash.utils.getTimer;
 
    /**
     * A level built in the editor: the same art and the same physics as the
@@ -12,22 +15,34 @@ package
     * Each block takes a clip from ArtFactory -- a real piece of a real level --
     * is put where the editor put it, and is handed to Level.CreateBodyAt with
     * the shape and physics its own level gives it, so a platform is as solid
-    * and a spring as bouncy as in the level it came from.  Anything the base
-    * class does by art (the spikes in Update, the goal, the camera) then works
-    * on its own, because the art is the same art.
+    * and a spring as bouncy as in the level it came from.
+    *
+    * What the art cannot carry is what a level's *code* did with it: level 7's
+    * platforms move because `Level_7.as` moves them, level 11's spikes kill
+    * because its Update says so.  Here that is done from PartSettings: a part
+    * that kills is checked against the ball's contacts, a part that moves is
+    * walked along its track every frame with a velocity that carries whatever
+    * is standing on it, and a part that is not anchored is left to gravity.
     */
    public class CustomLevel extends Level
    {
+      private static const STEP:Number = 0.03333333333333333;
+
+      private var killers:Array = [];
+      private var movers:Array = [];
+      private var started:Number = 0;
+
       public function CustomLevel()
       {
          super();
+         this.started = getTimer();
          this.Build(EditorState.layout);
       }
 
       private function Build(param1:Array) : void
       {
          var goal:MovieClip = null;
-         var block:Object = EditorBlocks.ALL[0];
+         var block:Object = null;
          var clip:MovieClip = null;
          var i:int = 0;
          while(i < param1.length)
@@ -55,7 +70,7 @@ package
             }
             else
             {
-               this.CreateBodyAt(clip,String(block.t),Number(block.d),Number(block.f),Number(block.r),block.v as Array);
+               this.MakePart(item,block,clip);
             }
          }
          if(goal == null)
@@ -76,15 +91,117 @@ package
          this.SetStartPosition(EditorState.startX,EditorState.startY);
       }
 
+      /** One block: its body, and whatever its settings say it does. */
+      private function MakePart(param1:Object, param2:Object, param3:MovieClip) : void
+      {
+         var s:Object = PartSettings.of(param1,param2);
+         var density:Number = Number(param2.d);
+         if(int(s.a) != 0)
+         {
+            density = 0;
+         }
+         else if(density <= 0)
+         {
+            density = 1;
+         }
+         if(int(s.m) != 0)
+         {
+            density = Math.max(density,3);
+         }
+         var body:b2Body = this.CreateBodyAt(param3,String(param2.t),density,Number(param2.f),Number(param2.r),param2.v as Array);
+         if(body == null)
+         {
+            return;
+         }
+         if(int(s.k) != 0)
+         {
+            this.killers.push(body);
+         }
+         if(int(s.m) != 0)
+         {
+            // A part on a track must not tumble: it stays square to its track.
+            body.m_flags |= b2Body.e_fixedRotationFlag;
+            body.SetMassFromShapes();
+            body.AllowSleeping(false);
+            var reach:Number = PartSettings.reachOf(int(s.v));
+            var size:Number = int(s.m) == PartSettings.MOVE_X ? param3.width : param3.height;
+            if(size < 20 || size > 400)
+            {
+               size = 80;
+            }
+            this.movers.push({
+               "body":body,
+               "clip":param3,
+               "axis":int(s.m),
+               "speed":PartSettings.speedOf(int(s.v)) / Level.m_physScale,
+               "reach":size * reach / Level.m_physScale,
+               "baseX":body.GetXForm().position.x,
+               "baseY":body.GetXForm().position.y,
+               "dir":1
+            });
+         }
+      }
+
+      /**
+       * Walk every moving part along its track before the world steps.
+       *
+       * A part is pushed rather than teleported, so whatever is standing on it
+       * is carried along by friction, the way level 7's platforms carry the
+       * ball; when it reaches the end of its track it turns round.  The track
+       * is measured from where the part was put, and is as long as the part is
+       * wide (or tall, for one that goes up and down).
+       */
+      private function Drive(param1:Number) : void
+      {
+         var i:int = 0;
+         while(i < this.movers.length)
+         {
+            var m:Object = this.movers[i];
+            i++;
+            var body:b2Body = m.body as b2Body;
+            var sideways:Boolean = m.axis == PartSettings.MOVE_X;
+            var speed:Number = Number(m.speed);
+            var base:Number = sideways ? Number(m.baseX) : Number(m.baseY);
+            var reach:Number = Number(m.reach);
+            var at:Number = sideways ? body.GetXForm().position.x : body.GetXForm().position.y;
+            var dir:Number = Number(m.dir);
+            if(at >= base + reach)
+            {
+               dir = -1;
+               m.dir = dir;
+            }
+            else if(at <= base - reach)
+            {
+               dir = 1;
+               m.dir = dir;
+            }
+            body.WakeUp();
+            body.SetLinearVelocity(new b2Vec2(sideways ? dir * speed : 0,sideways ? 0 : dir * speed));
+         }
+      }
+
       override public function Update(param1:Event) : void
       {
+         this.Drive(STEP);
          super.Update(param1);
+         if(!this.playerBox.IsLive())
+         {
+            return;
+         }
          if(this.playerBox.y > 900)
          {
-            if(this.playerBox.IsLive())
+            PlayerDie();
+            return;
+         }
+         var i:int = 0;
+         while(i < this.killers.length)
+         {
+            if(this.myContactListener.playerContactBodies.indexOf(this.killers[i]) != -1)
             {
                PlayerDie();
+               return;
             }
+            i++;
          }
       }
    }
