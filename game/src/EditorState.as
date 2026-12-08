@@ -12,11 +12,12 @@ package
     * to the game's own save file, and travels in a short text code -- the
     * same string a `.rb1l` file holds.
     *
-    * The code is base36 with fixed widths.  Version 2 costs nine characters a
+    * The code is base36 with fixed widths.  Version 3 costs eleven characters a
     * block: `ii` the block, `xx` and `yy` its place in tens of pixels (biased
     * by 512, so negative places are fine), `r` its angle in whole turns of 15
-    * degrees, and `pp` what the block does -- see PartSettings.  A forty-block
-    * level is under 400 characters.
+    * degrees, `pp` what the block does -- see PartSettings -- and `tt` how far
+    * it travels, in tens of pixels.  A forty-block level is under 500
+    * characters.
     */
    public class EditorState
    {
@@ -28,8 +29,8 @@ package
       /** Sixteen degrees of freedom is plenty for a block's angle: 24 steps. */
       private static const ROT_STEP:Number = 15;
 
-      /** Code version: 1 had no per-block settings, 2 has them. */
-      public static const VERSION:String = "2";
+      /** Code version: 1 had no per-block settings, 2 had them, 3 has the track length. */
+      public static const VERSION:String = "3";
 
       /** Places live in tens of pixels, biased by this so they can be negative. */
       private static const BIAS:int = 512;
@@ -219,7 +220,8 @@ package
             body += enc(int(it.k),2);
             body += enc(quantise(Number(it.x)),2) + enc(quantise(Number(it.y)),2);
             body += enc(int(Math.round(Number(it.rot) / ROT_STEP)) % 24,1);
-            body += enc(PartSettings.toBits(PartSettings.of(it,EditorBlocks.ALL[int(it.k)])),2);
+            var part:Object = PartSettings.of(it,EditorBlocks.ALL[int(it.k)]);
+            body += enc(PartSettings.toBits(part),2) + enc(PartSettings.toDist(part),2);
             i++;
          }
          return "RB1L" + VERSION + body + checksum(body);
@@ -259,9 +261,14 @@ package
             s = s.substr(1);
             stride = 9;
          }
+         else if(s.length > 0 && s.charAt(0) == "3")
+         {
+            s = s.substr(1);
+            stride = 11;
+         }
          else if(s.length > 0)
          {
-            return "code is version " + s.charAt(0) + ", this build reads 1 or 2";
+            return "code is version " + s.charAt(0) + ", this build reads 1, 2 or 3";
          }
          if(s.length < 13)
          {
@@ -293,6 +300,7 @@ package
             var y:int = dec(body,at + 4,2);
             var r:int = dec(body,at + 6,1);
             var bits:int = stride > 7 ? dec(body,at + 7,2) : -1;
+            var dist:int = stride > 9 ? dec(body,at + 9,2) : 0;
             at += stride;
             if(k < 0 || x < 0 || y < 0 || r < 0)
             {
@@ -306,6 +314,7 @@ package
             if(bits >= 0)
             {
                item.s = PartSettings.fromBits(bits);
+               item.s.r = PartSettings.fromDist(dist);
             }
             items.push(item);
             j++;
@@ -355,7 +364,9 @@ package
             var copy:Object = {"k":int(it.k),"x":Number(it.x),"y":Number(it.y),"rot":Number(it.rot)};
             if(it.s != null)
             {
-               copy.s = PartSettings.fromBits(PartSettings.toBits(PartSettings.of(it,EditorBlocks.ALL[int(it.k)])));
+               var part:Object = PartSettings.of(it,EditorBlocks.ALL[int(it.k)]);
+               copy.s = PartSettings.fromBits(PartSettings.toBits(part));
+               copy.s.r = int(part.r);
             }
             out.push(copy);
             i++;

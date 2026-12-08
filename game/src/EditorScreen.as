@@ -8,6 +8,7 @@ package
    import flash.events.IOErrorEvent;
    import flash.events.KeyboardEvent;
    import flash.events.MouseEvent;
+   import flash.geom.Point;
    import flash.geom.Rectangle;
    import flash.display.Stage;
    import flash.media.SoundMixer;
@@ -39,12 +40,14 @@ package
    {
       private static const W:int = 550;
       private static const H:int = 400;
-      private static const BAR:int = 22;
-      private static const PAL_W:int = 130;
-      private static const STATUS_Y:int = 352;
-      private static const ROW_H:int = 22;
-      private static const ROWS:int = 11;
-      private static const PAL_TOP:int = 74;
+      private static const BAR:int = 20;
+      private static const PAL_W:int = 122;
+      private static const STATUS_Y:int = 344;
+      private static const ROW_H:int = 20;
+      private static const ROWS:int = 13;
+      private static const PAL_TOP:int = 66;
+      private static const CHIP_H:int = 16;
+      private static const CHIP_Y:int = STATUS_Y + 28;
       private static const GRID:int = 10;
       private static const STEP:Number = 15;
 
@@ -84,6 +87,10 @@ package
       private var markerStart:Sprite;
       private var markerGoal:Sprite;
       private var statusLeft:PixLabel;
+      private var statusHint:PixLabel;
+      private var trackShape:Shape;
+      private var trackIdx:int = -1;
+      private var trackEnd:int = -1;
       private var statusRight:PixLabel;
       private var pageLabel:PixLabel;
       private var toolLabel:PixLabel;
@@ -109,7 +116,6 @@ package
 
       private var partIndex:int = -1;
       private var partLayer:Sprite;
-      private var partHint:PixLabel;
       private var partChips:Object = {};
       private var selShape:Shape;
       private var placedClips:Array = [];
@@ -224,34 +230,34 @@ package
          line.graphics.drawRect(PAL_W,BAR,1,STATUS_Y - BAR);
          addChild(line);
 
-         var title:PixLabel = new PixLabel("LEVEL EDITOR",1,0xF2F6F8);
-         title.x = 6;
-         title.y = 8;
+         var title:PixLabel = new PixLabel("EDITOR",1,0xF2F6F8);
+         title.x = 5;
+         title.y = 7;
          addChild(title);
 
-         this.addButton("zoomout",104,3,16,16,"-",0x1E2A33);
-         this.addButton("fit",122,3,24,16,"FIT",0x1E2A33);
-         this.addButton("zoomin",148,3,16,16,"+",0x1E2A33);
-         this.toolButton = this.addButton("tool",168,3,38,16,"PLACE",0x1E2A33);
-         this.addButton("pal",208,3,28,16,"PAL",0x1E2A33);
-         this.snapButton = this.addButton("snap",238,3,34,16,"SNAP",0x1E2A33);
-         this.addButton("undo",274,3,32,16,"UNDO",0x1E2A33);
-         this.addButton("redo",308,3,32,16,"REDO",0x1E2A33);
-         this.addButton("play",342,3,36,16,"PLAY",0x1B6B36);
-         this.addButton("save",380,3,36,16,"SAVE",0x1E2A33);
-         this.addButton("load",418,3,36,16,"LOAD",0x1E2A33);
-         this.addButton("clear",456,3,30,16,"CLR",0x5A2A2A);
-         this.addButton("exit",488,3,38,16,"EXIT",0x1E2A33);
+         this.addButton("zoomout",52,3,14,14,"-",0x1E2A33);
+         this.addButton("fit",68,3,24,14,"FIT",0x1E2A33);
+         this.addButton("zoomin",94,3,14,14,"+",0x1E2A33);
+         this.toolButton = this.addButton("tool",112,3,42,14,"PLACE",0x1E2A33);
+         this.addButton("pal",158,3,28,14,"PAL",0x1E2A33);
+         this.snapButton = this.addButton("snap",190,3,34,14,"SNAP",0x1E2A33);
+         this.addButton("undo",228,3,32,14,"UNDO",0x1E2A33);
+         this.addButton("redo",264,3,32,14,"REDO",0x1E2A33);
+         this.addButton("play",300,3,34,14,"PLAY",0x1B6B36);
+         this.addButton("save",338,3,34,14,"SAVE",0x1E2A33);
+         this.addButton("load",376,3,34,14,"LOAD",0x1E2A33);
+         this.addButton("clear",414,3,26,14,"CLR",0x5A2A2A);
+         this.addButton("exit",444,3,32,14,"EXIT",0x1E2A33);
 
          this.statusLeft = new PixLabel("",1,0xE0E6EC);
-         this.statusLeft.x = 6;
-         this.statusLeft.y = STATUS_Y + 5;
+         this.statusLeft.x = 4;
+         this.statusLeft.y = STATUS_Y + 4;
          this.statusLeft.name = "statusL";
          addChild(this.statusLeft);
 
          this.statusRight = new PixLabel("",1,0x7F8F9C,PixLabel.RIGHT);
-         this.statusRight.x = W - 6;
-         this.statusRight.y = STATUS_Y + 5;
+         this.statusRight.x = W - 4;
+         this.statusRight.y = STATUS_Y + 4;
          this.statusRight.name = "statusR";
          addChild(this.statusRight);
 
@@ -266,28 +272,27 @@ package
        */
       private function buildPartPanel() : void
       {
-         this.partHint = new PixLabel("CLICK A PLACED BLOCK TO SET IT UP",1,0x5E7484);
-         this.partHint.x = 6;
-         this.partHint.y = STATUS_Y + 24;
-         this.partHint.name = "partHint";
-         addChild(this.partHint);
+         this.statusHint = new PixLabel("",1,0x62808F);
+         this.statusHint.x = 4;
+         this.statusHint.y = STATUS_Y + 15;
+         this.statusHint.name = "statusHint";
+         addChild(this.statusHint);
 
          this.partLayer = new Sprite();
          this.partLayer.name = "partLayer";
          addChild(this.partLayer);
 
-         var chips:Array = [["kill",38],["anchor",46],["side",38],["up",28],["speed",40],["close",16]];
-         var x:Number = 6;
+         var chips:Array = [["kill",34],["anchor",46],["side",32],["up",24],["speed",36],["less",14],["dist",56],["more",14],["close",14]];
+         var x:Number = 4;
          var i:int = 0;
          while(i < chips.length)
          {
-            var b:Sprite = this.button("p:" + chips[i][0],x,STATUS_Y + 22,Number(chips[i][1]),18,"",0x1E2A33);
+            var b:Sprite = this.button("p:" + chips[i][0],x,CHIP_Y,Number(chips[i][1]),CHIP_H,"",0x1E2A33);
             this.partLayer.addChild(b);
             this.partChips[String(chips[i][0])] = b;
             x += Number(chips[i][1]) + 4;
             i++;
          }
-         this.partLayer.visible = false;
       }
 
       private function setChip(param1:String, param2:String, param3:uint) : void
@@ -307,7 +312,7 @@ package
          {
             g.graphics.clear();
             g.graphics.beginFill(param3);
-            g.graphics.drawRect(0,0,s.width,18);
+            g.graphics.drawRect(0,0,s.width,CHIP_H);
             g.graphics.endFill();
             g.graphics.beginFill(0xFFFFFF,0.06);
             g.graphics.drawRect(0,0,s.width,1);
@@ -334,34 +339,121 @@ package
       private function showPart() : void
       {
          this.drawSelection();
+         this.drawTracks();
          var it:Object = this.partOf();
-         if(this.partHint != null)
-         {
-            this.partHint.visible = it == null;
-         }
-         if(this.partLayer != null)
-         {
-            this.partLayer.visible = it != null;
-         }
          if(it == null)
          {
+            this.setChip("kill","KILL",0x141B21);
+            this.setChip("anchor","ANCHOR",0x141B21);
+            this.setChip("side","SIDE",0x141B21);
+            this.setChip("up","UP",0x141B21);
+            this.setChip("speed","NORM",0x141B21);
+            this.setChip("less","-",0x141B21);
+            this.setChip("dist","AUTO",0x141B21);
+            this.setChip("more","+",0x141B21);
+            this.setChip("close","X",0x141B21);
             this.updateStatus();
             return;
          }
          var def:Object = EditorBlocks.ALL[int(it.k)];
          var s:Object = PartSettings.of(it,def);
+         var moves:Boolean = int(s.m) != PartSettings.MOVE_NONE;
          this.setChip("kill",int(s.k) != 0 ? "KILL" : "SAFE",int(s.k) != 0 ? 0x8C2B2B : 0x1E2A33);
-         this.setChip("anchor",int(s.a) != 0 ? "SOLID" : "LOOSE",int(s.a) != 0 ? 0x1E2A33 : 0x255B7A);
+         this.setChip("anchor",int(s.a) != 0 ? "ANCHOR" : "FREE",int(s.a) != 0 ? 0x1E2A33 : 0x255B7A);
          this.setChip("side","SIDE",int(s.m) == PartSettings.MOVE_X ? 0x1B5B7A : 0x1E2A33);
          this.setChip("up","UP",int(s.m) == PartSettings.MOVE_Y ? 0x1B5B7A : 0x1E2A33);
-         this.setChip("speed",int(s.v) == 0 ? "SLOW" : int(s.v) == 2 ? "FAST" : "NORM",int(s.m) == PartSettings.MOVE_NONE ? 0x141B21 : 0x1E2A33);
+         this.setChip("speed",int(s.v) == 0 ? "SLOW" : int(s.v) == 2 ? "FAST" : "NORM",moves ? 0x1E2A33 : 0x141B21);
+         this.setChip("less","-",moves ? 0x1E2A33 : 0x141B21);
+         this.setChip("more","+",moves ? 0x1E2A33 : 0x141B21);
+         this.setChip("dist",int(s.r) > 0 ? int(s.r) + " PX" : "AUTO",moves ? (int(s.r) > 0 ? 0x1B5B7A : 0x1E2A33) : 0x141B21);
          this.setChip("close","X",0x33202A);
-         var line:String = "PART " + String(def.n).toUpperCase() + " -- " + PartSettings.describe(s);
-         this.updateStatus(line);
-         if(PixelText.measure(line,1) > 300)
+         this.statusLeft.text = PixelText.fit("PART " + String(def.n).toUpperCase(),240,1);
+         this.statusRight.text = this.sizeOf(int(it.k));
+         if(this.statusHint != null)
          {
-            this.statusLeft.text = PixelText.fit(line,300,1);
-            this.statusRight.text = "";
+            this.statusHint.text = PixelText.fit(PartSettings.describe(s),W - 8,1);
+         }
+      }
+
+      /**
+       * What a clip actually draws, leaving out invisible helpers.
+       *
+       * `getBounds` takes in every child, including ones a level keeps out of
+       * sight, which is why a small block could show a big outline -- and be
+       * caught by a click that missed it.
+       */
+      private function visibleBounds(param1:MovieClip) : Rectangle
+      {
+         if(param1 == null)
+         {
+            return null;
+         }
+         var out:Rectangle = null;
+         var stack:Array = [param1];
+         while(stack.length > 0)
+         {
+            var node:DisplayObject = stack.pop() as DisplayObject;
+            if(node == null)
+            {
+               continue;
+            }
+            if(node != param1 && !node.visible)
+            {
+               continue;
+            }
+            var mc:MovieClip = node as MovieClip;
+            if(mc != null && mc.numChildren > 0)
+            {
+               var k:int = 0;
+               while(k < mc.numChildren)
+               {
+                  stack.push(mc.getChildAt(k));
+                  k++;
+               }
+               continue;
+            }
+            try
+            {
+               var r:Rectangle = node.getBounds(param1);
+               if(r != null && (r.width > 0.5 || r.height > 0.5))
+               {
+                  out = out == null ? r : out.union(r);
+               }
+            }
+            catch(e:Error)
+            {
+            }
+         }
+         if(out == null)
+         {
+            try
+            {
+               out = param1.getBounds(param1);
+            }
+            catch(e2:Error)
+            {
+               out = null;
+            }
+         }
+         return out;
+      }
+
+      /** A clip's own bounds, moved out into the editor's coordinates. */
+      private function boundsIn(param1:Rectangle, param2:MovieClip) : Rectangle
+      {
+         if(param1 == null || param2 == null)
+         {
+            return null;
+         }
+         try
+         {
+            var tl:Point = param2.localToGlobal(new Point(param1.x,param1.y));
+            var br:Point = param2.localToGlobal(new Point(param1.x + param1.width,param1.y + param1.height));
+            return new Rectangle(tl.x,tl.y,br.x - tl.x,br.y - tl.y);
+         }
+         catch(e:Error)
+         {
+            return param1;
          }
       }
 
@@ -381,7 +473,11 @@ package
          {
             return;
          }
-         var b:Rectangle = c.getBounds(this);
+         var b:Rectangle = this.boundsIn(this.visibleBounds(c),c);
+         if(b == null)
+         {
+            return;
+         }
          this.selShape.graphics.lineStyle(2,0x9BE86A,0.95);
          this.selShape.graphics.drawRect(b.x - 1,b.y - 1,b.width + 2,b.height + 2);
       }
@@ -394,32 +490,197 @@ package
          {
             return;
          }
-         this.pushUndo();
          var s:Object = PartSettings.of(it,EditorBlocks.ALL[int(it.k)]);
-         if(param1 == "kill")
+         if(param1 == "less" || param1 == "more")
          {
-            s.k = int(s.k) != 0 ? 0 : 1;
+            if(int(s.m) == PartSettings.MOVE_NONE)
+            {
+               return;
+            }
+            var now:int = this.trackLength(it,s);
+            var wanted:int = param1 == "more" ? now + 20 : now - 20;
+            wanted = Math.round(wanted / 10) * 10;
+            s.r = wanted < 20 ? 20 : (wanted > 1000 ? 1000 : wanted);
          }
-         else if(param1 == "anchor")
+         else
          {
-            s.a = int(s.a) != 0 ? 0 : 1;
+            this.pushUndo();
+            if(param1 == "kill")
+            {
+               s.k = int(s.k) != 0 ? 0 : 1;
+            }
+            else if(param1 == "anchor")
+            {
+               s.a = int(s.a) != 0 ? 0 : 1;
+            }
+            else if(param1 == "side")
+            {
+               s.m = int(s.m) == PartSettings.MOVE_X ? PartSettings.MOVE_NONE : PartSettings.MOVE_X;
+               if(int(s.r) <= 0)
+               {
+                  s.r = this.trackLength(it,s);
+               }
+            }
+            else if(param1 == "up")
+            {
+               s.m = int(s.m) == PartSettings.MOVE_Y ? PartSettings.MOVE_NONE : PartSettings.MOVE_Y;
+               if(int(s.r) <= 0)
+               {
+                  s.r = this.trackLength(it,s);
+               }
+            }
+            else if(param1 == "speed")
+            {
+               s.v = (int(s.v) + 1) % 3;
+            }
          }
-         else if(param1 == "side")
-         {
-            s.m = int(s.m) == PartSettings.MOVE_X ? PartSettings.MOVE_NONE : PartSettings.MOVE_X;
-         }
-         else if(param1 == "up")
-         {
-            s.m = int(s.m) == PartSettings.MOVE_Y ? PartSettings.MOVE_NONE : PartSettings.MOVE_Y;
-         }
-         else if(param1 == "speed")
-         {
-            s.v = (int(s.v) + 1) % 3;
-         }
-         it.s = {"k":int(s.k),"a":int(s.a),"m":int(s.m),"v":int(s.v)};
+         this.applyPart(it,s);
+      }
+
+      /** Write a part's settings back, and show what it now does. */
+      private function applyPart(param1:Object, param2:Object) : void
+      {
+         param1.s = {"k":int(param2.k),"a":int(param2.a),"m":int(param2.m),"v":int(param2.v),"r":int(param2.r)};
          EditorState.save();
          this.showPart();
-         this.updateStatus("PART " + String(EditorBlocks.ALL[int(it.k)].n).toUpperCase() + "  " + PartSettings.describe(it.s));
+      }
+
+      /** How far a part travels: what was set by hand, or a multiple of its own size. */
+      private function trackLength(param1:Object, param2:Object) : int
+      {
+         if(int(param2.r) > 0)
+         {
+            return int(param2.r);
+         }
+         var i:int = EditorState.layout.indexOf(param1);
+         var c:MovieClip = i >= 0 && i < this.placedClips.length ? this.placedClips[i].clip as MovieClip : null;
+         var size:Number = 80;
+         if(c != null)
+         {
+            size = int(param2.m) == PartSettings.MOVE_Y ? c.height : c.width;
+            if(size < 20)
+            {
+               size = 80;
+            }
+         }
+         return Math.round(size * PartSettings.reachOf(int(param2.v)));
+      }
+
+      /**
+       * The line every moving part will travel, drawn where it will travel it,
+       * with handles on the selected one's ends to set how far it goes.
+       */
+      private function drawTracks() : void
+      {
+         if(this.trackShape == null)
+         {
+            return;
+         }
+         this.trackShape.graphics.clear();
+         var zoom:Number = this.zoom <= 0 ? 1 : this.zoom;
+         var i:int = 0;
+         while(i < EditorState.layout.length)
+         {
+            var it:Object = EditorState.layout[i];
+            var s:Object = PartSettings.of(it,EditorBlocks.ALL[int(it.k)]);
+            if(int(s.m) == PartSettings.MOVE_NONE)
+            {
+               i++;
+               continue;
+            }
+            var chosen:Boolean = i == this.partIndex;
+            var span:Number = this.trackLength(it,s);
+            var sideways:Boolean = int(s.m) == PartSettings.MOVE_X;
+            var col:uint = chosen ? 0x9BE86A : 0x2F7E96;
+            var x0:Number = Number(it.x);
+            var y0:Number = Number(it.y);
+            var x1:Number = sideways ? x0 + span : x0;
+            var y1:Number = sideways ? y0 : y0 + span;
+            var tick:Number = 5 / zoom;
+            this.trackShape.graphics.lineStyle(chosen ? 2 : 1,col,chosen ? 0.95 : 0.45);
+            this.trackShape.graphics.moveTo(x0,y0);
+            this.trackShape.graphics.lineTo(x1,y1);
+            this.trackShape.graphics.lineStyle(1,col,chosen ? 0.95 : 0.45);
+            this.trackShape.graphics.moveTo(x0,y0);
+            this.trackShape.graphics.lineTo(x0 + (sideways ? 0 : tick),y0 + (sideways ? tick : 0));
+            this.trackShape.graphics.moveTo(x0,y0);
+            this.trackShape.graphics.lineTo(x0 - (sideways ? 0 : tick),y0 - (sideways ? tick : 0));
+            this.trackShape.graphics.moveTo(x1,y1);
+            this.trackShape.graphics.lineTo(x1 + (sideways ? 0 : tick),y1 + (sideways ? tick : 0));
+            this.trackShape.graphics.moveTo(x1,y1);
+            this.trackShape.graphics.lineTo(x1 - (sideways ? 0 : tick),y1 - (sideways ? tick : 0));
+            if(chosen)
+            {
+               var box:Number = 7 / zoom;
+               this.trackShape.graphics.beginFill(0x9BE86A,0.95);
+               this.trackShape.graphics.drawRect(x0 - box / 2,y0 - box / 2,box,box);
+               this.trackShape.graphics.drawRect(x1 - box / 2,y1 - box / 2,box,box);
+               this.trackShape.graphics.endFill();
+            }
+            i++;
+         }
+      }
+
+      /** Which end of the selected part's track the pointer is on, if either. */
+      private function trackHandleAt(param1:Number, param2:Number) : int
+      {
+         var it:Object = this.partOf();
+         if(it == null)
+         {
+            return -1;
+         }
+         var s:Object = PartSettings.of(it,EditorBlocks.ALL[int(it.k)]);
+         if(int(s.m) == PartSettings.MOVE_NONE)
+         {
+            return -1;
+         }
+         var wx:Number = this.toWorldX(param1);
+         var wy:Number = this.toWorldY(param2);
+         var span:Number = this.trackLength(it,s);
+         var sideways:Boolean = int(s.m) == PartSettings.MOVE_X;
+         var near:Number = 11 / (this.zoom <= 0 ? 1 : this.zoom);
+         var fx:Number = sideways ? Number(it.x) + span : Number(it.x);
+         var fy:Number = sideways ? Number(it.y) : Number(it.y) + span;
+         if(Math.abs(wx - fx) <= near && Math.abs(wy - fy) <= near)
+         {
+            return 1;
+         }
+         if(Math.abs(wx - Number(it.x)) <= near && Math.abs(wy - Number(it.y)) <= near)
+         {
+            return 0;
+         }
+         return -1;
+      }
+
+      /** Dragging a track handle sets how far the part goes, in tens of pixels. */
+      private function dragTrackTo(param1:Number, param2:Number) : void
+      {
+         var it:Object = this.partOf();
+         if(it == null || this.trackIdx < 0)
+         {
+            return;
+         }
+         var s:Object = PartSettings.of(it,EditorBlocks.ALL[int(it.k)]);
+         var sideways:Boolean = int(s.m) == PartSettings.MOVE_X;
+         var wx:Number = this.toWorldX(param1);
+         var wy:Number = this.toWorldY(param2);
+         var far:Number = sideways ? wx - Number(it.x) : wy - Number(it.y);
+         var px:int = Math.round(Math.abs(far) / 10) * 10;
+         if(px < 20)
+         {
+            px = 20;
+         }
+         if(px > 1000)
+         {
+            px = 1000;
+         }
+         if(int(s.r) == px)
+         {
+            return;
+         }
+         s.r = px;
+         it.s = {"k":int(s.k),"a":int(s.a),"m":int(s.m),"v":int(s.v),"r":px};
+         this.showPart();
       }
 
       private function buildBoard() : void
@@ -446,6 +707,10 @@ package
 
          this.dropLine = new Shape();
          this.board.addChild(this.dropLine);
+
+         this.trackShape = new Shape();
+         this.trackShape.name = "tracks";
+         this.board.addChild(this.trackShape);
 
          this.hover = new Shape();
          addChild(this.hover);
@@ -477,14 +742,14 @@ package
          var i:int = 0;
          while(i < 6)
          {
-            var chip:Sprite = this.button("c:" + i,4 + (i % 3) * 42,24 + int(i / 3) * 16,40,14,String(CAT_SHORT[i]),0x16212A);
+            var chip:Sprite = this.button("c:" + i,4 + (i % 3) * 40,22 + int(i / 3) * 13,36,11,String(CAT_SHORT[i]),0x16212A);
             this.chipLayer.addChild(chip);
             var dot:Shape = new Shape();
             dot.graphics.beginFill(uint(CAT_COLOURS[i]));
             dot.graphics.drawRect(0,0,3,3);
             chip.addChild(dot);
-            dot.x = 3;
-            dot.y = 5;
+            dot.x = 2;
+            dot.y = 4;
             i++;
          }
          this.positionChips();
@@ -500,9 +765,9 @@ package
          this.searchBox.border = true;
          this.searchBox.borderColor = 0x2E4453;
          this.searchBox.x = 4;
-         this.searchBox.y = 57;
+         this.searchBox.y = 49;
          this.searchBox.width = PAL_W - 8;
-         this.searchBox.height = 16;
+         this.searchBox.height = 13;
          this.searchBox.type = TextFieldType.INPUT;
          this.searchBox.text = "";
          this.searchBox.name = "search";
@@ -512,11 +777,11 @@ package
          this.rowsLayer = new Sprite();
          this.palette.addChild(this.rowsLayer);
 
-         this.addButton("prev",4,320,20,18,"<",0x16212A);
-         this.addButton("next",PAL_W - 24,320,20,18,">",0x16212A);
+         this.addButton("prev",4,328,20,14,"<",0x16212A);
+         this.addButton("next",PAL_W - 24,328,20,14,">",0x16212A);
          this.pageLabel = new PixLabel("",1,0x7F8F9C,PixLabel.CENTER);
          this.pageLabel.x = PAL_W / 2;
-         this.pageLabel.y = 326;
+         this.pageLabel.y = 331;
          this.palette.addChild(this.pageLabel);
       }
 
@@ -583,7 +848,7 @@ package
             {
                this.selectPart(-1);
             }
-            else
+            else if(what != "dist")
             {
                this.togglePart(what);
             }
@@ -963,6 +1228,11 @@ package
          return -1;
       }
 
+      /**
+       * The block under the pointer: its own pixels first, so a click that
+       * lands beside a shape misses it, and failing that the outline the
+       * editor draws -- which is what the player sees and aims at.
+       */
       private function clipUnder(param1:Number, param2:Number) : MovieClip
       {
          var i:int = this.placedClips.length - 1;
@@ -980,6 +1250,20 @@ package
                }
                catch(e:Error)
                {
+               }
+            }
+            i--;
+         }
+         i = this.placedClips.length - 1;
+         while(i >= 0)
+         {
+            var d:MovieClip = this.placedClips[i].clip as MovieClip;
+            if(d != null && d.parent == this.board)
+            {
+               var b:Rectangle = this.boundsIn(this.visibleBounds(d),d);
+               if(b != null && param1 >= b.x && param1 <= b.x + b.width && param2 >= b.y && param2 <= b.y + b.height)
+               {
+                  return d;
                }
             }
             i--;
@@ -1197,6 +1481,7 @@ package
          this.markerGoal.y = EditorState.goalY;
          this.updateDrop();
          this.drawSelection();
+         this.drawTracks();
       }
 
       private function drawGrid() : void
@@ -1314,6 +1599,17 @@ package
             this.panCY = this.camY;
             return;
          }
+         if(this.tool == TOOL_PLACE)
+         {
+            var handle:int = this.trackHandleAt(this.mouseX,this.mouseY);
+            if(handle >= 0)
+            {
+               this.pushUndo();
+               this.trackIdx = this.partIndex;
+               this.trackEnd = handle;
+               return;
+            }
+         }
          var under:MovieClip = this.clipUnder(this.mouseX,this.mouseY);
          var idx:int = this.indexOfClip(under);
          if(idx >= 0)
@@ -1377,6 +1673,11 @@ package
             this.updateCamera();
             return;
          }
+         if(this.trackIdx >= 0)
+         {
+            this.dragTrackTo(this.mouseX,this.mouseY);
+            return;
+         }
          if(this.dragIndex >= 0 && this.dragIndex < EditorState.layout.length)
          {
             var it:Object = EditorState.layout[this.dragIndex];
@@ -1401,9 +1702,12 @@ package
          this.hover.graphics.clear();
          if(this.hovered != null)
          {
-            var b:Rectangle = this.hovered.getBounds(this);
-            this.hover.graphics.lineStyle(1,0x4FC3F7,0.9);
-            this.hover.graphics.drawRect(b.x - 0.5,b.y - 0.5,b.width + 1,b.height + 1);
+            var b:Rectangle = this.boundsIn(this.visibleBounds(this.hovered),this.hovered);
+            if(b != null)
+            {
+               this.hover.graphics.lineStyle(1,0x4FC3F7,0.9);
+               this.hover.graphics.drawRect(b.x - 0.5,b.y - 0.5,b.width + 1,b.height + 1);
+            }
          }
       }
 
@@ -1412,6 +1716,14 @@ package
          if(this.panning)
          {
             this.panning = false;
+            return;
+         }
+         if(this.trackIdx >= 0)
+         {
+            this.trackIdx = -1;
+            this.trackEnd = -1;
+            EditorState.save();
+            this.showPart();
             return;
          }
          if(this.dragIndex >= 0)
@@ -1931,23 +2243,31 @@ package
          }
          if(param1 != null)
          {
-            this.statusLeft.text = PixelText.fit(param1,260,1);
+            this.statusLeft.text = PixelText.fit(param1,330,1);
          }
          else if(EditorState.layout.length > 0 && this.groundUnder(EditorState.startX,EditorState.startY) == null)
          {
-            this.statusLeft.text = PixelText.fit("NO GROUND UNDER THE BALL -- PLAY drops it over a block",260,1);
+            this.statusLeft.text = PixelText.fit("NO GROUND UNDER THE BALL -- PLAY drops it over a block",330,1);
          }
          else
          {
-            this.statusLeft.text = PixelText.fit(this.describe(),260,1);
+            this.statusLeft.text = PixelText.fit(this.describe(),330,1);
          }
-         var right:String = EditorState.layout.length + " BLOCKS    SNAP " + (this.snap ? "ON" : "OFF") + "    R TURN   C COPY   DEL ERASE";
-         var room:Number = W - 12 - PixelText.measure(this.statusLeft.text,1) - 12;
+         var right:String = EditorState.layout.length + " BLOCKS  SNAP " + (this.snap ? "ON" : "OFF");
+         var room:Number = W - 8 - PixelText.measure(this.statusLeft.text,1) - 10;
          if(PixelText.measure(right,1) > room)
          {
             right = EditorState.layout.length + " BLOCKS";
          }
          this.statusRight.text = right;
+         if(this.statusHint != null)
+         {
+            this.statusLeft.y = STATUS_Y + 4;
+            if(this.partOf() == null)
+            {
+               this.statusHint.text = PixelText.fit("CLICK A BLOCK TO SET WHAT IT DOES   R TURN   C COPY   DEL ERASE   F FIT",W - 8,1);
+            }
+         }
       }
 
       private function describe() : String

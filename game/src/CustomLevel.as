@@ -91,6 +91,44 @@ package
          this.SetStartPosition(EditorState.startX,EditorState.startY);
       }
 
+      /**
+       * A block's shape, in the size it is actually drawn at.
+       *
+       * The catalogue records each block's outlines in the pixels its own art
+       * was drawn in; a clip that a level scaled would be drawn smaller than
+       * that, and its body would then be bigger than the thing you can see.
+       */
+      private function ShapeOf(param1:Object, param2:MovieClip) : Array
+      {
+         var v:Array = param1.v as Array;
+         if(v == null || v.length == 0 || !(v[0] is Array))
+         {
+            return v;
+         }
+         var sx:Number = param2.scaleX;
+         var sy:Number = param2.scaleY;
+         if(sx == 1 && sy == 1)
+         {
+            return v;
+         }
+         var out:Array = [];
+         var i:int = 0;
+         while(i < v.length)
+         {
+            var poly:Array = v[i];
+            var copy:Array = [];
+            var j:int = 0;
+            while(j < poly.length)
+            {
+               copy.push([Number(poly[j][0]) * sx,Number(poly[j][1]) * sy]);
+               j++;
+            }
+            out.push(copy);
+            i++;
+         }
+         return out;
+      }
+
       /** One block: its body, and whatever its settings say it does. */
       private function MakePart(param1:Object, param2:Object, param3:MovieClip) : void
       {
@@ -108,7 +146,7 @@ package
          {
             density = Math.max(density,3);
          }
-         var body:b2Body = this.CreateBodyAt(param3,String(param2.t),density,Number(param2.f),Number(param2.r),param2.v as Array);
+         var body:b2Body = this.CreateBodyAt(param3,String(param2.t),density,Number(param2.f),Number(param2.r),this.ShapeOf(param2,param3));
          if(body == null)
          {
             return;
@@ -123,18 +161,20 @@ package
             body.m_flags |= b2Body.e_fixedRotationFlag;
             body.SetMassFromShapes();
             body.AllowSleeping(false);
-            var reach:Number = PartSettings.reachOf(int(s.v));
             var size:Number = int(s.m) == PartSettings.MOVE_X ? param3.width : param3.height;
             if(size < 20 || size > 400)
             {
                size = 80;
             }
+            // The editor can set the track by hand; otherwise it is a multiple
+            // of the part's own size, so a long platform travels further.
+            var reach:Number = int(s.r) > 0 ? Number(s.r) / Level.m_physScale : size * PartSettings.reachOf(int(s.v)) / Level.m_physScale;
             this.movers.push({
                "body":body,
                "clip":param3,
                "axis":int(s.m),
                "speed":PartSettings.speedOf(int(s.v)) / Level.m_physScale,
-               "reach":size * reach / Level.m_physScale,
+               "reach":reach,
                "baseX":body.GetXForm().position.x,
                "baseY":body.GetXForm().position.y,
                "dir":1

@@ -123,6 +123,7 @@ says what the block you picked is and how big, and `<`/`>` page through.
 | PAL | fold the palette away for the whole screen |
 | row 1 / row 2 | set where the ball starts, and the exit |
 | click a placed block | select it, to set what it does (see below) |
+| click a placed block | select it, to set what it does (see below) |
 | SAVE / LOAD | the level as a text code, or as a `.rb1l` file |
 | in a playtest, `P` | pause, then **BACK TO EDITOR** |
 | CLR / EXIT | empty it / back to the menu |
@@ -130,11 +131,12 @@ says what the block you picked is and how big, and `<`/`>` page through.
 SAVE copies the code to the clipboard and shows it; LOAD takes a pasted one,
 or opens a `.rb1l` (the same string in a file, saved through the file dialog
 when the player has one).  The code is base36 with fixed widths so a block
-costs nine characters -- `ii` the block, `xx`/`yy` its place in tens of
-pixels biased by 512, `r` its angle in steps of 15 degrees, and `pp` what the
-block does -- and carries a two character checksum, so a mangled paste is
-refused instead of half-loaded.  A forty-block level is under 400 characters,
-and codes from before part settings still load (they get the defaults).  The
+costs eleven characters -- `ii` the block, `xx`/`yy` its place in tens of
+pixels biased by 512, `r` its angle in steps of 15 degrees, `pp` what the
+block does and `tt` how far it travels -- and carries a two character
+checksum, so a mangled paste is refused instead of half-loaded.  A forty-block
+level is under 500 characters, and older codes still load (they get the
+defaults).  The
 level is also kept in the shared object `RedBallEditor`, saved after every
 change.
 
@@ -149,11 +151,21 @@ bottom sets them for the block you clicked:
 | | |
 |---|---|
 | KILL / SAFE | touching it kills the ball (`PlayerDie`), as a star does |
-| SOLID / LOOSE | SOLID is bolted down (a static body); LOOSE falls and can be shoved |
+| ANCHOR / FREE | ANCHOR is bolted down (a static body); FREE falls and can be shoved |
 | SIDE | travels sideways on its own, turning round at the ends of its track |
 | UP | travels up and down, the same way |
-| SLOW / NORM / FAST | 45, 90 or 180 pixels a second, and 1, 1.5 or 2.5 times its own width of track |
+| SLOW / NORM / FAST | 45, 90 or 180 pixels a second |
+| `-` / PX / `+` | how far it goes.  AUTO is a multiple of the block's own width; `+` and `-` make it a length you choose, and dragging the square handle at the end of the green track sets it directly |
 | X | back to what the block is by name |
+
+A moving block draws its track on the level as soon as it moves -- a line
+from where it sits to where it turns round, with the selected block's ends
+marked -- so the way it goes is visible before you play it.
+
+The chips are always on show, greyed until a block is picked, and the line
+above them says in words what the block will do; that is why the chrome
+around them is small (palette 122 wide, rows 20 high, bar 20): the two text
+lines at the bottom are the room.
 
 Defaults come from the block's name and from what its own level made of it,
 so a `killStar` starts out killing, a `movePlatform` starts out moving and a
@@ -170,6 +182,11 @@ presence behave as in a built-in level; falling off the bottom kills you.
 The clock waits in a playtest, as it does on level 1, and starts on the first
 move or jump.  `P` pauses, and the pause screen has **BACK TO EDITOR** for the
 level you came from.
+
+Blocks are picked by the pixels they draw, and the outline is drawn round
+what is drawn -- not round the whole bounding box, which takes in invisible
+helpers some levels keep about -- so a block that looks small is small to
+click, too.
 
 A ball that starts in mid-air can only fall, so the editor checks the start
 before handing over: a dashed line shows what the ball will land on (red if

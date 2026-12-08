@@ -37,16 +37,14 @@ package
             kill = 1;
          }
          var move:int = MOVE_NONE;
+         // Only what a level is built around travelling starts out travelling; a
+         // ceiling is a ceiling until the editor says otherwise.
          if(n.indexOf("move") >= 0 || n.indexOf("drop") >= 0 || n.indexOf("jump") >= 0 || n.indexOf("catapult") >= 0 || n.indexOf("koleso") >= 0 || n.indexOf("vagon") >= 0 || n.indexOf("crank") >= 0 || n.indexOf("lift") >= 0)
          {
             move = MOVE_X;
          }
-         if(n.indexOf("ceil") >= 0 || n.indexOf("potolok") >= 0 || n.indexOf("upceil") >= 0)
-         {
-            move = MOVE_Y;
-         }
          var anchored:int = param2 > 0 ? 0 : 1;
-         return {"k":kill,"a":anchored,"m":move,"v":1};
+         return {"k":kill,"a":anchored,"m":move,"v":1,"r":0};
       }
 
       /** The settings a layout entry has: its own, over its block's defaults. */
@@ -74,6 +72,10 @@ package
          {
             d.v = int(s.v);
          }
+         if(s.r is Number)
+         {
+            d.r = int(s.r);
+         }
          return d;
       }
 
@@ -100,8 +102,26 @@ package
             "k":(param1 & 1) != 0 ? 1 : 0,
             "a":(param1 & 2) != 0 ? 0 : 1,
             "m":(param1 >> 2) & 3,
-            "v":(param1 >> 4) & 3
+            "v":(param1 >> 4) & 3,
+            "r":0
          };
+      }
+
+      /** The distance a part travels, in tens of pixels: 0 means "its own size". */
+      public static function toDist(param1:Object) : int
+      {
+         var r:Number = Number(param1.r);
+         if(r <= 0)
+         {
+            return 0;
+         }
+         var v:int = int(Math.round(r / 10));
+         return v < 1 ? 1 : (v > 1295 ? 1295 : v);
+      }
+
+      public static function fromDist(param1:int) : int
+      {
+         return param1 <= 0 ? 0 : param1 * 10;
       }
 
       public static function speedOf(param1:int) : Number
@@ -114,28 +134,27 @@ package
          return REACH[param1 < 0 || param1 >= REACH.length ? 1 : param1];
       }
 
+      /** One line for the editor: what this part does, in plain words. */
       public static function describe(param1:Object) : String
       {
          var out:String = "";
          if(int(param1.k) != 0)
          {
-            out += "KILLS  ";
+            out += "TOUCHING IT KILLS. ";
          }
-         if(int(param1.a) == 0)
-         {
-            out += "LOOSE  ";
-         }
+         out += int(param1.a) != 0 ? "BOLTED DOWN. " : "FALLS IF UNSET. ";
+         var speed:String = int(param1.v) == 0 ? "SLOWLY" : int(param1.v) == 2 ? "QUICKLY" : "";
          if(int(param1.m) == MOVE_X)
          {
-            out += "MOVES " + (int(param1.v) == 0 ? "SLOW" : int(param1.v) == 2 ? "FAST" : "") + " SIDEWAYS";
+            out += "SLIDES " + speed + " SIDEWAYS";
          }
          else if(int(param1.m) == MOVE_Y)
          {
-            out += "MOVES " + (int(param1.v) == 0 ? "SLOW" : int(param1.v) == 2 ? "FAST" : "") + " UP AND DOWN";
+            out += "TRAVELS " + speed + " UP AND DOWN";
          }
-         if(out == "")
+         if(int(param1.m) != 0)
          {
-            out = int(param1.a) != 0 ? "SOLID, STILL" : "LOOSE, STILL";
+            out += int(param1.r) > 0 ? " " + int(param1.r) + " PX" : " (TRACK IS ITS OWN WIDTH)";
          }
          return out;
       }
