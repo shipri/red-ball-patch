@@ -130,8 +130,12 @@ it and leaves the run paused where it was.
 the foot of the board plays them all at once -- the first is the world, and
 every other one is a ball in its own colour following its own run, so a whole
 board can be watched together and judged by eye.  **RACE** on a row starts the
-level with that run's ball in it: it stands still until you press a key, then
-runs with you, so there is something to run against and someone to beat.
+level with that run's ball in it: it stands at the start until you press your
+first key, then runs with you -- and it is on your clock, so a restart (**R**)
+puts it back at the start too, and it waits there until you move again.
+
+The board keeps one row per player per level: a better run replaces the old
+one, and a worse one is answered with the row that already stands.
 
 **WIPE MY RUNS** at the foot of the board deletes every run this copy of the
 game put on that level, on the server and here: press it once and it asks

@@ -80,6 +80,11 @@ package
          this.started = getTimer();
          this.watching = Replay.isWatching();
          this.racing = Replay.isGhosting() && !this.watching;
+         if(this.racing)
+         {
+            // a run starting over puts the run it races back at its start too
+            Replay.resetRace();
+         }
 
          // a run carries the level it was made on: build that one, without
          // taking it away from whoever is watching or racing on it

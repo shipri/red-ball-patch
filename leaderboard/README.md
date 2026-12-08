@@ -8,7 +8,9 @@ GET  /health                        { ok: true }
 GET  /top?level=<code>&limit=10     { ok, level, runs: [{ id, name, time_ms }] }
 GET  /replay?id=<run>               { ok, id, level, name, time_ms, deaths, replay, sample_ms }
 POST /submit                        { level, name, time_ms, deaths, replay, client, token, sample_ms }
-                                    -> { ok, id, rank, name } (name as filed)
+                                    -> { ok, id, rank, name, kept? } (name as filed;
+                                       kept means the run was not better than the
+                                       row that already stands)
 POST /wipe                          { level, token, name }
                                     -> { ok, deleted } (this token's runs only)
 GET  /crossdomain.xml               the policy Flash Player asks for
@@ -17,7 +19,12 @@ GET  /crossdomain.xml               the policy Flash Player asks for
 Names are claimed: each copy of the game sends a random `token`, the first
 token to send a name owns it, and a later player using that name is filed as
 `name_2`, `name_3` and so on.  A board row is therefore one player, and the
-reply says which name was used (`{ ok, id, rank, name }`).  The `players` table
+reply says which name was used (`{ ok, id, rank, name }`).
+
+A player has **one row per level**: a better run deletes the old row as it goes
+in, and a run that is not better is not filed at all -- the row that stands
+answers for it (`kept: true`), so a board is a list of bests and never a log of
+attempts.  The `players` table
 is made by the worker on first use.
 
 A run is filed under the level's own text code (`RB1L...`, lowercased), so a
@@ -47,10 +54,22 @@ run from wherever they happen to keep it.
 
 ## The tables
 
-`runs` -- one row per submission: level code, name, `time_ms`, `deaths`, the
-replay text, a client tag, the owning `token`, the `sample_ms` the replay was
-sampled at (a hundred unless the client said otherwise; rows from before it
-existed read as a hundred), the IP (for easing only) and the time filed.
+`runs` -- one row per player per level: the level code, name, `time_ms`,
+`deaths`, the replay text, a client tag, the owning `token`, the `sample_ms` the
+replay was sampled at (a hundred unless the client said otherwise; rows from
+before it existed read as a hundred), the IP (for easing only) and the time
+filed.  A better run replaces the row; a worse one is not filed.
+
+A database from before that rule keeps whatever it has until the players submit
+again.  To cut it down to bests in one go, this in the D1 console:
+
+    DELETE FROM runs WHERE id NOT IN (
+      SELECT id FROM (
+        SELECT id, ROW_NUMBER() OVER (PARTITION BY level, name ORDER BY time_ms ASC, id ASC) AS n
+        FROM runs
+      ) WHERE n = 1
+    );
+
 `players` -- one row per token: the name it owns, once it has filed one.
 `throttle` -- one row per IP: when it last submitted, so a run cannot be
 filed four times a second.

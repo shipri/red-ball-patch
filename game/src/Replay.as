@@ -822,6 +822,12 @@ package
          return ghosts.length > 0;
       }
 
+      /** Put a raced run back at its start, for a run that starts over. */
+      public static function resetRace() : void
+      {
+         raceMs = 0;
+      }
+
       /** Let a raced run go on, while the player's own clock runs. */
       public static function advanceRace(param1:int) : void
       {

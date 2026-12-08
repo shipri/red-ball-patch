@@ -25,6 +25,9 @@
  * else arriving with the same name is filed as name_2, name_3 and so on, so a
  * board row always means one player.
  *
+ * A player has one row per level -- their best.  A better run replaces it, a
+ * worse one is answered with the row that stands, and nothing piles up.
+ *
  * A replay is samples at a known spacing (`sample_ms`, 100ms in the game), so
  * it plays at the speed it was run whatever the player's frame rate is.
  *
@@ -237,6 +240,32 @@ async function submit(request, env) {
   const filed = await claimName(env, name, token, now);
   if (filed == null) return bad("that name is taken", 409);
 
+  // One row per player per level: the board keeps the best run, not every
+  // attempt.  A run that is not better is not filed -- the old row answers for
+  // the player -- and a better one deletes the old row as it goes in.
+  const previous = await env.DB.prepare(
+    "SELECT id, time_ms FROM runs WHERE level = ? AND name = ? ORDER BY time_ms ASC, id ASC LIMIT 1"
+  )
+    .bind(level, filed)
+    .first();
+
+  if (previous && Number(previous.time_ms) <= time) {
+    await env.DB.prepare(
+      "INSERT INTO throttle (who, at) VALUES (?, ?) " +
+        "ON CONFLICT(who) DO UPDATE SET at = excluded.at"
+    )
+      .bind(ip || name, now)
+      .run();
+    const held = await rankOf(env, level, Number(previous.time_ms));
+    return json({ ok: true, id: previous.id, rank: held, name: filed, kept: true });
+  }
+
+  if (previous) {
+    await env.DB.prepare("DELETE FROM runs WHERE level = ? AND name = ?")
+      .bind(level, filed)
+      .run();
+  }
+
   const inserted = await env.DB.prepare(
     "INSERT INTO runs (level, name, time_ms, deaths, replay, client, ip, created_at, token, sample_ms) " +
       "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
@@ -253,15 +282,19 @@ async function submit(request, env) {
 
   const id = inserted && inserted.meta ? inserted.meta.last_row_id : null;
 
-  // Where it sits: one better than the number of players who are faster.
+  const rank = await rankOf(env, level, time);
+
+  return json({ ok: true, id, rank, name: filed });
+}
+
+/** Where a time sits: one better than the number of players who are faster. */
+async function rankOf(env, level, time) {
   const faster = await env.DB.prepare(
     "SELECT COUNT(DISTINCT name) AS n FROM runs WHERE level = ? AND time_ms < ?"
   )
     .bind(level, time)
     .first();
-  const rank = (faster && Number(faster.n) || 0) + 1;
-
-  return json({ ok: true, id, rank, name: filed });
+  return (faster && Number(faster.n) || 0) + 1;
 }
 
 /**
