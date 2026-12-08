@@ -1,0 +1,421 @@
+package
+{
+   import King.com;
+   import Levels.Level;
+   import Levels.Level_1;
+   import Levels.Level_10;
+   import Levels.Level_11;
+   import Levels.Level_12;
+   import Levels.Level_13;
+   import Levels.Level_14;
+   import Levels.Level_15;
+   import Levels.Level_16;
+   import Levels.Level_17;
+   import Levels.Level_2;
+   import Levels.Level_3;
+   import Levels.Level_4;
+   import Levels.Level_5;
+   import Levels.Level_6;
+   import Levels.Level_7;
+   import Levels.Level_8;
+   import Levels.Level_9;
+   import com.midasplayer.KingAPI;
+   import flash.display.MovieClip;
+   import flash.display.Sprite;
+   import flash.events.Event;
+   import flash.events.KeyboardEvent;
+   import flash.events.MouseEvent;
+   import flash.media.SoundChannel;
+   import flash.media.SoundTransform;
+   import flash.text.TextField;
+   import flash.text.TextFormat;
+   
+   public class Game extends Sprite
+   {
+      
+      public static var scoreAvailable:Boolean;
+      
+      public static var scoreKills:int = 0;
+      
+      public static const stageHeight:Number = 400;
+      
+      public static const stageWidth:Number = 550;
+      
+      public static var soundIs:Boolean = true;
+      
+      private var gameLoop1:GameLoop1;
+      
+      private var gameLoop1Channel:SoundChannel;
+      
+      public var pauseSprite:MovieClip;
+      
+      public var quitText:MovieClip;
+      
+      public var scoreText:TextField;
+      
+      public var m_currLevel:Level;
+      
+      private var beforePauseSoundIs:Boolean;
+      
+      private var loopPosition:Number = 0;
+      
+      private var transformGameLoop1:SoundTransform;
+      
+      public var menuButton:TextField;
+      
+      private var quitSprite:Sprite;
+      
+      private var wasInPause:Boolean;
+      
+      public var soundCheck:SoundCheck;
+      
+      public var kingGameButton:com;
+      
+      private var pause:Boolean;
+      
+      private var m_currId:int = 1;
+      
+      private var entered:int = 1;
+      
+      public var gttext:TextField = new TextField();
+      
+      public var timerH:Number;
+      
+      public function Game()
+      {
+         Level.beginFlag = true;
+         Level.fullRunFlag = false;
+         var tf:TextFormat = new TextFormat();
+         tf.size = 17;
+         tf.font = "Consolas";
+         tf.bold = true;
+         tf.color = 0;
+         this.gttext.defaultTextFormat = tf;
+         this.gttext.x = 30;
+         this.gttext.y = 58;
+         this.gttext.autoSize = "left";
+         this.gttext.selectable = false;
+         this.addChild(this.gttext);
+         ClockDisp.getInstance().attach(this,30,29);
+         this.gameLoop1 = new GameLoop1();
+         this.transformGameLoop1 = new SoundTransform(1,0);
+         super();
+         this.m_currId = Preloader.startLevelNum;
+         if(m_currId == 1 || m_currId != ClockDisp.lastLevelCompleted + 1)
+         {
+            this.entered = Preloader.startLevelNum;
+            ClockDisp.lastLevelCompleted = 0;
+            ClockDisp.getInstance().reset();
+            if(this.entered != 1)
+            {
+               ClockDisp.getInstance().unpause();
+            }
+         }
+         this.SetLevel(this.m_currId);
+         addEventListener(Event.ENTER_FRAME,this.Update);
+         Preloader.stageLink.addEventListener(KeyboardEvent.KEY_DOWN,this.KeyDownHandler);
+         this.pauseSprite.visible = false;
+         this.quitSprite = getChildByName("quitText") as Sprite;
+         this.quitSprite.visible = false;
+         addEventListener(Event.DEACTIVATE,this.deactivateHandler);
+         addEventListener(Event.ACTIVATE,this.activateHandler);
+         this.SetSound(Game.soundIs);
+         this.soundCheck.addEventListener(MouseEvent.CLICK,this.onCheckSoundHandler);
+         this.menuButton.addEventListener(MouseEvent.CLICK,this.onMenuButtonHandler);
+         this.kingGameButton.addEventListener(MouseEvent.CLICK,this.kingClickHandler);
+      }
+      
+      private function KeyDownHandler(param1:KeyboardEvent) : void
+      {
+         switch(param1.keyCode)
+         {
+            case 80:
+               this.PressP();
+               break;
+            case 82:
+               if(!this.pause)
+               {
+                  this.SetLevel(this.m_currId);
+                  if(this.m_currId == this.entered && Level.lastCheckNum == 0)
+                  {
+                     ClockDisp.getInstance().reset();
+                     if(this.m_currId != 1)
+                     {
+                        ClockDisp.getInstance().unpause();
+                     }
+                     Level.beginFlag = true;
+                  }
+               }
+               if(Game.scoreAvailable)
+               {
+                  ++Game.scoreKills;
+                  this.scoreText.text = "Death: " + Game.scoreKills.toString();
+               }
+               break;
+            case 27:
+               this.PressEsc();
+               break;
+            case 89:
+               if(this.quitSprite.visible)
+               {
+                  this.ExitGame();
+               }
+               break;
+            case 78:
+               if(this.quitSprite.visible)
+               {
+                  this.m_currLevel.SetControl();
+                  addEventListener(Event.ENTER_FRAME,this.Update);
+                  this.m_currLevel.alpha = 1;
+                  this.quitSprite.visible = false;
+               }
+         }
+      }
+      
+      private function onCheckSoundHandler(param1:MouseEvent) : void
+      {
+         if(!this.pause)
+         {
+            soundIs = !soundIs;
+            this.SetSound(soundIs);
+         }
+      }
+      
+      public function SetLevel(param1:int) : void
+      {
+         if(this.m_currLevel)
+         {
+            removeChild(this.m_currLevel);
+         }
+         this.m_currId = param1;
+         if(Game.scoreAvailable)
+         {
+            this.scoreText.text = "Death: " + Game.scoreKills.toString();
+         }
+         else
+         {
+            this.scoreText.text = "";
+         }
+         switch(this.m_currId)
+         {
+            case 1:
+               this.m_currLevel = new Level_1();
+               break;
+            case 2:
+               this.m_currLevel = new Level_2();
+               break;
+            case 3:
+               this.m_currLevel = new Level_3();
+               break;
+            case 4:
+               this.m_currLevel = new Level_4();
+               break;
+            case 5:
+               this.m_currLevel = new Level_5();
+               break;
+            case 6:
+               this.m_currLevel = new Level_6();
+               break;
+            case 7:
+               this.m_currLevel = new Level_7();
+               break;
+            case 8:
+               this.m_currLevel = new Level_8();
+               break;
+            case 9:
+               this.m_currLevel = new Level_9();
+               break;
+            case 10:
+               this.m_currLevel = new Level_10();
+               break;
+            case 11:
+               this.m_currLevel = new Level_11();
+               break;
+            case 12:
+               this.m_currLevel = new Level_12();
+               break;
+            case 13:
+               this.gttext.text = "";
+               this.m_currLevel = new Level_13();
+               break;
+            case 14:
+               this.m_currLevel = new Level_14();
+               break;
+            case 15:
+               this.m_currLevel = new Level_15();
+               break;
+            case 16:
+               this.m_currLevel = new Level_16();
+               break;
+            case 17:
+               this.m_currLevel = new Level_17();
+         }
+         addChildAt(this.m_currLevel,0);
+      }
+      
+      public function PressEsc() : void
+      {
+         if(!this.pause)
+         {
+            if(!this.quitSprite.visible)
+            {
+               this.m_currLevel.OutControl();
+               removeEventListener(Event.ENTER_FRAME,this.Update);
+               this.m_currLevel.alpha = 0.5;
+               this.setChildIndex(this.quitSprite,this.numChildren - 1);
+               this.quitSprite.visible = true;
+            }
+            else
+            {
+               this.m_currLevel.SetControl();
+               addEventListener(Event.ENTER_FRAME,this.Update);
+               this.m_currLevel.alpha = 1;
+               this.quitSprite.visible = false;
+            }
+         }
+      }
+      
+      public function PressP() : void
+      {
+         if(!this.quitSprite.visible)
+         {
+            this.pause = !this.pause;
+            this.SetPause(this.pause);
+         }
+      }
+      
+      public function ExitGame() : void
+      {
+         if(this.m_currLevel)
+         {
+            removeChild(this.m_currLevel);
+         }
+         if(this.gameLoop1Channel)
+         {
+            this.gameLoop1Channel.stop();
+         }
+         Level.lastCheckNum = 0;
+         Level_7.redCheckLevel = false;
+         Level_13.greenCheckLevel = false;
+         Level_16.isStrelka = false;
+         removeEventListener(Event.DEACTIVATE,this.deactivateHandler);
+         removeEventListener(Event.ACTIVATE,this.activateHandler);
+         removeEventListener(Event.ENTER_FRAME,this.Update);
+         Preloader.stageLink.removeEventListener(KeyboardEvent.KEY_DOWN,this.KeyDownHandler);
+         (this.parent as MovieClip).gotoAndStop("menu_main");
+         soundIs = true;
+      }
+      
+      private function deactivateHandler(param1:Event) : void
+      {
+         if(!this.quitSprite.visible)
+         {
+            if(!this.pause)
+            {
+               this.SetPause(true);
+            }
+            else
+            {
+               this.wasInPause = true;
+            }
+         }
+      }
+      
+      private function kingClickHandler(param1:MouseEvent) : void
+      {
+         KingAPI.openSignLink();
+      }
+      
+      private function SetPause(param1:Boolean) : void
+      {
+         this.pause = param1;
+         if(this.pause)
+         {
+            this.m_currLevel.OutControl();
+            removeEventListener(Event.ENTER_FRAME,this.Update);
+            this.m_currLevel.alpha = 0.5;
+            this.setChildIndex(this.pauseSprite,this.numChildren - 1);
+            this.pauseSprite.visible = true;
+            this.beforePauseSoundIs = soundIs;
+            this.SetSound(false);
+         }
+         else
+         {
+            this.m_currLevel.SetControl();
+            addEventListener(Event.ENTER_FRAME,this.Update);
+            this.m_currLevel.alpha = 1;
+            this.setChildIndex(this.pauseSprite,this.numChildren - 1);
+            this.pauseSprite.visible = false;
+            this.SetSound(this.beforePauseSoundIs);
+            this.wasInPause = false;
+         }
+      }
+      
+      private function activateHandler(param1:Event) : void
+      {
+         if(!this.quitSprite.visible)
+         {
+            if(!this.wasInPause)
+            {
+               this.SetPause(false);
+            }
+         }
+      }
+      
+      private function Update(param1:Event) : void
+      {
+         this.m_currLevel.Update(param1);
+         if(this.m_currLevel.Win())
+         {
+            ++this.m_currId;
+            Level.lastCheckNum = 0;
+            if(this.m_currId < 13 || this.m_currId < 18 && KingAPI.isHome)
+            {
+               if(!Preloader.mySo.data.levelsAvaiable || Preloader.mySo.data.levelsAvaiable < this.m_currId)
+               {
+                  Preloader.mySo.data.levelsAvaiable = this.m_currId;
+                  Preloader.mySo.flush(100);
+                  Preloader.levelsAvaiable = this.m_currId;
+               }
+               this.SetLevel(this.m_currId);
+            }
+            else
+            {
+               if(this.m_currId == 18 && Game.scoreAvailable)
+               {
+                  KingAPI.submitScore(Game.scoreKills);
+               }
+               this.ExitGame();
+            }
+         }
+         if(this.m_currLevel.Lose())
+         {
+            if(Game.scoreAvailable)
+            {
+               ++Game.scoreKills;
+               this.scoreText.text = "Death: " + Game.scoreKills.toString();
+            }
+            this.SetLevel(this.m_currId);
+         }
+      }
+      
+      private function onMenuButtonHandler(param1:MouseEvent) : void
+      {
+         this.PressP();
+      }
+      
+      private function SetSound(param1:Boolean) : void
+      {
+         soundIs = param1;
+         if(soundIs)
+         {
+            this.soundCheck.gotoAndStop(1);
+         }
+         else
+         {
+            this.soundCheck.gotoAndStop(2);
+         }
+      }
+   }
+}
+

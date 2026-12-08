@@ -1,0 +1,4 @@
+build/
+game/src/**/*.abc
+*.pyc
+__pycache__/

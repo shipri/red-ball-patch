@@ -1,1 +1,64 @@
-# red-ball-patch
+# Red Ball - Tournament Edition: patch build
+
+A rebuild of the original Flash game (`Red Ball - Tournament Edition.swf`)
+from its own decompiled ActionScript, so that new code can be added to it.
+Everything the game is made of -- shapes, sounds, fonts, the timeline,
+`SymbolClass` linkage, the embedded art -- is kept byte for byte from the
+original file; only the code is recompiled, and everything it computes stays
+the same, the Box2D physics above all.
+
+## Build
+
+```sh
+./make.sh                 # or: JAVA=/path/to/java python3 tools/build.py
+```
+
+Needs `java` (for the compiler) and `python3`. Output goes to
+`build/Red Ball - Tournament Edition.swf`. A full build compiles 142 files
+in about 90 seconds.
+
+## How the build works
+
+The original SWF carries 230 `DoABC` tags, i.e. one compiled unit per source
+file, and the AVM2 links them by name in the application domain. A recompile
+has to produce the same layout; the compiler used here (Tamarin's `asc`)
+wants a whole program at once, so:
+
+1. **Program** -- all 142 sources in one pass (`-in` for all but the last
+   file, the last as the program file), giving `program.abc`. This exists
+   only as the symbol library for step 2.
+2. **Per file** -- each source compiled on its own, importing `program.abc`
+   *minus that file's own class traits* (`tools/filter_traits.py`, which
+   edits the ABC's script trait list, so recompiling a file does not clash
+   with its own imported definition). Each result is one script, one class
+   or a handful, exactly like the original's per-file ABCs, and cross-file
+   references resolve by name through the domain -- lazily, which is what
+   makes static initialisers that touch other classes work.
+3. **Wrap** -- the original SWF with its `DoABC` tags replaced by those 142,
+   every other tag untouched (`tools/build_swf2.py`).
+
+`tools/abclib.py` is a small AVM2 ABC reader/writer (constant pools, traits,
+bytecode) used by steps 2 and 3; it round-trips the original ABCs byte for
+byte.
+
+## What is in here
+
+| path | |
+|---|---|
+| `Red Ball - Tournament Edition.swf` | the original game, untouched |
+| `game/src/**/*.as` | the decompiled sources, with `[Embed]` asset lines dropped (the art comes from the original SWF's library instead) |
+| `game/files_sorted.txt` | source order: superclasses first, which `asc` needs |
+| `tools/build.py` | the build described above |
+| `tools/*.py` | ABC reader/writer, trait filter, SWF wrapper |
+| `tools/asc.jar` | Tamarin ASC 1.0 (MPL 2.0), the ActionScript 3 compiler |
+| `tools/playerglobal.abc` | Flash Player 11.9 `playerglobal`, merged into one ABC, imported by every compile |
+
+## Notes on the decompilation
+
+* `movie_fla.*`, `fl.*`, `caurina.*`, `com.midasplayer.*` are the original
+  libraries as decompiled; they compile as they are.
+* `src/Game.as` is the class `Game` the game's `SymbolClass` links to. The
+  decompiler also produced a second, older `Game` (`Game_2.as`); it is
+  renamed `Game_Old` so both can live in one domain, and it is unused.
+* Text that was baked into images stays baked; new text (menus, HUD, editor)
+  is drawn with `TextField`s.
