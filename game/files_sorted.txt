@@ -80,6 +80,8 @@ src/CarSound.as
 src/CheckBoxSound.as
 src/ClickButtonSound.as
 src/ClockDisp.as
+src/ClientConfig.as
+src/DiscordRPC.as
 src/Game.as
 src/GameLoop1.as
 src/Game_2.as

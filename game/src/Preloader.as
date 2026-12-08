@@ -52,6 +52,8 @@ package
       
       public var levelName:Array;
       
+      public static var names:Array;
+      
       public var walkthroughButton:SimpleButton;
       
       public var game_name:String;
@@ -311,6 +313,7 @@ package
          selectSprite = new Sprite();
          l = 0;
          levelName = new Array("Select the level you want to play!","Level 1: Move and jump","Level 2: Funny ball","Level 3: Lifts and thorns","Level 4: Axes","Level 5: Jump!","Level 6: Springboards","Level 7: Box bridge","Level 8: Car","Level 9: Ninja on the bridge","Level 10: Red ball on the ball","Level 11: Train","Level 12: Sleep slope","Level 13: Pacman","Level 14: Catapult","Level 15: Shop burglary","Level 16: Short cut","Level 17: The King");
+         names = levelName;
          levelText.text = levelName[0];
          showLevel.gotoAndStop(21);
          kingLevels.addEventListener(MouseEvent.CLICK,kingClickHandler);

@@ -14,8 +14,16 @@ the same, the Box2D physics above all.
 ```
 
 Needs `java` (for the compiler) and `python3`. Output goes to
-`build/Red Ball - Tournament Edition.swf`. A full build compiles 142 files
-in about 90 seconds.
+`build/Red Ball - Tournament Edition.swf`. A clean build compiles 144 files
+in about 100 seconds; the objects are cached in `build/work/pf`, so a build
+after an edit only recompiles what changed, and
+
+```sh
+python3 tools/build.py --only game/src/Levels/Level_1.as
+```
+
+recompiles one source and re-wraps in a few seconds. `--force` redoes
+everything.
 
 ## How the build works
 
@@ -52,6 +60,33 @@ byte.
 | `tools/*.py` | ABC reader/writer, trait filter, SWF wrapper |
 | `tools/asc.jar` | Tamarin ASC 1.0 (MPL 2.0), the ActionScript 3 compiler |
 | `tools/playerglobal.abc` | Flash Player 11.9 `playerglobal`, merged into one ABC, imported by every compile |
+| `game/src/DiscordRPC.as` | Discord rich presence: a WebSocket client for the desktop client's local RPC server, and the RPC protocol on top |
+| `game/src/ClientConfig.as` | the Discord application id, in one place |
+
+## Discord rich presence
+
+The game shows the level it is on and how many times you have died, with the
+level timer counting up, in Discord -- "Level 7: Box bridge / Deaths: 3 /
+12:41 elapsed" -- or "Paused".  It is best effort and silent: no presence if
+Discord is not running or anything goes wrong, and the game plays the same.
+
+A bare SWF has no named pipes, so `DiscordRPC` speaks WebSocket to the
+desktop client's local RPC server (`127.0.0.1:6463` and up), which is the one
+transport it can reach: its own HTTP upgrade, masked frames, ping/pong, then
+the RPC handshake and `SET_ACTIVITY`.  Because the client checks the
+connection's `Origin` against the application's registered RPC origins, it
+sends `Origin: http://localhost`.
+
+To turn it on:
+
+1. Create an application at <https://discord.com/developers/applications>
+   and copy its Application ID.
+2. Add `http://localhost` to that application's RPC origins.
+3. Put the id in `game/src/ClientConfig.as` (`applicationId`) and rebuild, or
+   pass it at run time as the flashvar `discord_id=<id>` -- which is what an
+   embed does, and needs no rebuild.
+
+Set nothing and nothing is attempted.
 
 ## Notes on the decompilation
 

@@ -59,6 +59,10 @@ package
       
       private var loopPosition:Number = 0;
       
+      private var rpcDeaths:int = 0;
+      
+      private var rpcStart:Number = 0;
+      
       private var transformGameLoop1:SoundTransform;
       
       public var menuButton:TextField;
@@ -100,6 +104,7 @@ package
          this.gameLoop1 = new GameLoop1();
          this.transformGameLoop1 = new SoundTransform(1,0);
          super();
+         DiscordRPC.start(this);
          this.m_currId = Preloader.startLevelNum;
          if(m_currId == 1 || m_currId != ClockDisp.lastLevelCompleted + 1)
          {
@@ -188,6 +193,7 @@ package
             removeChild(this.m_currLevel);
          }
          this.m_currId = param1;
+         this.rpcStart = new Date().time / 1000;
          if(Game.scoreAvailable)
          {
             this.scoreText.text = "Death: " + Game.scoreKills.toString();
@@ -251,6 +257,31 @@ package
                this.m_currLevel = new Level_17();
          }
          addChildAt(this.m_currLevel,0);
+         this.rpcPresence();
+      }
+      
+      private function rpcPresence() : void
+      {
+         try
+         {
+            var label:String = "Level " + this.m_currId;
+            try
+            {
+               var arr:Array = Preloader.names;
+               if(arr != null && this.m_currId > 0 && this.m_currId < arr.length && arr[this.m_currId] != null)
+               {
+                  label = String(arr[this.m_currId]);
+               }
+            }
+            catch(e1:Error)
+            {
+            }
+            var line:String = this.pause ? "Paused" : "Deaths: " + this.rpcDeaths;
+            DiscordRPC.setActivity(label,line,this.rpcStart);
+         }
+         catch(e:Error)
+         {
+         }
       }
       
       public function PressEsc() : void
@@ -281,11 +312,13 @@ package
          {
             this.pause = !this.pause;
             this.SetPause(this.pause);
+            this.rpcPresence();
          }
       }
       
       public function ExitGame() : void
       {
+         DiscordRPC.clear();
          if(this.m_currLevel)
          {
             removeChild(this.m_currLevel);
@@ -390,6 +423,7 @@ package
          }
          if(this.m_currLevel.Lose())
          {
+            ++this.rpcDeaths;
             if(Game.scoreAvailable)
             {
                ++Game.scoreKills;
