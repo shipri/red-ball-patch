@@ -131,9 +131,14 @@ shared object `RedBallEditor`, saved after every change.
 PLAY builds the level with the game's own code (`CustomLevel`, a `Level`
 subclass doing what `Level_1.as` does: `CreateBodyAt` per block,
 `SetStartPosition`, `SetAim`), so the ball, camera, timer, deaths and Discord
-presence behave as in a built-in level; falling off the bottom kills you.  If
-you never placed the ball's start, PLAY puts it left of and above what you
-built rather than at the default, so the level you made is what you see.
+presence behave as in a built-in level; falling off the bottom kills you.
+
+A ball that starts in mid-air can only fall, so the editor checks the start
+before handing over: a dashed line shows what the ball will land on (red if
+nothing), and PLAY lifts the ball out of any block it is standing in and, over
+a void, moves it above the block nearest the middle of the view.  If no start
+was placed at all it is put above what you built rather than at the default,
+so the level you made is what you play.
 
 The catalogue (`game/src/EditorBlocks.as`) is generated from the levels'
 `PlaceObject` records by `tools/editor_blocks.py`; run it again after changing

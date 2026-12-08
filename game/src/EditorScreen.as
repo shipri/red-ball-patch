@@ -73,6 +73,7 @@ package
       private var board:Sprite;
       private var grid:Shape;
       private var hover:Shape;
+      private var dropLine:Shape;
       private var maskShape:Shape;
       private var palette:Sprite;
       private var rowsLayer:Sprite;
@@ -259,6 +260,9 @@ package
          this.markerGoal = this.marker(0x9BE86A,"G");
          this.markerGoal.name = "markGoal";
          this.board.addChild(this.markerGoal);
+
+         this.dropLine = new Shape();
+         this.board.addChild(this.dropLine);
 
          this.hover = new Shape();
          addChild(this.hover);
@@ -757,6 +761,143 @@ package
          this.updateCamera();
       }
 
+      /** A placed block's box, in the level's own coordinates. */
+      private function rectOf(param1:int) : Rectangle
+      {
+         if(param1 < 0 || param1 >= this.placedClips.length)
+         {
+            return null;
+         }
+         var c:MovieClip = this.placedClips[param1].clip as MovieClip;
+         if(c == null)
+         {
+            return null;
+         }
+         try
+         {
+            return c.getBounds(this.board);
+         }
+         catch(e:Error)
+         {
+            return null;
+         }
+      }
+
+      /** The first thing the ball would land on below (x,y), or null over a void. */
+      private function groundUnder(param1:Number, param2:Number) : Rectangle
+      {
+         var best:Rectangle = null;
+         var i:int = 0;
+         while(i < this.placedClips.length)
+         {
+            var r:Rectangle = this.rectOf(i);
+            if(r != null && r.width > 1 && param1 >= r.left - 14 && param1 <= r.right + 14 && r.top >= param2 - 8)
+            {
+               if(best == null || r.top < best.top)
+               {
+                  best = r;
+               }
+            }
+            i++;
+         }
+         return best;
+      }
+
+      /** The block (x,y) is inside, if any -- the ball would start stuck. */
+      private function insideBlock(param1:Number, param2:Number) : Rectangle
+      {
+         var i:int = 0;
+         while(i < this.placedClips.length)
+         {
+            var r:Rectangle = this.rectOf(i);
+            if(r != null && r.width > 1 && param1 > r.left - 8 && param1 < r.right + 8 && param2 > r.top + 2 && param2 < r.bottom - 2)
+            {
+               return r;
+            }
+            i++;
+         }
+         return null;
+      }
+
+      /**
+       * Put the ball somewhere it can actually play: out of any block it is
+       * standing in, and above something solid.  Over a void it is moved over
+       * the block nearest the middle of the view, which is the part of the
+       * level being looked at.
+       */
+      private function fixStart() : void
+      {
+         if(EditorState.layout.length == 0)
+         {
+            return;
+         }
+         var moved:Boolean = false;
+         var stuck:Rectangle = this.insideBlock(EditorState.startX,EditorState.startY);
+         if(stuck != null)
+         {
+            EditorState.startY = Math.round((stuck.top - 34) / 10) * 10;
+            moved = true;
+         }
+         if(this.groundUnder(EditorState.startX,EditorState.startY) == null)
+         {
+            var cx:Number = this.camX + this.canvasW / 2 / this.zoom;
+            var cy:Number = this.camY + this.canvasH / 2 / this.zoom;
+            var best:Rectangle = null;
+            var bestD:Number = 1e9;
+            var i:int = 0;
+            while(i < this.placedClips.length)
+            {
+               var r:Rectangle = this.rectOf(i);
+               if(r != null && r.width > 4)
+               {
+                  var dx:Number = r.left + r.width / 2 - cx;
+                  var dy:Number = r.top + r.height / 2 - cy;
+                  var d:Number = dx * dx + dy * dy;
+                  if(d < bestD)
+                  {
+                     bestD = d;
+                     best = r;
+                  }
+               }
+               i++;
+            }
+            if(best != null)
+            {
+               EditorState.startX = Math.round((best.left + best.width / 2) / 10) * 10;
+               EditorState.startY = Math.round((best.top - 50) / 10) * 10;
+               moved = true;
+            }
+         }
+         if(moved)
+         {
+            EditorState.startSet = true;
+            EditorState.save();
+            this.updateCamera();
+         }
+      }
+
+      /** A dashed line from the ball's start down to what it lands on. */
+      private function updateDrop() : void
+      {
+         if(this.dropLine == null)
+         {
+            return;
+         }
+         this.dropLine.graphics.clear();
+         var ground:Rectangle = this.groundUnder(EditorState.startX,EditorState.startY);
+         var colour:uint = ground == null ? 0xFF6B6B : 0x4FC3F7;
+         var bottom:Number = ground == null ? EditorState.startY + 500 : ground.top;
+         var w:Number = 1 / this.zoom;
+         this.dropLine.graphics.beginFill(colour,ground == null ? 0.5 : 0.35);
+         var y:Number = EditorState.startY + 11;
+         while(y < bottom)
+         {
+            this.dropLine.graphics.drawRect(EditorState.startX - w / 2,y,w,6 / this.zoom);
+            y += 14 / this.zoom;
+         }
+         this.dropLine.graphics.endFill();
+      }
+
       private function updateCamera() : void
       {
          if(this.board == null)
@@ -774,6 +915,7 @@ package
          this.markerStart.y = EditorState.startY;
          this.markerGoal.x = EditorState.goalX;
          this.markerGoal.y = EditorState.goalY;
+         this.updateDrop();
       }
 
       private function drawGrid() : void
@@ -1461,6 +1603,10 @@ package
          {
             this.statusLeft.text = param1;
          }
+         else if(EditorState.layout.length > 0 && this.groundUnder(EditorState.startX,EditorState.startY) == null)
+         {
+            this.statusLeft.text = "NO GROUND UNDER THE BALL START -- PLAY will drop it over a block for you";
+         }
          else
          {
             this.statusLeft.text = this.describe();
@@ -1477,7 +1623,15 @@ package
          }
          if(e.special != null)
          {
-            return e.special == "start" ? "BALL START -- click the level to put the ball there" : "EXIT -- click the level to put the goal there";
+            if(e.special == "start")
+            {
+               if(EditorState.layout.length > 0 && this.groundUnder(EditorState.startX,EditorState.startY) == null)
+               {
+                  return "BALL START -- nothing under it: the ball would fall; put it above a platform";
+               }
+               return "BALL START -- click the level to put the ball there";
+            }
+            return "EXIT -- click the level to put the goal there";
          }
          var b:Object = EditorBlocks.ALL[int(e.block)];
          return "PLACE " + String(b.n) + "   " + String(CAT_NAMES[int(e.cat)]) + "   " + this.sizeOf(int(e.block)) + "   " + String(CAT_HINTS[int(e.cat)]);
@@ -1562,6 +1716,7 @@ package
             EditorState.suggestStart();
             EditorState.save();
          }
+         this.fixStart();
          Preloader.startLevelNum = EditorState.LEVEL_ID;
          if(this.parent != null)
          {
