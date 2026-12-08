@@ -75,6 +75,24 @@ package
          return true;
       }
 
+      /** Forget a level's time -- used when a player wipes their runs. */
+      public static function clear(param1:String) : void
+      {
+         load();
+         if(so == null || param1 == null || param1.length == 0)
+         {
+            return;
+         }
+         try
+         {
+            delete so.data["t_" + param1.toLowerCase()];
+            so.flush();
+         }
+         catch(e:Error)
+         {
+         }
+      }
+
       private static function load() : void
       {
          if(loaded)

@@ -1,29 +1,25 @@
 package
 {
    /**
-    * A run, as the things that moved.
+    * A run, as the things that moved -- and the transport to watch it with.
     *
     * Recording positions rather than keypresses means a replay plays back even
     * when the physics would step differently on another machine: what is
     * watched is what happened.  A sample is the ball's place and then the
-    * place of every part that travels a track, all in world pixels, written as
-    * "x,y" pairs inside one ";"-separated sample:
+    * place of every part that travels a track, all in world pixels, and the
+    * samples are taken by the clock rather than by the frame: one every
+    * `stepMs` milliseconds of running time.  That is what makes a run play
+    * back at the speed it was run at, whatever frame rate the player's machine
+    * manages -- and the spacing travels with the replay, so a run recorded at
+    * one rate plays correctly at another.
     *
-    *     ballx,bally; partx,party, partx,party; ...
-    *
-    * so a replay of a level whose platforms were being stood on shows the
-    * platforms exactly where the run left them, not where a fresh start would
-    * have them.  A long run is still only tens of kilobytes, and when a level
-    * has enough parts to make that tight, samples are thinned rather than
-    * dropped.
-    *
-    * While a replay is being watched, CustomLevel puts the ball and every part
-    * on the recorded path each frame instead of letting the world run.
+    * Watching is a transport: play or pause, step a sample at a time, and the
+    * places in between are interpolated so the ball glides rather than jumps.
     */
    public class Replay
    {
-      /** One sample every this many frames: ten a second at 30fps. */
-      public static const EVERY:int = 3;
+      /** One sample this often, in milliseconds of running time. */
+      public static const STEP_MS:int = 100;
 
       /** Keep the text under what the board accepts (80 KB) with room to spare. */
       public static const LIMIT:int = 60000;
@@ -31,19 +27,23 @@ package
       /** Numbers in one sample: the ball, then two per moving part. */
       public static var width:int = 2;
 
-      /** Frames between samples, doubled when the text gets long. */
-      public static var every:int = EVERY;
-
-      /** Frames counted towards the next sample. */
-      public static var tick:int = 0;
+      /** How far apart samples are, both recorded and played. */
+      public static var stepMs:int = STEP_MS;
 
       /** The run being recorded, flat: `width` numbers per sample. */
       public static var samples:Array = [];
 
-      /** The run being watched, flat, and where in it we are. */
+      /** Running time of the run being recorded, in milliseconds. */
+      public static var runMs:int = 0;
+
+      /** Milliseconds since the last sample was taken. */
+      private static var since:int = 0;
+
+      /** The run being watched, flat, and where the transport is. */
       public static var watching:Array = [];
       public static var watchWidth:int = 2;
-      public static var at:int = 0;
+      public static var playMs:Number = 0;
+      public static var playing:Boolean = false;
 
       /** Whose run it is, for the label. */
       public static var watchingName:String = "";
@@ -52,23 +52,29 @@ package
       public static function startRecording(param1:int) : void
       {
          width = 2 + 2 * (param1 < 0 ? 0 : param1);
-         every = EVERY;
-         tick = 0;
+         stepMs = STEP_MS;
+         runMs = 0;
+         since = 0;
          samples = [];
       }
 
       /**
-       * One sample.  `values` is the ball's x, y and then each moving part's
-       * x, y, in the order the level made them.
+       * One frame of a run: `values` is the ball's x, y and then each moving
+       * part's x, y.  `delta` is how long that frame took, in milliseconds.
        */
-      public static function sample(param1:Array) : void
+      public static function tick(param1:Array, param2:int) : void
       {
-         tick++;
-         if(tick < every)
+         if(param2 < 0)
+         {
+            param2 = 0;
+         }
+         runMs += param2;
+         since += param2;
+         if(since < stepMs)
          {
             return;
          }
-         tick = 0;
+         since -= stepMs;
          var i:int = 0;
          while(i < width)
          {
@@ -100,7 +106,7 @@ package
             i += width;
          }
          samples = kept;
-         every *= 2;
+         stepMs *= 2;
       }
 
       public static function encoded() : String
@@ -138,7 +144,6 @@ package
          var first:Boolean = true;
          var parts:Array = param1.split(";");
          var i:int = 0;
-         var widest:int = 2;
          while(i < parts.length)
          {
             var pair:String = parts[i];
@@ -185,10 +190,13 @@ package
          return out.length >= 2 ? out : null;
       }
 
-      public static function startWatching(param1:Array, param2:String, param3:int) : void
+      /** Watch a run: `spacing` is how far apart its samples are, in ms. */
+      public static function startWatching(param1:Array, param2:String, param3:int, param4:int = STEP_MS) : void
       {
          watching = param1;
-         at = 0;
+         playMs = 0;
+         playing = true;
+         stepMs = param4 >= 10 && param4 <= 1000 ? param4 : STEP_MS;
          watchingName = param2;
          watchingTime = param3;
          if(watchWidth < 2)
@@ -200,8 +208,10 @@ package
       public static function stopWatching() : void
       {
          watching = [];
-         at = 0;
+         playMs = 0;
+         playing = false;
          watchWidth = 2;
+         stepMs = STEP_MS;
          watchingName = "";
          watchingTime = 0;
       }
@@ -211,42 +221,110 @@ package
          return watching != null && watching.length >= 2;
       }
 
-      /** This frame's sample as `watchWidth` numbers, or null when spent. */
-      public static function next() : Array
+      /** Samples in the run being watched. */
+      public static function total() : int
       {
-         if(!isWatching())
+         if(!isWatching() || watchWidth < 1)
          {
-            return null;
+            return 0;
          }
-         var i:int = at * watchWidth;
-         at++;
-         if(i + 1 >= watching.length)
-         {
-            return null;
-         }
-         var out:Array = [];
-         var k:int = 0;
-         while(k < watchWidth && i + k < watching.length)
-         {
-            out.push(Number(watching[i + k]));
-            k++;
-         }
-         return out;
+         return int(watching.length / watchWidth);
       }
 
-      /** Where the run ended: the world rests there once the path is spent. */
-      public static function last() : Array
+      /** Which sample the transport is on, or just past. */
+      public static function index() : int
+      {
+         return int(playMs / stepMs);
+      }
+
+      /** Let the transport run (or stop it) for `delta` milliseconds. */
+      public static function advance(param1:int) : void
+      {
+         if(!isWatching() || !playing)
+         {
+            return;
+         }
+         var end:Number = (total() - 1) * stepMs;
+         playMs += param1 < 0 ? 0 : param1;
+         if(playMs >= end)
+         {
+            playMs = end;
+            playing = false;
+         }
+      }
+
+      public static function pause() : void
+      {
+         playing = false;
+      }
+
+      public static function unpause() : void
+      {
+         if(isWatching() && playMs < (total() - 1) * stepMs)
+         {
+            playing = true;
+         }
+      }
+
+      /** Move `param1` samples, staying inside the run. */
+      public static function stepBy(param1:int) : void
+      {
+         if(!isWatching())
+         {
+            return;
+         }
+         playing = false;
+         var to:int = index() + param1;
+         if(to < 0)
+         {
+            to = 0;
+         }
+         if(to > total() - 1)
+         {
+            to = total() - 1;
+         }
+         playMs = to * stepMs;
+      }
+
+      /**
+       * Where everything was at the transport's place, gliding between the
+       * samples either side of it.  null when there is nothing to show.
+       */
+      public static function place() : Array
       {
          if(!isWatching())
          {
             return null;
          }
-         var n:int = watching.length;
+         var totalSamples:int = total();
+         if(totalSamples < 1)
+         {
+            return null;
+         }
+         var exact:Number = playMs / stepMs;
+         var i:int = int(Math.floor(exact));
+         if(i < 0)
+         {
+            i = 0;
+         }
+         if(i > totalSamples - 1)
+         {
+            i = totalSamples - 1;
+         }
+         var frac:Number = exact - i;
+         if(i >= totalSamples - 1)
+         {
+            frac = 0;
+         }
+         var a:int = i * watchWidth;
+         var b:int = frac > 0 ? a + watchWidth : a;
          var out:Array = [];
          var k:int = 0;
-         while(k < watchWidth && n - watchWidth + k >= 0)
+         while(k < watchWidth && a + k < watching.length)
          {
-            out.push(Number(watching[n - watchWidth + k]));
+            var first:Number = Number(watching[a + k]);
+            var second:Number = b + k < watching.length ? Number(watching[b + k]) : first;
+            out.push(first + (second - first) * frac);
             k++;
          }
          return out.length >= 2 ? out : null;

@@ -1,4 +1,6 @@
--- Red Ball leaderboard: one table of runs, one of throttles.
+-- Red Ball leaderboard: one table of runs, one of throttles, one of players.
+-- A database from an older worker only needs the two lines the worker adds for
+-- itself (token, sample_ms) -- it does that on its first request.
 -- Paste this into the D1 console for the database the worker is bound to.
 
 CREATE TABLE IF NOT EXISTS runs (
@@ -9,6 +11,8 @@ CREATE TABLE IF NOT EXISTS runs (
   deaths     INTEGER NOT NULL DEFAULT 0,
   replay     TEXT    NOT NULL,
   client     TEXT,
+  token      TEXT,
+  sample_ms  INTEGER NOT NULL DEFAULT 100,
   ip         TEXT,
   created_at INTEGER NOT NULL
 );

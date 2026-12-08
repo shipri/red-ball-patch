@@ -116,6 +116,8 @@ src/Levels/Level_9.as
 src/MochiBot.as
 src/MyContactListener.as
 src/OverButtonSound.as
+src/PlayedLevels.as
+src/PlayedScreen.as
 src/PlayerBox.as
 src/PlayerDiePart.as
 src/Diag.as

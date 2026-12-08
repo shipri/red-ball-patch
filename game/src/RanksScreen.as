@@ -29,6 +29,8 @@ package
       private var status:PixLabel;
       private static const STATUS_Y:Number = 320;
       private var busy:Boolean = false;
+      private var wipeArmed:Boolean = false;
+      private var wipeButton:Sprite;
 
       /**
        * `code` is the level to read; `onWatch` is handed a run's path as
@@ -85,6 +87,7 @@ package
          this.status = this.makeStatus("");
 
          this.button("refresh",8,368,90,20,"REFRESH",0x1E2A33);
+         this.wipeButton = this.button("wipe",106,368,120,20,"WIPE MY RUNS",0x3A1E1E);
          this.button("close",W - 98,368,90,20,"CLOSE",0x1E2A33);
       }
 
@@ -150,6 +153,7 @@ package
             return;
          }
          this.busy = true;
+         this.wipeArmed = false;
          this.clearRows();
          this.setStatus("ASKING THE BOARD...");
          // the answer arrives somewhere else, so the screen is named here
@@ -256,10 +260,74 @@ package
             this.reload();
             return;
          }
+         if(id == "wipe")
+         {
+            this.wipe();
+            return;
+         }
          if(id.indexOf("watch:") == 0)
          {
             this.watch(int(id.substr(6)));
          }
+      }
+
+      /** The button says what it will do, then does it; two clicks, no modal. */
+      private function wipe() : void
+      {
+         if(this.busy)
+         {
+            return;
+         }
+         if(!Profile.hasName())
+         {
+            this.setStatus("SET A NAME ON THE MENU FIRST -- A WIPE GOES BY NAME");
+            return;
+         }
+         if(!this.wipeArmed)
+         {
+            this.wipeArmed = true;
+            this.label("wipe","DELETE YOUR RUNS HERE? CLICK AGAIN",0xFF9A8B);
+            this.setStatus("THIS REMOVES YOUR RUNS ON THIS LEVEL AND YOUR TIME HERE -- CLICK AGAIN TO DO IT");
+            return;
+         }
+         this.wipeArmed = false;
+         this.busy = true;
+         this.setStatus("WIPING...");
+         var self:RanksScreen = this;
+         var code:String = this.code;
+         Board.wipe(code,Profile.getName(),function(param1:Boolean, param2:Object):void
+         {
+            self.busy = false;
+            self.label("wipe","WIPE MY RUNS",0xE8EEF2);
+            if(!param1 || param2 == null)
+            {
+               self.setStatus("COULD NOT WIPE: " + (param2 == null || param2.error == null ? "no answer" : String(param2.error)));
+               return;
+            }
+            Records.clear(code);
+            self.setStatus("WIPED " + int(param2.deleted) + " OF YOUR RUNS HERE, AND YOUR TIME ON THIS MACHINE");
+            self.reload();
+         });
+      }
+
+      /** Re-letter a button by giving it a new label. */
+      private function label(param1:String, param2:String, param3:uint) : void
+      {
+         var s:Sprite = this.getChildByName(param1) as Sprite;
+         if(s == null)
+         {
+            return;
+         }
+         var old:PixLabel = s.getChildByName("label") as PixLabel;
+         if(old != null)
+         {
+            s.removeChild(old);
+         }
+         var fresh:PixLabel = new PixLabel(PixelText.fit(param2.toUpperCase(),100,1),1,param3,PixLabel.CENTER);
+         fresh.x = 60;
+         fresh.y = 7;
+         fresh.name = "label";
+         s.addChild(fresh);
       }
 
       private function watch(param1:int) : void
@@ -293,7 +361,8 @@ package
                return;
             }
             EditorState.save();
-            self.hostWatch(path,String(param2.name == null ? "?" : param2.name),int(param2.time_ms));
+            var spacing:int = param2.sample_ms == null ? 100 : int(param2.sample_ms);
+            self.hostWatch(path,String(param2.name == null ? "?" : param2.name),int(param2.time_ms),spacing);
          });
       }
 

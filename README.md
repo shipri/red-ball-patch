@@ -98,7 +98,11 @@ code *is* the key.  Runs carry a name, a time and the ball's path, so any row
 can be watched back.
 
 On the main menu, **NAME** sets the one name every run is filed under (kept in
-a `SharedObject`, so it is asked for once).  In the editor, **RANKS** in the top
+a `SharedObject`, so it is asked for once), and **PLAYED LEVELS** lists the
+levels this machine has played -- newest first, twenty-four of them, kept in a
+`SharedObject` of their own.  Each row plays its level again, opens its board,
+or drops it from the list; **DELETE** asks twice (it turns into `SURE?`) before
+anything goes.  In the editor, **RANKS** in the top
 bar asks the board for this level's fastest runs; **WATCH** on a row fetches
 that run's replay, rebuilds the level from its code and plays the run back.
 Finishing a run in a playtest submits it quietly -- no name set, no submission,
@@ -122,20 +126,39 @@ on the pause screen) puts it over the game, paused, and **WATCH** there plays a
 run back in place -- same level, rebuilt from its code.  **ESC** or **L** closes
 it and leaves the run paused where it was.
 
+**WIPE MY RUNS** at the foot of the board deletes every run this copy of the
+game put on that level, on the server and here: press it once and it asks
+`DELETE YOUR RUNS HERE? CLICK AGAIN`, press it again and it goes.  Only this
+machine's runs go -- the token that filed them is what it looks for -- along
+with this machine's best time for the level.
+
+A watched run can be steered: **SPACE** plays and pauses it, the left and right
+arrows step one sample back and forward, and the line at the bottom says whose
+run it is, how far in it is (`0:04.400 -- PLAYING 12/45`) and what the keys
+do.  **ESC** goes back to the level, paused at the start.
+
 A replay is positions, not keypresses.  A sample is the ball's `x,y` and then a
-pair per part that travels a track, every third frame:
+pair per part that travels a track, one sample every hundred milliseconds of
+*playing* time:
 
     bx,by; px,py,px,py; bx,by; px,py,px,py; ...
 
 so the platforms are exactly where the run left them -- a part that was stood
 on, nudged or carried is replayed where it actually was, not where a fresh
 start would have put it -- and the whole run is still only tens of kilobytes
-(samples thin out if a level has enough parts to make that tight).  Positions
-are what happened, so a replay plays the same on any machine, whatever the
-physics does there.
+(samples thin out, doubling the spacing, if a level has enough parts to make
+that tight).  Positions are what happened, so a replay plays the same on any
+machine, whatever the physics does there.
+
+The run is timed by the clock, not counted in frames, and the spacing it was
+sampled at travels with it (`sample_ms` on `POST /submit`, handed back by
+`GET /replay`), so a run is played back at the speed it was run at whatever the
+frame rate is here: a slow machine records fewer, longer samples and a fast one
+more, and both come out the same length.
 
 `leaderboard/worker.js` is the whole server: `GET /top`, `GET /replay`,
-`POST /submit`, `GET /health` and the Flash policy at `/crossdomain.xml`, with
+`POST /submit`, `POST /wipe`, `GET /health` and the Flash policy at
+`/crossdomain.xml`, with
 per-IP easing and a schema of two tables.  `leaderboard/README.md` has the
 deploy as five steps.  Its address is in one place, `Board.URL` in
 `game/src/Board.as` (with one alternate host to fall back to if the first

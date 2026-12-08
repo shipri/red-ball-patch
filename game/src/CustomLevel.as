@@ -6,6 +6,7 @@ package
    import flash.display.DisplayObject;
    import flash.display.MovieClip;
    import flash.events.Event;
+   import flash.events.KeyboardEvent;
    import flash.utils.getTimer;
 
    /**
@@ -31,20 +32,25 @@ package
       private var killers:Array = [];
       private var movers:Array = [];
       private var started:Number = 0;
-      private var frames:int = 0;
       private var finished:Boolean = false;
-      private var watchLabel:PixLabel;
+      private var lastTick:int = 0;
+      private var watching:Boolean = false;
+      private var labelPending:Boolean = false;
 
       public function CustomLevel()
       {
          super();
          this.started = getTimer();
          this.Build(EditorState.layout);
-         if(Replay.isWatching())
+         this.lastTick = getTimer();
+         PlayedLevels.note(EditorState.toCode());
+         this.watching = Replay.isWatching();
+         if(this.watching)
          {
-            this.watchLabel = new PixLabel(PixelText.fit("REPLAY  " + Replay.watchingName.toUpperCase() + "  " + Replay.clock(Replay.watchingTime),240,1),1,0x9BE86A);
-            this.watchLabel.y = this.playerBox.y - 34;
-            this.m_sprite.addChild(this.watchLabel);
+            // a run being watched: the transport is the game, so its keys are
+            // taken here -- space to pause, arrows to step a sample at a time
+            Preloader.stageLink.addEventListener(KeyboardEvent.KEY_DOWN,this.replayKey);
+            this.labelPending = true;
          }
          else
          {
@@ -66,15 +72,17 @@ package
             return;
          }
          this.finished = true;
-         if(this.frames < 30)
-         {
-            return;
-         }
          var self:CustomLevel = this;
          var host:Game = this.parent as Game;
-         var ms:int = Math.round(this.frames / 30 * 1000);
+         var ms:int = Replay.runMs;
          var code:String = EditorState.toCode();
          var was:int = Records.best(code);
+
+         if(ms < 1200)
+         {
+            this.say(host,"RUN COMPLETED -- " + Replay.clock(ms) + " -- TOO QUICK TO FILE",0xFFC24A);
+            return;
+         }
 
          if(was > 0 && ms >= was)
          {
@@ -95,7 +103,7 @@ package
 
          this.say(host,"RUN COMPLETED -- NEW PB " + Replay.clock(ms) + better + " -- SENDING TO THE LEADERBOARD...",0x7FD4FF);
          var path:String = Replay.encoded();
-         Board.submit(code,Profile.getName(),ms,0,path,function(param1:Boolean, param2:Object):void
+         Board.submit(code,Profile.getName(),ms,0,path,Replay.stepMs,function(param1:Boolean, param2:Object):void
          {
             if(param1 && param2 != null)
             {
@@ -107,6 +115,52 @@ package
             var why:String = param2 == null || param2.error == null ? "no answer" : String(param2.error);
             self.say(host,"NEW PB " + Replay.clock(ms) + " -- COULD NOT FILE IT: " + why,0xFF7B72);
          });
+      }
+
+      /**
+       * A watched run's keys: space plays and pauses it, the arrows step one
+       * sample at a time.  The game's own keys keep working around them.
+       */
+      private function replayKey(param1:KeyboardEvent) : void
+      {
+         if(param1.keyCode == 32)
+         {
+            if(Replay.playing)
+            {
+               Replay.pause();
+            }
+            else
+            {
+               Replay.unpause();
+            }
+            this.replayLabel();
+            return;
+         }
+         if(param1.keyCode == 37)
+         {
+            Replay.stepBy(-1);
+            this.replayLabel();
+            return;
+         }
+         if(param1.keyCode == 39)
+         {
+            Replay.stepBy(1);
+            this.replayLabel();
+            return;
+         }
+      }
+
+      /** Where the transport is, in the line at the bottom of the game. */
+      private function replayLabel() : void
+      {
+         var host:Game = this.parent as Game;
+         if(host == null)
+         {
+            return;
+         }
+         var where:String = String(Replay.index() + 1) + "/" + String(Replay.total());
+         var state:String = Replay.playing ? "PLAYING" : "PAUSED";
+         host.notice(Replay.watchingName + " " + Replay.clock(Replay.watchingTime) + " -- " + state + " " + where + " -- SPACE PLAY/PAUSE  ARROWS STEP",Replay.playing ? 0x9BE86A : 0xFFC24A);
       }
 
       /** The line at the bottom of the game, when there is a game to say it on. */
@@ -280,11 +334,7 @@ package
          {
             return;
          }
-         var point:Array = Replay.next();
-         if(point == null)
-         {
-            point = Replay.last();
-         }
+         var point:Array = Replay.place();
          if(point == null)
          {
             return;
@@ -293,10 +343,6 @@ package
          var y:Number = Number(point[1]);
          this.playerBox.body.SetXForm(new b2Vec2(x / Level.m_physScale,y / Level.m_physScale),0);
          this.playerBox.body.SetLinearVelocity(new b2Vec2(0,0));
-         if(this.watchLabel != null)
-         {
-            this.watchLabel.y = y - 34;
-         }
          var i:int = 0;
          while(i < this.movers.length)
          {
@@ -377,11 +423,29 @@ package
 
       override public function Update(param1:Event) : void
       {
-         if(Replay.isWatching())
+         var now:int = getTimer();
+         var delta:int = now - this.lastTick;
+         this.lastTick = now;
+         if(delta < 0)
+         {
+            delta = 0;
+         }
+         if(delta > 200)
+         {
+            delta = 200;
+         }
+
+         if(this.watching)
          {
             // a replay moves the world itself, so nothing is walked along a
-            // track underneath it
+            // track underneath it, and it moves at its recorded pace
+            Replay.advance(delta);
             this.Pose();
+            if(this.labelPending)
+            {
+               this.labelPending = false;
+               this.replayLabel();
+            }
          }
          else
          {
@@ -392,11 +456,10 @@ package
          {
             return;
          }
-         if(Replay.isWatching())
+         if(this.watching)
          {
             return;
          }
-         this.frames++;
          var sample:Array = [this.playerBox.x,this.playerBox.y];
          var i:int = 0;
          while(i < this.movers.length)
@@ -405,7 +468,7 @@ package
             sample.push(Number(this.movers[i].clip.y));
             i++;
          }
-         Replay.sample(sample);
+         Replay.tick(sample,delta);
          if(this.playerBox.y > 900)
          {
             PlayerDie();

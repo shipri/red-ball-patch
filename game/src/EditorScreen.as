@@ -2433,11 +2433,11 @@ package
          var self:EditorScreen = this;
          var pre:Preloader = this.preloader;
          var code:String = EditorState.toCode();
-         var screen:RanksScreen = new RanksScreen(code,function(param1:Array, param2:String, param3:int):void
+         var screen:RanksScreen = new RanksScreen(code,function(param1:Array, param2:String, param3:int, param4:int):void
          {
             // watching is a playtest: the level rebuilds from the code the row
             // was filed under, and the ball runs the recorded path
-            Replay.startWatching(param1,param2,param3);
+            Replay.startWatching(param1,param2,param3,param4);
             Preloader.startLevelNum = EditorState.LEVEL_ID;
             pre.gotoAndStop("game");
          },function():void

@@ -280,9 +280,9 @@ package
             this.SetPause(true);
          }
          var self:Game = this;
-         var screen:Sprite = new RanksScreen(EditorState.toCode(),function(param1:Array, param2:String, param3:int):void
+         var screen:Sprite = new RanksScreen(EditorState.toCode(),function(param1:Array, param2:String, param3:int, param4:int):void
          {
-            self.startReplay(param1,param2,param3);
+            self.startReplay(param1,param2,param3,param4);
          },function():void
          {
             self.closeBoard();
@@ -306,10 +306,10 @@ package
       }
 
       /** Watch a run: same level, rebuilt, with the recorded world put back. */
-      private function startReplay(param1:Array, param2:String, param3:int) : void
+      private function startReplay(param1:Array, param2:String, param3:int, param4:int = 100) : void
       {
          this.closeBoard();
-         Replay.startWatching(param1,param2,param3);
+         Replay.startWatching(param1,param2,param3,param4);
          this.SetLevel(this.m_currId);
          this.SetPause(false);
       }
@@ -365,6 +365,15 @@ package
                if(this.boardScreen != null)
                {
                   this.closeBoard();
+                  break;
+               }
+               if(Replay.isWatching())
+               {
+                  // stop watching: the level goes back to being a level, and
+                  // stays paused where it is
+                  Replay.stopWatching();
+                  this.SetLevel(this.m_currId);
+                  this.SetPause(true);
                   break;
                }
                this.PressEsc();

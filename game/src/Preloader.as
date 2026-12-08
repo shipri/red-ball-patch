@@ -449,6 +449,49 @@ package
          addChild(btn);
       }
 
+      /** The levels this player has opened: play one again, or its board. */
+      private function addPlayedButton() : void
+      {
+         var btn:Sprite = new Sprite();
+         var panel:Shape = new Shape();
+         panel.graphics.beginFill(0x0E1A22);
+         panel.graphics.drawRect(0,0,132,24);
+         panel.graphics.endFill();
+         panel.graphics.beginFill(0x2E4453);
+         panel.graphics.drawRect(0,0,132,1);
+         panel.graphics.drawRect(0,23,132,1);
+         panel.graphics.drawRect(0,0,1,24);
+         panel.graphics.drawRect(131,0,1,24);
+         panel.graphics.endFill();
+         panel.graphics.beginFill(0x4FC3F7);
+         panel.graphics.drawRect(0,0,3,24);
+         panel.graphics.endFill();
+         btn.addChild(panel);
+         var label:PixLabel = new PixLabel(PixelText.fit("PLAYED LEVELS",124,1),1,0xE8EEF2,PixLabel.CENTER);
+         label.x = 68;
+         label.y = 9;
+         label.name = "label";
+         btn.addChild(label);
+         btn.x = 394;
+         btn.y = 332;
+         btn.name = "playedButton";
+         btn.buttonMode = true;
+         btn.mouseChildren = false;
+         btn.addEventListener(MouseEvent.CLICK,this.openPlayedScreen);
+         addChild(btn);
+      }
+
+      public function openPlayedScreen(param1:MouseEvent = null) : void
+      {
+         if(this.getChildByName("playedScreen") != null)
+         {
+            return;
+         }
+         var screen:PlayedScreen = new PlayedScreen(this);
+         screen.name = "playedScreen";
+         addChild(screen);
+      }
+
       private function nameButtonText() : String
       {
          return Profile.hasName() ? "NAME: " + Profile.getName().toUpperCase() : "SET NAME";
@@ -696,6 +739,7 @@ package
          highscoreButton.addEventListener(MouseEvent.MOUSE_OVER,boxCheckMoveHandler);
          kingLogo1.addEventListener(MouseEvent.CLICK,kingClickHandler);
          addEditorButton();
+         addPlayedButton();
          addNameButton();
       }
       

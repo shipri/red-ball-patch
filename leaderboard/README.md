@@ -6,9 +6,11 @@ account for the players.
 ```
 GET  /health                        { ok: true }
 GET  /top?level=<code>&limit=10     { ok, level, runs: [{ id, name, time_ms }] }
-GET  /replay?id=<run>               { ok, id, level, name, time_ms, deaths, replay }
-POST /submit                        { level, name, time_ms, deaths, replay, client, token }
+GET  /replay?id=<run>               { ok, id, level, name, time_ms, deaths, replay, sample_ms }
+POST /submit                        { level, name, time_ms, deaths, replay, client, token, sample_ms }
                                     -> { ok, id, rank, name } (name as filed)
+POST /wipe                          { level, token, name }
+                                    -> { ok, deleted } (this token's runs only)
 GET  /crossdomain.xml               the policy Flash Player asks for
 ```
 
@@ -46,7 +48,10 @@ run from wherever they happen to keep it.
 ## The tables
 
 `runs` -- one row per submission: level code, name, `time_ms`, `deaths`, the
-replay text, a client tag, the IP (for easing only) and the time filed.
+replay text, a client tag, the owning `token`, the `sample_ms` the replay was
+sampled at (a hundred unless the client said otherwise; rows from before it
+existed read as a hundred), the IP (for easing only) and the time filed.
+`players` -- one row per token: the name it owns, once it has filed one.
 `throttle` -- one row per IP: when it last submitted, so a run cannot be
 filed four times a second.
 

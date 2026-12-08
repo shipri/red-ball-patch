@@ -10,8 +10,10 @@
  *   GET  /top?level=<code>&limit=20  -> { level, runs: [{ id, name, time_ms }] }
  *   GET  /replay?id=<run>            -> { id, level, name, time_ms, replay }
  *   POST /submit                     -> body: { level, name, time_ms, deaths,
- *                                               replay, token }
+ *                                               replay, token, sample_ms }
  *                                       -> { ok: true, id, rank, name }
+ *   POST /wipe                       -> body: { level, token, name }
+ *                                       -> { ok: true, deleted }
  *
  * The replay is what moved: every few frames, the ball's "x,y" and then a pair
  * per moving part, joined by ";".  It is checked for shape and size here and
@@ -20,6 +22,9 @@
  * Names are claimed.  The first token to send a name owns it, and anybody
  * else arriving with the same name is filed as name_2, name_3 and so on, so a
  * board row always means one player.
+ *
+ * A replay is samples at a known spacing (`sample_ms`, 100ms in the game), so
+ * it plays at the speed it was run whatever the player's frame rate is.
  *
  * Bindings: DB, a D1 database.  Run schema.sql against it once.
  */
@@ -33,6 +38,8 @@ const MIN_TIME = 1000;
 const MAX_TIME = 3600 * 1000;
 const MAX_LEVEL = 600;
 const LIMIT = 20;
+const MIN_SAMPLE_MS = 10;
+const MAX_SAMPLE_MS = 1000;
 const THROTTLE_MS = 4000;
 
 const CORS = {
@@ -130,6 +137,9 @@ export default {
       if (route === "/submit" && request.method === "POST") {
         return await submit(request, env);
       }
+      if (route === "/wipe" && request.method === "POST") {
+        return await wipe(request, env);
+      }
       return bad("no such thing", 404);
     } catch (e) {
       return bad("the board broke: " + (e && e.message ? e.message : String(e)), 500);
@@ -161,11 +171,24 @@ async function top(url, env) {
 async function replay(url, env) {
   const id = intIn(url.searchParams.get("id"), 1, Number.MAX_SAFE_INTEGER);
   if (id == null) return bad("which run?");
-  const row = await env.DB.prepare("SELECT id, level, name, time_ms, deaths, replay FROM runs WHERE id = ?")
+  await ensureColumns(env);
+  const row = await env.DB.prepare("SELECT id, level, name, time_ms, deaths, replay, sample_ms FROM runs WHERE id = ?")
     .bind(id)
     .first();
   if (!row) return bad("no such run", 404);
-  return json({ ok: true, id: row.id, level: row.level, name: row.name, time_ms: row.time_ms, deaths: row.deaths, replay: row.replay });
+  // runs filed before the spacing was recorded were sampled every third frame
+  // of a 30fps game
+  const sampleMs = row.sample_ms == null ? 100 : row.sample_ms;
+  return json({
+    ok: true,
+    id: row.id,
+    level: row.level,
+    name: row.name,
+    time_ms: row.time_ms,
+    deaths: row.deaths,
+    replay: row.replay,
+    sample_ms: sampleMs
+  });
 }
 
 async function submit(request, env) {
@@ -186,6 +209,7 @@ async function submit(request, env) {
   const replayText = cleanReplay(body.replay);
   const client = typeof body.client === "string" ? body.client.slice(0, 40) : "";
   const token = typeof body.token === "string" ? body.token.replace(/[^0-9a-zA-Z]/g, "").slice(0, MAX_TOKEN) : "";
+  const sampleMs = intIn(body.sample_ms == null ? 100 : body.sample_ms, MIN_SAMPLE_MS, MAX_SAMPLE_MS);
 
   if (!level) return bad("that is not a level code");
   if (!name) return bad("a name is 1 to 16 letters, spaces, _ - or .");
@@ -193,6 +217,9 @@ async function submit(request, env) {
   if (replayText == null) return bad("that replay makes no sense");
   if (deaths == null) return bad("deaths?");
   if (token.length < 8) return bad("no player token — this game is older than the board");
+  if (sampleMs == null) return bad("that replay spacing makes no sense");
+
+  await ensureColumns(env);
 
   const ip = request.headers.get("cf-connecting-ip") || "";
   const now = Date.now();
@@ -209,9 +236,10 @@ async function submit(request, env) {
   if (filed == null) return bad("that name is taken", 409);
 
   const inserted = await env.DB.prepare(
-    "INSERT INTO runs (level, name, time_ms, deaths, replay, client, ip, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+    "INSERT INTO runs (level, name, time_ms, deaths, replay, client, ip, created_at, token, sample_ms) " +
+      "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
   )
-    .bind(level, filed, time, deaths, replayText, client, ip ? ip.slice(0, 64) : null, now)
+    .bind(level, filed, time, deaths, replayText, client, ip ? ip.slice(0, 64) : null, now, token, sampleMs)
     .run();
 
   await env.DB.prepare(
@@ -234,6 +262,41 @@ async function submit(request, env) {
   return json({ ok: true, id, rank, name: filed });
 }
 
+/**
+ * A run, taken back: everything this token filed on one level.  A row filed
+ * before tokens were kept is matched by the name the token owns.
+ */
+async function wipe(request, env) {
+  const text = await request.text();
+  if (text.length > MAX_BODY) return bad("that is too big", 413);
+
+  let body;
+  try {
+    body = JSON.parse(text);
+  } catch (e) {
+    return bad("that is not JSON");
+  }
+
+  const level = cleanLevel(body.level);
+  if (!level) return bad("that is not a level code");
+  const token = typeof body.token === "string" ? body.token.replace(/[^0-9a-zA-Z]/g, "").slice(0, MAX_TOKEN) : "";
+  if (token.length < 8) return bad("no player token — this game is older than the board");
+  const name = cleanName(body.name);
+
+  await ensureColumns(env);
+  const mine = name == null ? null : await env.DB.prepare("SELECT token FROM players WHERE name = ?").bind(name).first();
+  const owned = mine && mine.token === token ? name : null;
+
+  const removed = owned == null
+    ? await env.DB.prepare("DELETE FROM runs WHERE level = ? AND token = ?").bind(level, token).run()
+    : await env.DB.prepare("DELETE FROM runs WHERE level = ? AND (token = ? OR (token IS NULL AND name = ?))")
+        .bind(level, token, owned)
+        .run();
+
+  const deleted = removed && removed.meta && removed.meta.changes != null ? Number(removed.meta.changes) : 0;
+  return json({ ok: true, deleted });
+}
+
 /** The table of who owns which name; made on first use if it is not there. */
 let tableReady = false;
 
@@ -243,6 +306,26 @@ async function ensurePlayers(env) {
     "CREATE TABLE IF NOT EXISTS players (name TEXT PRIMARY KEY, token TEXT NOT NULL, created_at INTEGER NOT NULL)"
   ).run();
   tableReady = true;
+}
+
+/**
+ * Columns added after the first version of this worker.  A database made from
+ * the first schema.sql gets them here instead of needing a migration by hand;
+ * "duplicate column" errors mean they are already there and are expected.
+ */
+let columnsReady = false;
+
+async function ensureColumns(env) {
+  if (columnsReady) return;
+  await ensurePlayers(env);
+  for (const sql of ["ALTER TABLE runs ADD COLUMN token TEXT", "ALTER TABLE runs ADD COLUMN sample_ms INTEGER"]) {
+    try {
+      await env.DB.prepare(sql).run();
+    } catch (e) {
+      // already there
+    }
+  }
+  columnsReady = true;
 }
 
 /**

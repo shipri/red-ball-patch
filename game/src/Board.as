@@ -60,7 +60,7 @@ package
       }
 
       /** File a run.  data: { id, rank } */
-      public static function submit(param1:String, param2:String, param3:int, param4:int, param5:String, param6:Function) : void
+      public static function submit(param1:String, param2:String, param3:int, param4:int, param5:String, param6:int, param7:Function) : void
       {
          var body:Object = {
             "level":String(param1).toLowerCase(),
@@ -69,9 +69,21 @@ package
             "deaths":param4,
             "replay":param5,
             "client":CLIENT,
-            "token":Profile.token()
+            "token":Profile.token(),
+            "sample_ms":param6
          };
-         post("/submit",Json.stringify(body),param6);
+         post("/submit",Json.stringify(body),param7);
+      }
+
+      /** Take back every run this player filed on one level. */
+      public static function wipe(param1:String, param2:String, param3:Function) : void
+      {
+         var body:Object = {
+            "level":String(param1).toLowerCase(),
+            "token":Profile.token(),
+            "name":param2 == null ? "" : param2
+         };
+         post("/wipe",Json.stringify(body),param3);
       }
 
       /** The address the game is talking to, for a screen to show. */
