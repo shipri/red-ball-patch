@@ -87,6 +87,31 @@ needs no rebuild.  The application must list `http://localhost` among its
 RPC origins, or the client will refuse the connection.  Set the id to "0" and
 nothing is attempted.
 
+## Where the code goes in the file
+
+The ABCs go where the original had its first one: after
+`FileAttributes`/`SetBackgroundColor`/the shape and `PlaceObject` tags, before
+`SymbolClass`. That is not cosmetic -- `FileAttributes` must be the first tag
+of a SWF, and it is the tag that carries the "this is ActionScript 3" flag, so
+a file whose code comes ahead of it can be rendered by a player that never
+runs a line of its script (the symptom: a first frame that never moves on).
+
+## When it gets stuck
+
+`game/src/Diag.as` holds a compile-time switch (`enabled`) that draws the
+timeline frame, how far the constructor got, whether the save file opened and
+the first exception into the top-left corner. Build with it on to get a report
+from a machine that cannot be debugged directly:
+
+```sh
+# set Diag.enabled = true, then
+python3 tools/build.py --out "build/diagnostic.swf"
+```
+
+`tools/build.py --single` wraps every class in one ABC, the way a normal
+mxmlc build does; the runtime used here rejects that layout (error 1007 in a
+static initialiser), so it is experimental.
+
 ## Notes on the decompilation
 
 * `movie_fla.*`, `fl.*`, `caurina.*`, `com.midasplayer.*` are the original
