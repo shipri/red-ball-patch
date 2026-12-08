@@ -68,6 +68,9 @@ def main():
     ap.add_argument('--original', default=ORIGINAL)
     ap.add_argument('--only', help='recompile one source, reusing the cached objects')
     ap.add_argument('--force', action='store_true', help='recompile even when up to date')
+    ap.add_argument('--single', action='store_true',
+                    help='wrap one ABC holding every class, as the original does, '
+                         'instead of one ABC per file')
     args = ap.parse_args()
     os.makedirs(WORK, exist_ok=True)
     order = [l.strip() for l in open(ORDER) if l.strip()]
@@ -103,6 +106,12 @@ def main():
             raise SystemExit('no program abc: %s' % produced)
         os.replace(produced, program)
         print('program.abc %d bytes (%.1fs)' % (os.path.getsize(program), time.time() - t0))
+
+    if args.single:
+        os.makedirs(os.path.dirname(args.out), exist_ok=True)
+        raw, comp = build_multi(args.original, [('', open(program, 'rb').read())], args.out)
+        print('%s: %d bytes raw, %d compressed, 1 abc tag' % (args.out, raw, comp))
+        return
 
     pf = os.path.join(WORK, 'pf')
     os.makedirs(pf, exist_ok=True)

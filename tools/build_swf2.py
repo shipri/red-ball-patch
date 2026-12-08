@@ -1,9 +1,14 @@
 """Rebuild a SWF with several DoABC tags (one per compiled file), like mxmlc.
 
 usage: build_swf2.py <template swf> <out swf> <abc1[:name1]> <abc2[:name2]> ...
-Every DoABC of the template is dropped; the given ABCs take their place, in
-order, all before the rest of the tags.  Other tags are kept byte for byte,
-so SymbolClass / timeline linkage stays intact.
+Every DoABC of the template is dropped and the given ABCs take their place, in
+order, at the position of the template's first one -- after FileAttributes,
+the shape and PlaceObject tags, and before SymbolClass.  Other tags are kept
+byte for byte, so SymbolClass / timeline linkage stays intact.
+
+Placement matters: FileAttributes must be the first tag of a SWF, and a file
+whose ABCs come before it is one a strict player may render without ever
+running its ActionScript.
 """
 import sys
 import zlib
@@ -16,14 +21,19 @@ def build_multi(orig_swf, abcs, out_path):
     sig, ver, body = read_swf(orig_swf)
     head, tags = split_tags(body)
     out = [head]
+    slots = [i for i, (code, payload) in enumerate(tags) if code == 82]
+    at = slots[0] if slots else next((i for i, (c, p) in enumerate(tags) if c == 0), len(tags))
+    encoded = []
     for name, data in abcs:
         flags = 0
         if name:
             payload = b'\x00\x00\x00\x00' + name.encode() + b'\x00' + data
         else:
             payload = b'\x00\x00\x00\x00' + b'\x00' + data
-        out.append(pack_tag(82, payload))
-    for code, payload in tags:
+        encoded.append(pack_tag(82, payload))
+    for i, (code, payload) in enumerate(tags):
+        if i == at:
+            out.extend(encoded)
         if code == 82:
             continue
         if code == 0:

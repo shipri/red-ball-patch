@@ -112,6 +112,7 @@ src/MyContactListener.as
 src/OverButtonSound.as
 src/PlayerBox.as
 src/PlayerDiePart.as
+src/Diag.as
 src/Preloader.as
 src/Shipik.as
 src/Ships10.as

@@ -103,12 +103,28 @@ package
       public function Preloader()
       {
          super();
+         Diag.init(this);
          ClockDisp.getInstance();
-         addFrameScript(0,frame1,1,frame2,2,frame3,3,frame4,4,frame5);
+         try
+         {
+            addFrameScript(0,frame1,1,frame2,2,frame3,3,frame4,4,frame5);
+         }
+         catch(e1:Error)
+         {
+            Diag.fail("addFrameScript",e1);
+         }
          stage.showDefaultContextMenu = true;
          stageLoaderInfo = loaderInfo;
          stageLink = stage;
-         mySo = SharedObject.getLocal("RedBall","/");
+         try
+         {
+            mySo = SharedObject.getLocal("RedBall","/");
+            Diag.note("so ok");
+         }
+         catch(e2:Error)
+         {
+            Diag.fail("SharedObject",e2);
+         }
          if(mySo.data.levelsAvaiable)
          {
             levelsAvaiable = mySo.data.levelsAvaiable;
@@ -254,7 +270,15 @@ package
       
       public function launchGame(param1:*) : void
       {
-         mcKingLoader.destroy();
+         Diag.note("launchGame");
+         try
+         {
+            mcKingLoader.destroy();
+         }
+         catch(e5:Error)
+         {
+            Diag.fail("destroy",e5);
+         }
          gotoAndStop(3);
       }
       
@@ -265,6 +289,7 @@ package
       
       internal function frame1() : *
       {
+         Diag.note("frame1");
          stop();
          game_name = "red-ball";
          mochi = "193158d9";
@@ -362,12 +387,22 @@ package
       
       internal function frame2() : *
       {
-         mcKingLoader.addEventListener(DragonLoader.LAUNCH_GAME,launchGame);
-         mcKingLoader.init(game_name,mochi);
+         Diag.note("frame2");
+         try
+         {
+            mcKingLoader.addEventListener(DragonLoader.LAUNCH_GAME,launchGame);
+            mcKingLoader.init(game_name,mochi);
+            Diag.note("frame2 done");
+         }
+         catch(e4:Error)
+         {
+            Diag.fail("frame2",e4);
+         }
       }
       
       internal function frame3() : *
       {
+         Diag.note("frame3");
          stop();
          overButtonSound = new OverButtonSound();
          clickButtonSound = new ClickButtonSound();
