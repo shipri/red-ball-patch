@@ -377,7 +377,6 @@ package
             ++i;
          }
          addChild(selectSprite);
-         addEditorButton();
          matrix = new Array();
          matrix = matrix.concat([0.4,0.4,0.4,0,0]);
          matrix = matrix.concat([0.4,0.4,0.4,0,0]);
@@ -386,41 +385,47 @@ package
          filter = new ColorMatrixFilter(matrix);
       }
       
-      /** The way into the level editor, from the screen the Play button opens. */
+      /** The way into the level editor, from the main menu. */
       private function addEditorButton() : void
       {
          var btn:Sprite = new Sprite();
-         var shape:Shape = new Shape();
-         shape.graphics.beginFill(0x2E7D32);
-         shape.graphics.drawRoundRect(0,0,190,34,8,8);
-         shape.graphics.endFill();
-         shape.graphics.lineStyle(2,0xFFFFFF,0.7);
-         shape.graphics.drawRoundRect(1,1,188,32,8,8);
-         btn.addChild(shape);
-         var fmt:TextFormat = new TextFormat();
-         fmt.size = 16;
-         fmt.font = "Consolas";
-         fmt.bold = true;
-         fmt.color = 0xFFFFFF;
-         fmt.align = "center";
-         var tf:TextField = new TextField();
-         tf.defaultTextFormat = fmt;
-         tf.text = "LEVEL EDITOR";
-         tf.width = 190;
-         tf.height = 20;
-         tf.y = 7;
-         tf.selectable = false;
-         tf.mouseEnabled = false;
-         btn.addChild(tf);
-         btn.x = (550 - 190) / 2;
-         btn.y = 330;
+         var panel:Shape = new Shape();
+         panel.graphics.beginFill(0x0E1A22);
+         panel.graphics.drawRect(0,0,132,24);
+         panel.graphics.endFill();
+         panel.graphics.beginFill(0x2E4453);
+         panel.graphics.drawRect(0,0,132,1);
+         panel.graphics.drawRect(0,23,132,1);
+         panel.graphics.drawRect(0,0,1,24);
+         panel.graphics.drawRect(131,0,1,24);
+         panel.graphics.endFill();
+         panel.graphics.beginFill(0x4FC3F7);
+         panel.graphics.drawRect(0,0,3,24);
+         panel.graphics.endFill();
+         btn.addChild(panel);
+         var label:PixLabel = new PixLabel("LEVEL EDITOR",1,0xE8EEF2,PixLabel.CENTER);
+         label.x = 68;
+         label.y = 9;
+         btn.addChild(label);
+         btn.x = 252;
+         btn.y = 360;
+         btn.name = "editorButton";
          btn.buttonMode = true;
+         btn.mouseChildren = false;
          btn.addEventListener(MouseEvent.CLICK,openEditor);
+         btn.addEventListener(MouseEvent.MOUSE_OVER,boxCheckMoveHandler);
          addChild(btn);
       }
       
       public function openEditor(param1:MouseEvent) : void
       {
+         try
+         {
+            SoundMixer.stopAll();
+         }
+         catch(e:Error)
+         {
+         }
          addChild(new EditorScreen(this));
       }
       
@@ -459,6 +464,7 @@ package
          walkthroughButton.addEventListener(MouseEvent.MOUSE_OVER,boxCheckMoveHandler);
          highscoreButton.addEventListener(MouseEvent.MOUSE_OVER,boxCheckMoveHandler);
          kingLogo1.addEventListener(MouseEvent.CLICK,kingClickHandler);
+         addEditorButton();
       }
       
       internal function frame4() : *

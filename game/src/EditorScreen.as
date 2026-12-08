@@ -1,68 +1,128 @@
 package
 {
-   import flash.display.Bitmap;
-   import flash.display.BitmapData;
    import flash.display.DisplayObject;
    import flash.display.MovieClip;
    import flash.display.Shape;
    import flash.display.Sprite;
    import flash.events.Event;
+   import flash.events.IOErrorEvent;
    import flash.events.KeyboardEvent;
    import flash.events.MouseEvent;
-   import flash.geom.Matrix;
    import flash.geom.Rectangle;
+   import flash.media.SoundMixer;
+   import flash.net.FileFilter;
+   import flash.net.FileReference;
+   import flash.system.System;
    import flash.text.TextField;
+   import flash.text.TextFieldType;
    import flash.text.TextFormat;
    import flash.ui.Keyboard;
-   import flash.utils.getDefinitionByName;
+   import flash.utils.ByteArray;
 
    /**
-    * The level editor: the palette of the game's own blocks on the left, the
-    * level being built on the right.
+    * The level editor: a palette of the game's own blocks down the left, the
+    * level being built on the right, and the whole screen to itself.
     *
-    * Palette entry 0 is the ball's start, 1 the goal; the rest are the blocks
-    * EditorBlocks lists, each drawn from the art of the level it came from.
+    * The palette is every distinct clip the seventeen levels place, filtered by
+    * what the block does, with the block's own art for a picture and one line
+    * saying what it is.  Entry 0 is where the ball starts, 1 the exit.
     *
-    * Place with a click, drag with the mouse still down, rotate with R, throw
-    * away with a right click.  The arrows pan the level, and the level is
-    * whatever the pointer saw of it last time you left -- it is saved after
-    * every change.
+    * Place with a click, drag to line it up, R turns it, D copies it, Del
+    * throws it away, right-drag or the arrows move the view, +/- zoom.  The
+    * level is saved after every change, and comes out as a text code -- which
+    * is what a .rb1l file holds -- so it can be pasted anywhere and brought
+    * back.
     */
    public class EditorScreen extends Sprite
    {
-      private static const TOP:int = 26;
-      private static const PAL_W:int = 150;
-      private static const CANVAS_X:int = 150;
-      private static const CANVAS_W:int = 400;
-      private static const CANVAS_H:int = 374;
-      private static const ROW_H:int = 30;
-      private static const ROWS:int = 10;
+      private static const W:int = 550;
+      private static const H:int = 400;
+      private static const BAR:int = 22;
+      private static const PAL_W:int = 148;
+      private static const STATUS_Y:int = 378;
+      private static const ROW_H:int = 22;
+      private static const ROWS:int = 13;
+      private static const PAL_TOP:int = 60;
       private static const GRID:int = 10;
+      private static const STEP:Number = 15;
+
+      private static const TOOL_PLACE:int = 0;
+      private static const TOOL_PAN:int = 1;
+
+      private static const CAT_ALL:int = 0;
+      private static const CAT_PLAT:int = 1;
+      private static const CAT_MOVE:int = 2;
+      private static const CAT_HAZ:int = 3;
+      private static const CAT_BAR:int = 4;
+      private static const CAT_MISC:int = 5;
+
+      private static const CAT_NAMES:Array = ["ALL","PLATFORM","MOVING","DANGER","BARRIER","OTHER"];
+      private static const CAT_SHORT:Array = ["ALL","PLAT","MOVE","HAZ","BAR","ETC"];
+      private static const CAT_COLOURS:Array = [0xE0E6EC,0x7FC4FF,0xFFC24A,0xFF6B6B,0xB58CFF,0x8FA3B0];
+      private static const CAT_HINTS:Array = [
+         "everything the game has",
+         "stands still, the ball rests on it",
+         "travels on its own",
+         "touching it kills the ball",
+         "a wall -- it stops the ball",
+         "balls, jumpers and scenery"
+      ];
 
       private var preloader:Preloader;
+
       private var board:Sprite;
       private var grid:Shape;
-      private var highlight:Shape;
+      private var hover:Shape;
+      private var maskShape:Shape;
       private var palette:Sprite;
+      private var rowsLayer:Sprite;
+      private var chipLayer:Sprite;
+      private var chrome:Shape;
       private var markerStart:Sprite;
       private var markerGoal:Sprite;
-      private var status:TextField;
-      private var pageLabel:TextField;
+      private var statusLeft:PixLabel;
+      private var statusRight:PixLabel;
+      private var pageLabel:PixLabel;
+      private var toolLabel:PixLabel;
+      private var toolButton:Sprite;
+      private var modal:Sprite;
+      private var modalCode:TextField;
+      private var modalIsInput:Boolean = false;
+      private var modalNote:PixLabel;
+
       private var entries:Array;
-      private var entriesPage:int = 0;
-      private var selected:int = 2;
+      private var view:Array;
+      private var category:int = CAT_ALL;
+      private var page:int = 0;
+      private var sel:int = 0;
+      private var open:Boolean = false;
+
+      private var placedClips:Array = [];
+      private var rowClips:Array = [];
+      private var sizes:Object = {};
+      private var undoStack:Array = [];
+
       private var camX:Number = 0;
       private var camY:Number = 0;
-      private var dragging:Object = null;
+      private var zoom:Number = 1;
+      private var canvasX:Number = PAL_W + 2;
+      private var canvasY:Number = BAR;
+      private var canvasW:Number = W - PAL_W - 2;
+      private var canvasH:Number = STATUS_Y - BAR;
+
+      private var dragIndex:int = -1;
       private var dragDX:Number = 0;
       private var dragDY:Number = 0;
       private var panning:Boolean = false;
-      private var panX:Number = 0;
-      private var panY:Number = 0;
+      private var panMX:Number = 0;
+      private var panMY:Number = 0;
+      private var panCX:Number = 0;
+      private var panCY:Number = 0;
       private var hovered:MovieClip = null;
-      private var thumbs:Object = {};
-      private var selBox:Shape;
+      private var keys:Object = {};
+      private var tool:int = TOOL_PLACE;
       private var pending:int = -1;
+      private var fileRef:FileReference;
 
       public function EditorScreen(param1:Preloader)
       {
@@ -73,16 +133,19 @@ package
          this.drawChrome();
          this.buildBoard();
          this.buildPalette();
+         this.rebuildView();
+         this.rebuild();
+         this.updateCamera();
          this.updateStatus();
          addEventListener(Event.ADDED_TO_STAGE,this.onAdded);
          addEventListener(Event.REMOVED_FROM_STAGE,this.onRemoved);
       }
 
-      // ---- set-up -----------------------------------------------------------
+      // ---- the catalogue ----------------------------------------------------
 
       private function buildEntries() : void
       {
-         this.entries = [{"special":"start"},{"special":"goal"}];
+         this.entries = [{"special":"start","cat":CAT_ALL},{"special":"goal","cat":CAT_ALL}];
          var seen:Object = {};
          var i:int = 0;
          while(i < EditorBlocks.ALL.length)
@@ -92,155 +155,461 @@ package
             if(seen[key] == null)
             {
                seen[key] = true;
-               this.entries.push({"block":i});
+               this.entries.push({"block":i,"cat":this.categoryOf(String(b.n))});
             }
             i++;
          }
       }
 
+      /** What a block does, guessed from what its level calls it. */
+      private function categoryOf(param1:String) : int
+      {
+         var n:String = param1.toLowerCase();
+         if(n.indexOf("kill") >= 0 || n.indexOf("axe") >= 0 || n.indexOf("danger") >= 0 || n.indexOf("boom") >= 0 || n.indexOf("voronka") >= 0 || n == "star")
+         {
+            return CAT_HAZ;
+         }
+         if(n.indexOf("barier") >= 0 || n.indexOf("wall") >= 0 || n.indexOf("gate") >= 0)
+         {
+            return CAT_BAR;
+         }
+         if(n.indexOf("move") >= 0 || n.indexOf("crank") >= 0 || n.indexOf("koleso") >= 0 || n.indexOf("koleco") >= 0 || n.indexOf("vagon") >= 0 || n.indexOf("train") >= 0 || n.indexOf("car") >= 0 || n.indexOf("skate") >= 0 || n.indexOf("spin") >= 0 || n.indexOf("roll") >= 0 || n.indexOf("drop") >= 0)
+         {
+            return CAT_MOVE;
+         }
+         if(n.indexOf("plat") >= 0 || n.indexOf("floor") >= 0 || n.indexOf("ceil") >= 0 || n.indexOf("potolok") >= 0 || n.indexOf("rampa") >= 0 || n.indexOf("step") >= 0 || n.indexOf("bridge") >= 0 || n.indexOf("cube") >= 0 || n.indexOf("box") >= 0 || n.indexOf("triangle") >= 0 || n.indexOf("luk") >= 0 || n.indexOf("pereval") >= 0 || n.indexOf("pol") >= 0 || n.indexOf("plato") >= 0)
+         {
+            return CAT_PLAT;
+         }
+         return CAT_MISC;
+      }
+
+      // ---- chrome -----------------------------------------------------------
+
       private function drawChrome() : void
       {
-         var bg:Shape = new Shape();
-         bg.graphics.beginFill(0x161C22);
-         bg.graphics.drawRect(0,0,550,400);
-         bg.graphics.endFill();
-         bg.graphics.beginFill(0x0E1216);
-         bg.graphics.drawRect(0,0,550,TOP);
-         bg.graphics.beginFill(0x10161B);
-         bg.graphics.drawRect(0,TOP,PAL_W,400 - TOP);
-         bg.graphics.beginFill(0xD8E0E8);
-         bg.graphics.drawRect(CANVAS_X,TOP,CANVAS_W,CANVAS_H);
-         bg.graphics.endFill();
-         addChild(bg);
+         this.chrome = new Shape();
+         this.chrome.graphics.beginFill(0x0A0E12);
+         this.chrome.graphics.drawRect(0,0,W,H);
+         this.chrome.graphics.endFill();
+         this.chrome.graphics.beginFill(0x121A21);
+         this.chrome.graphics.drawRect(0,0,W,BAR);
+         this.chrome.graphics.beginFill(0x0E141A);
+         this.chrome.graphics.drawRect(0,BAR,PAL_W,H - BAR);
+         this.chrome.graphics.endFill();
+         this.chrome.graphics.beginFill(0x0A0E12);
+         this.chrome.graphics.drawRect(0,STATUS_Y,W,H - STATUS_Y);
+         this.chrome.graphics.endFill();
+         addChild(this.chrome);
 
-         this.label("LEVEL EDITOR",10,5,120,16,0xFFFFFF,12);
-         this.button("PLAY",330,4,52,18,0x2E7D32,this.play);
-         this.button("SAVE",386,4,52,18,0x37474F,this.save);
-         this.button("CLEAR",442,4,52,18,0x8D6E63,this.clearAll);
-         this.button("EXIT",498,4,46,18,0x455A64,this.exit);
+         var line:Shape = new Shape();
+         line.graphics.beginFill(0x22303C);
+         line.graphics.drawRect(0,BAR - 1,W,1);
+         line.graphics.drawRect(0,STATUS_Y,W,1);
+         line.graphics.drawRect(PAL_W,BAR,1,STATUS_Y - BAR);
+         addChild(line);
 
-         this.status = this.label("",CANVAS_X + 6,TOP + 4,CANVAS_W - 12,16,0x8A9BA8,10);
+         var title:PixLabel = new PixLabel("LEVEL EDITOR",1,0xF2F6F8);
+         title.x = 6;
+         title.y = 8;
+         addChild(title);
+
+         this.addButton("zoomout",176,3,18,16,"-",0x1E2A33);
+         this.addButton("fit",196,3,26,16,"FIT",0x1E2A33);
+         this.addButton("zoomin",224,3,18,16,"+",0x1E2A33);
+         this.toolButton = this.addButton("tool",248,3,40,16,"PLACE",0x1E2A33);
+         this.addButton("pal",292,3,32,16,"PAL",0x1E2A33);
+         this.addButton("play",328,3,36,16,"PLAY",0x1B6B36);
+         this.addButton("save",368,3,36,16,"SAVE",0x1E2A33);
+         this.addButton("load",408,3,36,16,"LOAD",0x1E2A33);
+         this.addButton("clear",448,3,32,16,"CLR",0x5A2A2A);
+         this.addButton("exit",484,3,40,16,"EXIT",0x1E2A33);
+
+         this.statusLeft = new PixLabel("",1,0xE0E6EC);
+         this.statusLeft.x = 6;
+         this.statusLeft.y = STATUS_Y + 8;
+         this.statusLeft.name = "statusL";
+         addChild(this.statusLeft);
+
+         this.statusRight = new PixLabel("",1,0x7F8F9C,PixLabel.RIGHT);
+         this.statusRight.x = W - 6;
+         this.statusRight.y = STATUS_Y + 8;
+         this.statusRight.name = "statusR";
+         addChild(this.statusRight);
       }
 
       private function buildBoard() : void
       {
-         var frame:Shape = new Shape();
-         frame.graphics.lineStyle(1,0x000000);
-         frame.graphics.drawRect(CANVAS_X,TOP,CANVAS_W,CANVAS_H);
-         addChild(frame);
-
          this.board = new Sprite();
-         this.board.x = CANVAS_X;
-         this.board.y = TOP;
+         this.board.name = "board";
+         this.board.x = this.canvasX;
+         this.board.y = this.canvasY;
          addChild(this.board);
 
-         var maskShape:Shape = new Shape();
-         maskShape.graphics.beginFill(0x000000);
-         maskShape.graphics.drawRect(CANVAS_X,TOP,CANVAS_W,CANVAS_H);
-         maskShape.graphics.endFill();
-         addChild(maskShape);
-         this.board.mask = maskShape;
+         this.maskShape = new Shape();
+         addChild(this.maskShape);
+         this.board.mask = this.maskShape;
 
          this.grid = new Shape();
          this.board.addChild(this.grid);
 
-         this.markerStart = this.marker(0x29B6F6,"S");
+         this.markerStart = this.marker(0x4FC3F7,"S");
+         this.markerStart.name = "markStart";
          this.board.addChild(this.markerStart);
-         this.markerGoal = this.marker(0x66BB6A,"G");
+         this.markerGoal = this.marker(0x9BE86A,"G");
+         this.markerGoal.name = "markGoal";
          this.board.addChild(this.markerGoal);
 
-         this.highlight = new Shape();
-         this.highlight.x = CANVAS_X;
-         this.highlight.y = TOP;
-         this.addChild(this.highlight);
+         this.hover = new Shape();
+         addChild(this.hover);
 
          this.board.mouseEnabled = false;
          this.board.mouseChildren = false;
 
-         // The whole screen hears the mouse; the palette and the toolbar keep their
-         // own clicks, and a click outside the level is ignored by onCanvasDown.
-         addEventListener(MouseEvent.MOUSE_DOWN,this.onCanvasDown);
+         addEventListener(MouseEvent.MOUSE_DOWN,this.onScreenDown);
+         addEventListener(MouseEvent.MOUSE_WHEEL,this.onWheel);
 
-         this.markerStart.x = EditorState.startX;
-         this.markerStart.y = EditorState.startY;
-         this.markerGoal.x = EditorState.goalX;
-         this.markerGoal.y = EditorState.goalY;
-
-         this.drawPlaced();
-         this.updateCamera();
+         this.maskShape.graphics.clear();
+         this.maskShape.graphics.beginFill(0x000000);
+         this.maskShape.graphics.drawRect(this.canvasX + 1,this.canvasY,this.canvasW - 1,this.canvasH);
+         this.maskShape.graphics.endFill();
       }
 
       private function buildPalette() : void
       {
          this.palette = new Sprite();
+         this.palette.name = "palette";
          addChild(this.palette);
-         this.button("<",4,376,18,18,0x263238,this.prevPage);
-         this.button(">",PAL_W - 22,376,18,18,0x263238,this.nextPage);
-         this.pageLabel = this.label("",28,378,90,16,0x8A9BA8,10);
+
+         this.chipLayer = new Sprite();
+         this.palette.addChild(this.chipLayer);
+         var i:int = 0;
+         while(i < 6)
+         {
+            var chip:Sprite = this.button("c:" + i,4 + (i % 3) * 47,26 + int(i / 3) * 16,44,14,String(CAT_SHORT[i]),0x16212A);
+            this.chipLayer.addChild(chip);
+            var dot:Shape = new Shape();
+            dot.graphics.beginFill(uint(CAT_COLOURS[i]));
+            dot.graphics.drawRect(0,0,3,3);
+            chip.addChild(dot);
+            dot.x = 3;
+            dot.y = 5;
+            i++;
+         }
+         this.positionChips();
+
+         this.rowsLayer = new Sprite();
+         this.palette.addChild(this.rowsLayer);
+
+         this.addButton("prev",4,352,20,18,"<",0x16212A);
+         this.addButton("next",PAL_W - 24,352,20,18,">",0x16212A);
+         this.pageLabel = new PixLabel("",1,0x7F8F9C,PixLabel.CENTER);
+         this.pageLabel.x = PAL_W / 2;
+         this.pageLabel.y = 358;
+         this.palette.addChild(this.pageLabel);
+      }
+
+      private function positionChips() : void
+      {
+         var i:int = 0;
+         while(i < 6)
+         {
+            var chip:Sprite = this.chipLayer.getChildAt(i) as Sprite;
+            if(chip != null)
+            {
+               chip.alpha = this.category == i ? 1 : 0.55;
+            }
+            i++;
+         }
+      }
+
+      // ---- buttons ----------------------------------------------------------
+
+      private function addButton(param1:String, param2:Number, param3:Number, param4:Number, param5:Number, param6:String, param7:uint) : Sprite
+      {
+         var s:Sprite = this.button(param1,param2,param3,param4,param5,param6,param7);
+         addChild(s);
+         return s;
+      }
+
+      private function button(param1:String, param2:Number, param3:Number, param4:Number, param5:Number, param6:String, param7:uint) : Sprite
+      {
+         var s:Sprite = new Sprite();
+         var g:Shape = new Shape();
+         g.graphics.beginFill(param7);
+         g.graphics.drawRect(0,0,param4,param5);
+         g.graphics.endFill();
+         g.graphics.beginFill(0xFFFFFF,0.06);
+         g.graphics.drawRect(0,0,param4,1);
+         g.graphics.endFill();
+         s.addChild(g);
+         var l:PixLabel = new PixLabel(param6,1,0xE8EEF2,PixLabel.CENTER);
+         l.x = Math.round(param4 / 2);
+         l.y = Math.round((param5 - 7) / 2);
+         l.name = "label";
+         s.addChild(l);
+         s.x = param2;
+         s.y = param3;
+         s.name = param1;
+         s.buttonMode = true;
+         s.mouseChildren = false;
+         s.addEventListener(MouseEvent.CLICK,this.onButton);
+         return s;
+      }
+
+      private function onButton(param1:MouseEvent) : void
+      {
+         var s:DisplayObject = param1.currentTarget as DisplayObject;
+         if(s == null)
+         {
+            return;
+         }
+         var id:String = s.name;
+         if(id.indexOf("c:") == 0)
+         {
+            this.category = int(id.substr(2));
+            this.positionChips();
+            this.rebuildView();
+            return;
+         }
+         if(id == "zoomout")
+         {
+            this.setZoom(this.zoom / 1.5);
+         }
+         else if(id == "zoomin")
+         {
+            this.setZoom(this.zoom * 1.5);
+         }
+         else if(id == "fit")
+         {
+            this.fit();
+         }
+         else if(id == "tool")
+         {
+            this.tool = this.tool == TOOL_PLACE ? TOOL_PAN : TOOL_PLACE;
+            this.setToolLabel();
+         }
+         else if(id == "pal")
+         {
+            this.setPaletteOpen(this.palette.visible);
+         }
+         else if(id == "play")
+         {
+            this.play();
+         }
+         else if(id == "save")
+         {
+            this.showExport();
+         }
+         else if(id == "load")
+         {
+            this.showImport();
+         }
+         else if(id == "clear")
+         {
+            this.pushUndo();
+            EditorState.clear();
+            this.rebuild();
+            this.updateCamera();
+            this.fit();
+            this.updateStatus("level cleared");
+         }
+         else if(id == "exit")
+         {
+            this.exit();
+         }
+         else if(id == "prev")
+         {
+            this.page--;
+            this.showPage();
+         }
+         else if(id == "next")
+         {
+            this.page++;
+            this.showPage();
+         }
+         else if(id == "m:copy")
+         {
+            this.copyCode();
+         }
+         else if(id == "m:file")
+         {
+            this.saveFile();
+         }
+         else if(id == "m:open")
+         {
+            this.openFile();
+         }
+         else if(id == "m:load")
+         {
+            this.applyCode(this.modalCode == null ? "" : this.modalCode.text);
+         }
+         else if(id == "m:done" || id == "m:cancel")
+         {
+            this.closeModal();
+         }
+      }
+
+      private function setToolLabel() : void
+      {
+         var l:PixLabel = this.toolButton.getChildByName("label") as PixLabel;
+         if(l != null)
+         {
+            l.text = this.tool == TOOL_PAN ? "PAN" : "PLACE";
+         }
+      }
+
+      // ---- the palette ------------------------------------------------------
+
+      private function rebuildView() : void
+      {
+         this.view = [];
+         var i:int = 0;
+         while(i < this.entries.length)
+         {
+            var e:Object = this.entries[i];
+            if(this.category == CAT_ALL || e.special != null || int(e.cat) == this.category)
+            {
+               this.view.push(e);
+            }
+            i++;
+         }
+         this.page = 0;
          this.showPage();
       }
 
       private function showPage() : void
       {
-         while(this.palette.numChildren > 0)
+         var pages:int = Math.max(1,Math.ceil(this.view.length / ROWS));
+         if(this.page >= pages)
          {
-            this.palette.removeChildAt(0);
+            this.page = pages - 1;
          }
-         var pages:int = Math.max(1,Math.ceil(this.entries.length / ROWS));
-         if(this.entriesPage >= pages)
+         if(this.page < 0)
          {
-            this.entriesPage = pages - 1;
+            this.page = 0;
          }
-         if(this.entriesPage < 0)
+         this.clearRowClips();
+         while(this.rowsLayer.numChildren > 0)
          {
-            this.entriesPage = 0;
+            this.rowsLayer.removeChildAt(0);
          }
          var i:int = 0;
          while(i < ROWS)
          {
-            var idx:int = this.entriesPage * ROWS + i;
-            if(idx >= this.entries.length)
+            var idx:int = this.page * ROWS + i;
+            if(idx >= this.view.length)
             {
                break;
             }
-            this.palette.addChild(this.paletteRow(idx,2 + i * ROW_H));
+            this.rowsLayer.addChild(this.paletteRow(idx,PAL_TOP + i * ROW_H));
             i++;
          }
-         if(this.selBox == null)
+         this.pageLabel.text = (this.page + 1) + "/" + pages;
+         this.updateSelectionBox();
+      }
+
+      /** The art in the rows goes back to the pool the rows are thrown away. */
+      private function clearRowClips() : void
+      {
+         var i:int = 0;
+         while(i < this.rowClips.length)
          {
-            this.selBox = new Shape();
-            this.selBox.graphics.lineStyle(2,0x64B5F6,1);
-            this.selBox.graphics.drawRect(2,0,PAL_W - 6,ROW_H - 2);
+            var rec:Object = this.rowClips[i];
+            var c:MovieClip = rec.clip as MovieClip;
+            if(c != null && c.parent != null)
+            {
+               c.parent.removeChild(c);
+               ArtFactory.put(int(rec.l),String(rec.n),c);
+            }
+            i++;
          }
-         this.palette.addChild(this.selBox);
-         this.positionSelection();
-         this.pageLabel.text = (this.entriesPage + 1) + "/" + pages;
+         this.rowClips = [];
       }
 
       private function paletteRow(param1:int, param2:Number) : Sprite
       {
          var row:Sprite = new Sprite();
-         var e:Object = this.entries[param1];
+         var e:Object = this.view[param1];
          var bg:Shape = new Shape();
-         bg.graphics.beginFill(0x1B232A);
-         bg.graphics.drawRect(2,param2,PAL_W - 6,ROW_H - 2);
+         bg.graphics.beginFill(param1 % 2 == 0 ? 0x121A21 : 0x0E151B);
+         bg.graphics.drawRect(2,param2,PAL_W - 4,ROW_H);
          bg.graphics.endFill();
          row.addChild(bg);
-         var art:DisplayObject = e.special != null ? this.marker(e.special == "start" ? 0x29B6F6 : 0x66BB6A,e.special == "start" ? "S" : "G") : this.thumbnail(int(e.block));
-         if(art != null)
+
+         var cat:int = e.special != null ? CAT_ALL : int(e.cat);
+         var dot:Shape = new Shape();
+         dot.graphics.beginFill(uint(CAT_COLOURS[cat]));
+         dot.graphics.drawRect(0,0,3,ROW_H - 4);
+         dot.x = 2;
+         dot.y = param2 + 2;
+         row.addChild(dot);
+
+         var art:Sprite = new Sprite();
+         art.name = "preview";
+         art.x = 8;
+         art.y = param2 + 2;
+         row.addChild(art);
+         if(e.special != null)
          {
-            art.x = 6 + (34 - art.width) / 2;
-            art.y = param2 + (ROW_H - 2 - art.height) / 2;
-            row.addChild(art);
+            var m:Sprite = this.marker(e.special == "start" ? 0x4FC3F7 : 0x9BE86A,e.special == "start" ? "S" : "G");
+            m.x = 12;
+            m.y = 9;
+            art.addChild(m);
          }
-         var b:Object = e.block == null ? null : EditorBlocks.ALL[int(e.block)];
-         var name:String = e.special != null ? (e.special == "start" ? "Ball start" : "Goal") : String(b.n);
-         var tf:TextField = this.label(name,42,param2 + 8,PAL_W - 48,14,0xE0E6EC,9);
-         row.addChild(tf);
-         row.buttonMode = true;
+         else
+         {
+            var clip:MovieClip = ArtFactory.take(int(EditorBlocks.ALL[int(e.block)].l),String(EditorBlocks.ALL[int(e.block)].n));
+            if(clip != null)
+            {
+               var b:Rectangle = clip.getBounds(clip);
+               var w:Number = Math.max(1,b.width);
+               var h:Number = Math.max(1,b.height);
+               var s:Number = Math.min(30 / w,18 / h);
+               clip.scaleX = s;
+               clip.scaleY = s;
+               clip.x = 15 - (b.x + w / 2) * s;
+               clip.y = 9 - (b.y + h / 2) * s;
+               art.addChild(clip);
+               this.rowClips.push({"clip":clip,"l":int(EditorBlocks.ALL[int(e.block)].l),"n":String(EditorBlocks.ALL[int(e.block)].n)});
+            }
+         }
+
+         var name:String = e.special != null ? (e.special == "start" ? "BALL START" : "EXIT") : String(EditorBlocks.ALL[int(e.block)].n);
+         var l:PixLabel = new PixLabel(PixelText.fit(name,94,1),1,0xE8EEF2);
+         l.x = 42;
+         l.y = param2 + 8;
+         row.addChild(l);
+
          row.name = String(param1);
+         row.mouseChildren = false;
          row.addEventListener(MouseEvent.CLICK,this.onRowClick);
+         if(param1 == this.selectedRow())
+         {
+            var box:Shape = new Shape();
+            box.graphics.beginFill(0x1E88E5,0.18);
+            box.graphics.drawRect(2,param2,PAL_W - 4,ROW_H);
+            box.graphics.endFill();
+            box.graphics.beginFill(0x4FC3F7);
+            box.graphics.drawRect(2,param2,2,ROW_H);
+            box.graphics.endFill();
+            row.addChildAt(box,0);
+         }
          return row;
+      }
+
+      private function selectedRow() : int
+      {
+         var i:int = this.page * ROWS;
+         while(i < this.page * ROWS + ROWS)
+         {
+            if(i == this.sel)
+            {
+               return i;
+            }
+            i++;
+         }
+         return -1;
       }
 
       private function onRowClick(param1:MouseEvent) : void
@@ -253,102 +622,139 @@ package
          this.pending = int(row.name);
       }
 
-      /**
-       * Selection is applied on the next frame rather than inside the click:
-       * the row it came from is inside the list being restyled.
-       */
-      private function applyPending(param1:Event) : void
+      private function updateSelectionBox() : void
       {
-         if(this.pending < 0)
-         {
-            return;
-         }
+         this.updateStatus();
+      }
+
+      private function applyPending() : void
+      {
          if(this.pending < 0)
          {
             return;
          }
          var idx:int = this.pending;
          this.pending = -1;
-         this.selected = idx;
-         this.positionSelection();
-         this.updateStatus();
-      }
-
-      /** Slide the box over the block that clicks place. */
-      private function positionSelection() : void
-      {
-         if(this.selBox == null)
+         if(idx == this.sel)
          {
             return;
          }
-         var i:int = this.selected - this.entriesPage * ROWS;
-         this.selBox.visible = i >= 0 && i < ROWS;
-         if(this.selBox.visible)
-         {
-            this.selBox.y = 2 + i * ROW_H;
-         }
+         this.sel = idx;
+         this.showPage();
       }
 
-      private function thumbnail(param1:int) : DisplayObject
-      {
-         if(this.thumbs[param1] != null)
-         {
-            return new Bitmap(this.thumbs[param1] as BitmapData);
-         }
-         var b:Object = EditorBlocks.ALL[param1];
-         var clip:MovieClip = ArtFactory.take(int(b.l),String(b.n));
-         if(clip == null)
-         {
-            return null;
-         }
-         var data:BitmapData;
-         try
-         {
-            var bounds:Rectangle = clip.getBounds(clip);
-            if(bounds.width < 1 || bounds.height < 1)
-            {
-               bounds = new Rectangle(0,0,34,20);
-            }
-            var scale:Number = Math.min(34 / bounds.width,26 / bounds.height,1);
-            data = new BitmapData(Math.max(1,Math.ceil(bounds.width * scale)),Math.max(1,Math.ceil(bounds.height * scale)),true,0);
-            var m:Matrix = new Matrix();
-            m.scale(scale,scale);
-            m.translate(-bounds.x * scale,-bounds.y * scale);
-            data.draw(clip,m);
-         }
-         catch(e:Error)
-         {
-            data = new BitmapData(20,20,true,0);
-         }
-         ArtFactory.put(int(b.l),String(b.n),clip);
-         this.thumbs[param1] = data;
-         return new Bitmap(data);
-      }
+      // ---- the level on the board ------------------------------------------
 
-      // ---- the level being built -------------------------------------------
-
-      private function drawPlaced() : void
+      private function rebuild() : void
       {
-         while(this.board.numChildren > 3)
-         {
-            this.board.removeChildAt(3);
-         }
          var i:int = 0;
-         while(i < EditorState.layout.length)
+         while(i < this.placedClips.length)
          {
-            var item:Object = EditorState.layout[i];
-            var k:int = int(item.k);
-            var def:Object = EditorBlocks.ALL[k];
-            var clip:MovieClip = ArtFactory.take(int(def.l),String(def.n));
-            if(clip != null)
+            var rec:Object = this.placedClips[i];
+            var c:MovieClip = rec.clip as MovieClip;
+            if(c != null)
             {
-               clip.x = Number(item.x);
-               clip.y = Number(item.y);
-               clip.rotation = Number(item.rot);
-               this.board.addChildAt(clip,this.board.numChildren);
+               if(c.parent == this.board)
+               {
+                  this.board.removeChild(c);
+               }
+               ArtFactory.put(int(rec.l),String(rec.n),c);
             }
             i++;
          }
+         this.placedClips = [];
+         i = 0;
+         while(i < EditorState.layout.length)
+         {
+            var it:Object = EditorState.layout[i];
+            var def:Object = EditorBlocks.ALL[int(it.k)];
+            var clip:MovieClip = ArtFactory.take(int(def.l),String(def.n));
+            if(clip != null)
+            {
+               clip.x = Number(it.x);
+               clip.y = Number(it.y);
+               clip.rotation = Number(it.rot);
+               this.board.addChild(clip);
+            }
+            this.placedClips.push({"clip":clip,"l":int(def.l),"n":String(def.n)});
+            i++;
+         }
+         this.updateStatus();
+      }
+
+      private function indexOfClip(param1:DisplayObject) : int
+      {
+         if(param1 == null)
+         {
+            return -1;
+         }
+         var i:int = 0;
+         while(i < this.placedClips.length)
+         {
+            if(this.placedClips[i].clip === param1)
+            {
+               return i;
+            }
+            i++;
+         }
+         return -1;
+      }
+
+      private function clipUnder(param1:Number, param2:Number) : MovieClip
+      {
+         var i:int = this.placedClips.length - 1;
+         while(i >= 0)
+         {
+            var c:MovieClip = this.placedClips[i].clip as MovieClip;
+            if(c != null && c.parent == this.board)
+            {
+               try
+               {
+                  if(c.hitTestPoint(param1,param2,true))
+                  {
+                     return c;
+                  }
+               }
+               catch(e:Error)
+               {
+               }
+            }
+            i--;
+         }
+         return null;
+      }
+
+      // ---- camera -----------------------------------------------------------
+
+      private function toWorldX(param1:Number) : Number
+      {
+         return (param1 - this.canvasX) / this.zoom + this.camX;
+      }
+
+      private function toWorldY(param1:Number) : Number
+      {
+         return (param1 - this.canvasY) / this.zoom + this.camY;
+      }
+
+      private function snapX(param1:Number) : Number
+      {
+         return Math.round(this.toWorldX(param1) / GRID) * GRID;
+      }
+
+      private function snapY(param1:Number) : Number
+      {
+         return Math.round(this.toWorldY(param1) / GRID) * GRID;
+      }
+
+      private function setZoom(param1:Number) : void
+      {
+         var z:Number = Math.max(0.3,Math.min(2.5,param1));
+         var wx:Number = this.toWorldX(this.canvasX + this.canvasW / 2);
+         var wy:Number = this.toWorldY(this.canvasY + this.canvasH / 2);
+         this.zoom = z;
+         this.camX = wx - this.canvasW / 2 / z;
+         this.camY = wy - this.canvasH / 2 / z;
+         this.updateCamera();
       }
 
       private function updateCamera() : void
@@ -357,9 +763,13 @@ package
          {
             return;
          }
-         this.board.x = CANVAS_X - this.camX;
-         this.board.y = TOP - this.camY;
+         this.board.scaleX = this.zoom;
+         this.board.scaleY = this.zoom;
+         this.board.x = this.canvasX - this.camX * this.zoom;
+         this.board.y = this.canvasY - this.camY * this.zoom;
          this.drawGrid();
+         this.markerStart.scaleX = this.markerStart.scaleY = 1 / this.zoom;
+         this.markerGoal.scaleX = this.markerGoal.scaleY = 1 / this.zoom;
          this.markerStart.x = EditorState.startX;
          this.markerStart.y = EditorState.startY;
          this.markerGoal.x = EditorState.goalX;
@@ -373,49 +783,830 @@ package
             return;
          }
          this.grid.graphics.clear();
-         this.grid.graphics.lineStyle(1,0xBFD4E2,0.5);
+         var worldW:Number = this.canvasW / this.zoom;
+         var worldH:Number = this.canvasH / this.zoom;
+         var minor:Number = 1 / this.zoom;
+         this.grid.graphics.lineStyle(minor,0x1B2A35,1);
          var x:Number = Math.floor(this.camX / 50) * 50;
-         while(x < this.camX + CANVAS_W)
+         while(x < this.camX + worldW)
          {
             this.grid.graphics.moveTo(x,this.camY);
-            this.grid.graphics.lineTo(x,this.camY + CANVAS_H);
+            this.grid.graphics.lineTo(x,this.camY + worldH);
             x += 50;
          }
          var y:Number = Math.floor(this.camY / 50) * 50;
-         while(y < this.camY + CANVAS_H)
+         while(y < this.camY + worldH)
          {
             this.grid.graphics.moveTo(this.camX,y);
-            this.grid.graphics.lineTo(this.camX + CANVAS_W,y);
+            this.grid.graphics.lineTo(this.camX + worldW,y);
             y += 50;
          }
-      }
-
-      private function worldX(param1:Number) : Number
-      {
-         return Math.round((param1 - CANVAS_X + this.camX) / GRID) * GRID;
-      }
-
-      private function worldY(param1:Number) : Number
-      {
-         return Math.round((param1 - TOP + this.camY) / GRID) * GRID;
-      }
-
-      private function clipUnder(param1:Number, param2:Number) : MovieClip
-      {
-         var i:int = this.board.numChildren - 1;
-         while(i >= 3)
+         this.grid.graphics.lineStyle(minor,0x2E4453,1);
+         var x2:Number = Math.floor(this.camX / 250) * 250;
+         while(x2 < this.camX + worldW)
          {
-            var clip:MovieClip = this.board.getChildAt(i) as MovieClip;
-            if(clip != null && clip.hitTestPoint(param1,param2,true))
-            {
-               return clip;
-            }
-            i--;
+            this.grid.graphics.moveTo(x2,this.camY);
+            this.grid.graphics.lineTo(x2,this.camY + worldH);
+            x2 += 250;
          }
-         return null;
+         var y2:Number = Math.floor(this.camY / 250) * 250;
+         while(y2 < this.camY + worldH)
+         {
+            this.grid.graphics.moveTo(this.camX,y2);
+            this.grid.graphics.lineTo(this.camX + worldW,y2);
+            y2 += 250;
+         }
       }
 
-      /** 0 for the left button, 2 for the right; players that do not say are left. */
+      /** Frame everything built, or give up and show the origin. */
+      private function fit() : void
+      {
+         if(EditorState.layout.length == 0)
+         {
+            this.zoom = 1;
+            this.camX = -40;
+            this.camY = 0;
+            this.updateCamera();
+            return;
+         }
+         var minX:Number = Number(EditorState.layout[0].x);
+         var maxX:Number = minX;
+         var minY:Number = Number(EditorState.layout[0].y);
+         var maxY:Number = minY;
+         var i:int = 1;
+         while(i < EditorState.layout.length)
+         {
+            var it:Object = EditorState.layout[i];
+            minX = Math.min(minX,Number(it.x));
+            maxX = Math.max(maxX,Number(it.x));
+            minY = Math.min(minY,Number(it.y));
+            maxY = Math.max(maxY,Number(it.y));
+            i++;
+         }
+         minX = Math.min(minX,EditorState.startX) - 80;
+         maxX = Math.max(maxX,EditorState.goalX) + 80;
+         minY = Math.min(minY,EditorState.startY) - 80;
+         maxY = Math.max(maxY,EditorState.goalY) + 80;
+         var z:Number = Math.min(this.canvasW / (maxX - minX),this.canvasH / (maxY - minY),1.2);
+         this.zoom = Math.max(0.3,Math.min(2.5,z));
+         this.camX = (minX + maxX) / 2 - this.canvasW / 2 / this.zoom;
+         this.camY = (minY + maxY) / 2 - this.canvasH / 2 / this.zoom;
+         this.updateCamera();
+      }
+
+      // ---- mouse and keys ---------------------------------------------------
+
+      private function onScreenDown(param1:MouseEvent) : void
+      {
+         if(this.modal != null)
+         {
+            return;
+         }
+         if(this.mouseX < this.canvasX || this.mouseX > this.canvasX + this.canvasW)
+         {
+            return;
+         }
+         if(this.mouseY < this.canvasY || this.mouseY > this.canvasY + this.canvasH)
+         {
+            return;
+         }
+         var button:int = this.buttonOf(param1);
+         if(this.tool == TOOL_PAN || button == 2)
+         {
+            this.panning = true;
+            this.panMX = this.mouseX;
+            this.panMY = this.mouseY;
+            this.panCX = this.camX;
+            this.panCY = this.camY;
+            return;
+         }
+         var under:MovieClip = this.clipUnder(this.mouseX,this.mouseY);
+         var idx:int = this.indexOfClip(under);
+         if(idx >= 0)
+         {
+            this.pushUndo();
+            this.dragIndex = idx;
+            this.dragDX = Number(EditorState.layout[idx].x) - this.toWorldX(this.mouseX);
+            this.dragDY = Number(EditorState.layout[idx].y) - this.toWorldY(this.mouseY);
+            return;
+         }
+         var e:Object = this.view[this.sel];
+         if(e == null)
+         {
+            return;
+         }
+         if(e.special != null)
+         {
+            this.pushUndo();
+            if(e.special == "start")
+            {
+               EditorState.startX = this.snapX(this.mouseX);
+               EditorState.startY = this.snapY(this.mouseY);
+               EditorState.startSet = true;
+               this.updateCamera();
+               EditorState.save();
+               this.updateStatus("ball starts here");
+            }
+            else
+            {
+               EditorState.goalX = this.snapX(this.mouseX);
+               EditorState.goalY = this.snapY(this.mouseY);
+               this.updateCamera();
+               EditorState.save();
+               this.updateStatus("exit is here");
+            }
+            return;
+         }
+         this.pushUndo();
+         var item:Object = {"k":int(e.block),"x":this.snapX(this.mouseX),"y":this.snapY(this.mouseY),"rot":0};
+         EditorState.layout.push(item);
+         this.rebuild();
+         this.dragIndex = EditorState.layout.length - 1;
+         this.dragDX = 0;
+         this.dragDY = 0;
+         EditorState.save();
+         this.updateStatus();
+      }
+
+      private function onStageMove(param1:MouseEvent) : void
+      {
+         if(this.modal != null)
+         {
+            return;
+         }
+         if(this.panning)
+         {
+            this.camX = this.panCX - (this.mouseX - this.panMX) / this.zoom;
+            this.camY = this.panCY - (this.mouseY - this.panMY) / this.zoom;
+            this.updateCamera();
+            return;
+         }
+         if(this.dragIndex >= 0 && this.dragIndex < EditorState.layout.length)
+         {
+            var it:Object = EditorState.layout[this.dragIndex];
+            it.x = this.snapX(this.mouseX) + this.dragDX;
+            it.y = this.snapY(this.mouseY) + this.dragDY;
+            var c:MovieClip = this.placedClips.length > this.dragIndex ? this.placedClips[this.dragIndex].clip as MovieClip : null;
+            if(c != null)
+            {
+               c.x = Number(it.x);
+               c.y = Number(it.y);
+            }
+            return;
+         }
+         if(this.mouseX < this.canvasX || this.mouseX > this.canvasX + this.canvasW || this.mouseY < this.canvasY || this.mouseY > this.canvasY + this.canvasH)
+         {
+            this.hover.graphics.clear();
+            this.hovered = null;
+            return;
+         }
+         this.hovered = this.clipUnder(this.mouseX,this.mouseY);
+         this.hover.graphics.clear();
+         if(this.hovered != null)
+         {
+            var b:Rectangle = this.hovered.getBounds(this);
+            this.hover.graphics.lineStyle(1,0x4FC3F7,0.9);
+            this.hover.graphics.drawRect(b.x - 0.5,b.y - 0.5,b.width + 1,b.height + 1);
+         }
+      }
+
+      private function onStageUp(param1:MouseEvent) : void
+      {
+         if(this.panning)
+         {
+            this.panning = false;
+            return;
+         }
+         if(this.dragIndex >= 0)
+         {
+            this.dragIndex = -1;
+            EditorState.save();
+            this.updateStatus();
+         }
+      }
+
+      private function onWheel(param1:MouseEvent) : void
+      {
+         var d:Number = 0;
+         try
+         {
+            d = param1.delta;
+         }
+         catch(e:Error)
+         {
+            return;
+         }
+         if(d > 0)
+         {
+            this.setZoom(this.zoom / 1.15);
+         }
+         else if(d < 0)
+         {
+            this.setZoom(this.zoom * 1.15);
+         }
+      }
+
+      private function onKeyDown(param1:KeyboardEvent) : void
+      {
+         if(this.modal != null)
+         {
+            if(param1.keyCode == Keyboard.ESCAPE)
+            {
+               this.closeModal();
+            }
+            return;
+         }
+         var code:int = param1.keyCode;
+         switch(code)
+         {
+            case Keyboard.LEFT:
+            case 65:
+            case Keyboard.RIGHT:
+            case 68:
+            case Keyboard.UP:
+            case 87:
+            case Keyboard.DOWN:
+            case 83:
+               this.keys[code] = true;
+               return;
+            case 82:
+               this.rotateHovered(param1.shiftKey ? 90 : STEP);
+               break;
+            case Keyboard.DELETE:
+            case Keyboard.BACKSPACE:
+               this.deleteHovered();
+               this.swallow(param1);
+               break;
+            case 67:
+               this.duplicateHovered();
+               break;
+            case 90:
+               this.undo();
+               break;
+            case 70:
+               this.fit();
+               break;
+            case 187:
+            case 107:
+               this.setZoom(this.zoom * 1.25);
+               break;
+            case 189:
+            case 109:
+               this.setZoom(this.zoom / 1.25);
+               break;
+            case 32:
+               this.tool = this.tool == TOOL_PLACE ? TOOL_PAN : TOOL_PLACE;
+               this.setToolLabel();
+               this.swallow(param1);
+               break;
+            default:
+               return;
+         }
+      }
+
+      private function onKeyUp(param1:KeyboardEvent) : void
+      {
+         delete this.keys[param1.keyCode];
+      }
+
+      private function onFrame(param1:Event) : void
+      {
+         this.applyPending();
+         var speed:Number = 8 / this.zoom;
+         var moved:Boolean = false;
+         if(this.keys[Keyboard.LEFT] || this.keys[65])
+         {
+            this.camX -= speed;
+            moved = true;
+         }
+         if(this.keys[Keyboard.RIGHT] || this.keys[68])
+         {
+            this.camX += speed;
+            moved = true;
+         }
+         if(this.keys[Keyboard.UP] || this.keys[87])
+         {
+            this.camY -= speed;
+            moved = true;
+         }
+         if(this.keys[Keyboard.DOWN] || this.keys[83])
+         {
+            this.camY += speed;
+            moved = true;
+         }
+         if(moved)
+         {
+            this.updateCamera();
+         }
+      }
+
+      // ---- editing ----------------------------------------------------------
+
+      private function pushUndo() : void
+      {
+         this.undoStack.push(EditorState.cloneLayout());
+         if(this.undoStack.length > 40)
+         {
+            this.undoStack.shift();
+         }
+      }
+
+      private function undo() : void
+      {
+         if(this.undoStack.length == 0)
+         {
+            this.updateStatus("nothing to undo");
+            return;
+         }
+         EditorState.layout = this.undoStack.pop() as Array;
+         this.rebuild();
+         EditorState.save();
+         this.updateStatus("undone");
+      }
+
+      private function rotateHovered(param1:Number) : void
+      {
+         var idx:int = this.indexOfClip(this.hovered);
+         if(idx < 0)
+         {
+            this.updateStatus("point at a block, then R");
+            return;
+         }
+         this.pushUndo();
+         var it:Object = EditorState.layout[idx];
+         it.rot = (Number(it.rot) + param1) % 360;
+         var c:MovieClip = this.placedClips[idx].clip as MovieClip;
+         if(c != null)
+         {
+            c.rotation = Number(it.rot);
+         }
+         EditorState.save();
+         this.updateStatus("turned to " + int(it.rot) + " degrees");
+      }
+
+      private function deleteHovered() : void
+      {
+         var idx:int = this.indexOfClip(this.hovered);
+         if(idx < 0)
+         {
+            if(EditorState.layout.length > 0)
+            {
+               idx = EditorState.layout.length - 1;
+            }
+            else
+            {
+               return;
+            }
+         }
+         this.pushUndo();
+         EditorState.layout.splice(idx,1);
+         this.hovered = null;
+         this.hover.graphics.clear();
+         this.rebuild();
+         EditorState.save();
+         this.updateStatus();
+      }
+
+      private function duplicateHovered() : void
+      {
+         var idx:int = this.indexOfClip(this.hovered);
+         if(idx < 0)
+         {
+            this.updateStatus("point at a block, then C");
+            return;
+         }
+         this.pushUndo();
+         var it:Object = EditorState.layout[idx];
+         var copy:Object = {"k":int(it.k),"x":Number(it.x) + 40,"y":Number(it.y) - 40,"rot":Number(it.rot)};
+         EditorState.layout.push(copy);
+         this.rebuild();
+         EditorState.save();
+         this.updateStatus("copied");
+      }
+
+      // ---- save and load ----------------------------------------------------
+
+      private function showExport() : void
+      {
+         EditorState.save();
+         var code:String = EditorState.toCode();
+         var copied:Boolean = false;
+         try
+         {
+            System.setClipboard(code);
+            copied = true;
+         }
+         catch(e:Error)
+         {
+            copied = false;
+         }
+         this.openModal("LEVEL CODE",copied ? "copied to the clipboard -- it is in the box too" : "select the box and copy it",code,false);
+      }
+
+      private function showImport() : void
+      {
+         this.openModal("PASTE A LEVEL CODE","click the box, paste the code, then LOAD",EditorState.toCode(),true);
+      }
+
+      private function openModal(param1:String, param2:String, param3:String, param4:Boolean) : void
+      {
+         this.closeModal();
+         this.modalIsInput = param4;
+         this.modal = new Sprite();
+         var shade:Shape = new Shape();
+         shade.graphics.beginFill(0x000000,0.8);
+         shade.graphics.drawRect(0,0,W,H);
+         shade.graphics.endFill();
+         this.modal.addChild(shade);
+
+         var panel:Shape = new Shape();
+         panel.graphics.beginFill(0x121A21);
+         panel.graphics.drawRect(24,80,W - 48,240);
+         panel.graphics.endFill();
+         panel.graphics.beginFill(0x2E4453);
+         panel.graphics.drawRect(24,80,W - 48,2);
+         panel.graphics.endFill();
+         this.modal.addChild(panel);
+
+         var title:PixLabel = new PixLabel(param1,1,0xF2F6F8);
+         title.x = 34;
+         title.y = 92;
+         this.modal.addChild(title);
+
+         var hint:PixLabel = new PixLabel(param2,1,0x7F8F9C);
+         hint.x = 34;
+         hint.y = 104;
+         this.modal.addChild(hint);
+
+         var fmt:TextFormat = new TextFormat();
+         fmt.font = "Consolas";
+         fmt.size = 10;
+         fmt.color = 0xFFFFFF;
+         var tf:TextField = new TextField();
+         tf.defaultTextFormat = fmt;
+         tf.background = true;
+         tf.backgroundColor = 0x05080B;
+         tf.border = true;
+         tf.borderColor = 0x2E4453;
+         tf.multiline = true;
+         tf.wordWrap = true;
+         tf.x = 34;
+         tf.y = 120;
+         tf.width = W - 68;
+         tf.height = 110;
+         tf.selectable = true;
+         if(param4)
+         {
+            tf.type = TextFieldType.INPUT;
+            tf.text = "";
+         }
+         else
+         {
+            tf.text = param3;
+         }
+         this.modal.addChild(tf);
+         this.modalCode = tf;
+
+         this.modalNote = new PixLabel("",1,0xFFC24A);
+         this.modalNote.x = 34;
+         this.modalNote.y = 236;
+         this.modal.addChild(this.modalNote);
+
+         if(param4)
+         {
+            this.addModalButton("m:load",34,272,60,18,"LOAD",0x1B6B36);
+            this.addModalButton("m:open",100,272,60,18,"FILE",0x1E2A33);
+            this.addModalButton("m:cancel",W - 94,272,60,18,"CANCEL",0x1E2A33);
+         }
+         else
+         {
+            this.addModalButton("m:copy",34,272,60,18,"COPY",0x1E2A33);
+            this.addModalButton("m:file",100,272,60,18,"FILE",0x1E2A33);
+            this.addModalButton("m:done",W - 94,272,60,18,"DONE",0x1B6B36);
+         }
+
+         addChild(this.modal);
+         try
+         {
+            if(param4)
+            {
+               stage.focus = tf;
+            }
+         }
+         catch(e:Error)
+         {
+         }
+         this.setChildIndex(this.modal,this.numChildren - 1);
+      }
+
+      private function addModalButton(param1:String, param2:Number, param3:Number, param4:Number, param5:Number, param6:String, param7:uint) : void
+      {
+         var s:Sprite = this.button(param1,param2,param3,param4,param5,param6,param7);
+         this.modal.addChild(s);
+      }
+
+      private function closeModal() : void
+      {
+         if(this.modal == null)
+         {
+            return;
+         }
+         try
+         {
+            if(stage != null && stage.focus == this.modalCode)
+            {
+               stage.focus = null;
+            }
+         }
+         catch(e:Error)
+         {
+         }
+         if(this.modal.parent == this)
+         {
+            removeChild(this.modal);
+         }
+         this.modal = null;
+         this.modalCode = null;
+      }
+
+      private function copyCode() : void
+      {
+         if(this.modalCode == null)
+         {
+            return;
+         }
+         try
+         {
+            System.setClipboard(this.modalCode.text);
+            this.modalNote.text = "copied";
+         }
+         catch(e:Error)
+         {
+            this.modalNote.text = "no clipboard here -- select and copy";
+         }
+      }
+
+      private function saveFile() : void
+      {
+         var code:String = this.modalCode == null ? EditorState.toCode() : this.modalCode.text;
+         try
+         {
+            var fr:FileReference = new FileReference();
+            fr.save(code,"level.rb1l");
+            if(this.modalNote != null)
+            {
+               this.modalNote.text = "saving level.rb1l";
+            }
+         }
+         catch(e:Error)
+         {
+            if(this.modalNote != null)
+            {
+               this.modalNote.text = "no file dialogs here -- use the code";
+            }
+         }
+      }
+
+      private function openFile() : void
+      {
+         try
+         {
+            var fr:FileReference = new FileReference();
+            fr.addEventListener(Event.SELECT,this.onFileSelected);
+            fr.addEventListener(Event.COMPLETE,this.onFileLoaded);
+            fr.addEventListener(IOErrorEvent.IO_ERROR,this.onFileError);
+            this.fileRef = fr;
+            fr.browse([new FileFilter("Red Ball level","*.rb1l")]);
+         }
+         catch(e:Error)
+         {
+            if(this.modalNote != null)
+            {
+               this.modalNote.text = "no file dialogs here -- paste the code";
+            }
+         }
+      }
+
+      private function onFileSelected(param1:Event) : void
+      {
+         try
+         {
+            this.fileRef.load();
+         }
+         catch(e:Error)
+         {
+            if(this.modalNote != null)
+            {
+               this.modalNote.text = "could not open that file";
+            }
+         }
+      }
+
+      private function onFileLoaded(param1:Event) : void
+      {
+         try
+         {
+            var ba:ByteArray = this.fileRef.data as ByteArray;
+            this.applyCode(ba.readUTFBytes(ba.length));
+         }
+         catch(e:Error)
+         {
+            if(this.modalNote != null)
+            {
+               this.modalNote.text = "could not read that file";
+            }
+         }
+      }
+
+      private function onFileError(param1:Event) : void
+      {
+         if(this.modalNote != null)
+         {
+            this.modalNote.text = "could not read that file";
+         }
+      }
+
+      private function applyCode(param1:String) : void
+      {
+         var err:String = EditorState.fromCode(param1);
+         if(err != null)
+         {
+            if(this.modalNote != null)
+            {
+               this.modalNote.text = err;
+            }
+            else
+            {
+               this.updateStatus(err);
+            }
+            return;
+         }
+         this.pushUndo();
+         this.rebuild();
+         EditorState.save();
+         this.closeModal();
+         this.fit();
+         this.updateStatus("loaded " + EditorState.layout.length + " blocks");
+      }
+
+      // ---- status -----------------------------------------------------------
+
+      private function updateStatus(param1:String = null) : void
+      {
+         if(this.statusLeft == null)
+         {
+            return;
+         }
+         if(param1 != null)
+         {
+            this.statusLeft.text = param1;
+         }
+         else
+         {
+            this.statusLeft.text = this.describe();
+         }
+         this.statusRight.text = EditorState.layout.length + " BLOCKS   POINT AT A BLOCK: R TURN  C COPY  DEL ERASE   ARROWS/RIGHT DRAG: MOVE THE VIEW";
+      }
+
+      private function describe() : String
+      {
+         var e:Object = this.view == null || this.sel >= this.view.length ? null : this.view[this.sel];
+         if(e == null)
+         {
+            return "PLACE -- click the level";
+         }
+         if(e.special != null)
+         {
+            return e.special == "start" ? "BALL START -- click the level to put the ball there" : "EXIT -- click the level to put the goal there";
+         }
+         var b:Object = EditorBlocks.ALL[int(e.block)];
+         return "PLACE " + String(b.n) + "   " + String(CAT_NAMES[int(e.cat)]) + "   " + this.sizeOf(int(e.block)) + "   " + String(CAT_HINTS[int(e.cat)]);
+      }
+
+      /** "200x20, stands still" -- measured from the block's own art. */
+      private function sizeOf(param1:int) : String
+      {
+         var b:Object = EditorBlocks.ALL[param1];
+         var key:String = b.l + ":" + b.n;
+         if(this.sizes[key] != null)
+         {
+            return String(this.sizes[key]);
+         }
+         var clip:MovieClip = ArtFactory.take(int(b.l),String(b.n));
+         var out:String = "";
+         if(clip != null)
+         {
+            try
+            {
+               var r:Rectangle = clip.getBounds(clip);
+               out = Math.round(r.width) + "x" + Math.round(r.height) + " " + String(b.t);
+            }
+            catch(e:Error)
+            {
+               out = String(b.t);
+            }
+            ArtFactory.put(int(b.l),String(b.n),clip);
+         }
+         this.sizes[key] = out;
+         return out;
+      }
+
+      // ---- opening and closing ---------------------------------------------
+
+      private function onAdded(param1:Event) : void
+      {
+         this.open = true;
+         addEventListener(Event.ENTER_FRAME,this.onFrame);
+         try
+         {
+            SoundMixer.stopAll();
+         }
+         catch(e:Error)
+         {
+         }
+         if(stage != null)
+         {
+            stage.addEventListener(KeyboardEvent.KEY_DOWN,this.onKeyDown);
+            stage.addEventListener(KeyboardEvent.KEY_UP,this.onKeyUp);
+            stage.addEventListener(MouseEvent.MOUSE_UP,this.onStageUp);
+            stage.addEventListener(MouseEvent.MOUSE_MOVE,this.onStageMove);
+            stage.showDefaultContextMenu = false;
+         }
+         this.fit();
+      }
+
+      private function onRemoved(param1:Event) : void
+      {
+         this.open = false;
+         removeEventListener(Event.ENTER_FRAME,this.onFrame);
+         if(stage != null)
+         {
+            stage.removeEventListener(KeyboardEvent.KEY_DOWN,this.onKeyDown);
+            stage.removeEventListener(KeyboardEvent.KEY_UP,this.onKeyUp);
+            stage.removeEventListener(MouseEvent.MOUSE_UP,this.onStageUp);
+            stage.removeEventListener(MouseEvent.MOUSE_MOVE,this.onStageMove);
+            stage.showDefaultContextMenu = true;
+         }
+      }
+
+      private function play() : void
+      {
+         EditorState.save();
+         if(EditorState.layout.length == 0)
+         {
+            this.updateStatus("nothing built yet -- pick a block and click the level");
+            return;
+         }
+         if(!EditorState.startSet)
+         {
+            EditorState.suggestStart();
+            EditorState.save();
+         }
+         Preloader.startLevelNum = EditorState.LEVEL_ID;
+         if(this.parent != null)
+         {
+            this.parent.removeChild(this);
+         }
+         this.preloader.gotoAndStop("game");
+      }
+
+      private function exit() : void
+      {
+         EditorState.save();
+         if(this.parent != null)
+         {
+            this.parent.removeChild(this);
+         }
+      }
+
+      // ---- whether the palette is showing ----------------------------------
+
+      private function setPaletteOpen(param1:Boolean) : void
+      {
+         var open:Boolean = !param1;
+         this.palette.visible = open;
+         this.canvasX = open ? PAL_W + 2 : 2;
+         this.canvasW = W - this.canvasX - 2;
+         this.maskShape.graphics.clear();
+         this.maskShape.graphics.beginFill(0x000000);
+         this.maskShape.graphics.drawRect(this.canvasX,this.canvasY,this.canvasW,this.canvasH);
+         this.maskShape.graphics.endFill();
+         this.updateCamera();
+      }
+
+      // ---- small stuff ------------------------------------------------------
+
+      private function swallow(param1:KeyboardEvent) : void
+      {
+         try
+         {
+            param1.preventDefault();
+         }
+         catch(e:Error)
+         {
+         }
+      }
+
       private function buttonOf(param1:MouseEvent) : int
       {
          try
@@ -428,366 +1619,22 @@ package
          }
       }
 
-      /**
-       * A placed clip's layout entry.  The blocks keep the names their levels
-       * gave them (a player refuses to rename timeline art), so the position in
-       * the board says which one this is: the first three children are the
-       * grid and the two markers.
-       */
-      private function indexOfClip(param1:DisplayObject) : int
-      {
-         if(param1 == null)
-         {
-            return -1;
-         }
-         try
-         {
-            var i:int = this.board.getChildIndex(param1);
-            return i >= 3 ? i - 3 : -1;
-         }
-         catch(e:Error)
-         {
-            return -1;
-         }
-      }
-
-      // ---- events -----------------------------------------------------------
-
-      private function onCanvasDown(param1:MouseEvent) : void
-      {
-         if(this.mouseX < CANVAS_X || this.mouseX > CANVAS_X + CANVAS_W || this.mouseY < TOP || this.mouseY > TOP + CANVAS_H)
-         {
-            return;
-         }
-         var wx:Number = this.worldX(this.mouseX);
-         var wy:Number = this.worldY(this.mouseY);
-         var under:MovieClip = this.clipUnder(this.mouseX,this.mouseY);
-         var idx:int = this.indexOfClip(under);
-         if(this.buttonOf(param1) == 2)
-         {
-            if(idx >= 0)
-            {
-               EditorState.layout.splice(idx,1);
-               this.drawPlaced();
-               EditorState.save();
-               this.updateStatus();
-            }
-            else
-            {
-               this.panning = true;
-               this.panX = this.mouseX + this.camX;
-               this.panY = this.mouseY + this.camY;
-            }
-            return;
-         }
-         var e:Object = this.entries[this.selected];
-         if(e.special != null)
-         {
-            if(e.special == "start")
-            {
-               EditorState.startX = wx;
-               EditorState.startY = wy;
-            }
-            else
-            {
-               EditorState.goalX = wx;
-               EditorState.goalY = wy;
-            }
-            this.updateCamera();
-            EditorState.save();
-            return;
-         }
-         if(idx >= 0)
-         {
-            this.dragging = EditorState.layout[idx];
-            this.dragDX = under.x - wx;
-            this.dragDY = under.y - wy;
-            return;
-         }
-         var item:Object = {"k":int(e.block),"x":wx,"y":wy,"rot":0};
-         EditorState.layout.push(item);
-         this.drawPlaced();
-         this.dragging = item;
-         this.dragDX = 0;
-         this.dragDY = 0;
-         this.updateStatus();
-      }
-
-      private function onCanvasUp(param1:MouseEvent) : void
-      {
-         if(this.panning)
-         {
-            this.panning = false;
-            return;
-         }
-         if(this.dragging != null)
-         {
-            this.dragging = null;
-            EditorState.save();
-         }
-      }
-
-      private function onMove(param1:MouseEvent) : void
-      {
-         if(this.panning)
-         {
-            this.camX = Math.max(0,this.panX - this.mouseX);
-            this.camY = Math.max(0,this.panY - this.mouseY);
-            this.updateCamera();
-            return;
-         }
-         if(this.mouseX < CANVAS_X || this.mouseX > CANVAS_X + CANVAS_W || this.mouseY < TOP || this.mouseY > TOP + CANVAS_H)
-         {
-            this.highlight.graphics.clear();
-            return;
-         }
-         if(this.dragging != null)
-         {
-            this.dragging.x = this.worldX(this.mouseX) + this.dragDX;
-            this.dragging.y = this.worldY(this.mouseY) + this.dragDY;
-            var i:int = 0;
-            while(i < this.board.numChildren)
-            {
-               var c:MovieClip = this.board.getChildAt(i) as MovieClip;
-               if(c != null && this.indexOfClip(c) >= 0 && EditorState.layout[this.indexOfClip(c)] === this.dragging)
-               {
-                  c.x = this.dragging.x;
-                  c.y = this.dragging.y;
-               }
-               i++;
-            }
-            return;
-         }
-         this.hovered = this.clipUnder(this.mouseX,this.mouseY);
-         this.highlight.graphics.clear();
-         if(this.hovered != null)
-         {
-            var b:Rectangle = this.hovered.getBounds(this.board);
-            this.highlight.graphics.lineStyle(1,0x1E88E5,1);
-            this.highlight.graphics.drawRect(b.x - this.camX,b.y - this.camY,b.width,b.height);
-         }
-      }
-
-      private function onKey(param1:KeyboardEvent) : void
-      {
-         var step:Number = 40;
-         switch(param1.keyCode)
-         {
-            case Keyboard.LEFT:
-               this.camX = Math.max(0,this.camX - step);
-               break;
-            case Keyboard.RIGHT:
-               this.camX += step;
-               break;
-            case Keyboard.UP:
-               this.camY = Math.max(0,this.camY - step);
-               break;
-            case Keyboard.DOWN:
-               this.camY += step;
-               break;
-            case 82:
-               this.rotateHovered(15);
-               break;
-            case Keyboard.DELETE:
-            case Keyboard.BACKSPACE:
-               var idx:int = this.indexOfClip(this.hovered);
-               if(idx >= 0)
-               {
-                  EditorState.layout.splice(idx,1);
-                  this.drawPlaced();
-                  EditorState.save();
-                  this.updateStatus();
-               }
-               param1.preventDefault();
-               break;
-            default:
-               return;
-         }
-         this.updateCamera();
-      }
-
-      private function rotateHovered(param1:Number) : void
-      {
-         var idx:int = this.indexOfClip(this.hovered);
-         if(idx < 0)
-         {
-            return;
-         }
-         EditorState.layout[idx].rot = (Number(EditorState.layout[idx].rot) + param1) % 360;
-         this.drawPlaced();
-         EditorState.save();
-      }
-
-      private function onAdded(param1:Event) : void
-      {
-         addEventListener(Event.ENTER_FRAME,this.applyPending);
-         if(stage != null)
-         {
-            stage.addEventListener(KeyboardEvent.KEY_DOWN,this.onKey);
-            stage.addEventListener(MouseEvent.MOUSE_UP,this.onCanvasUp);
-            stage.addEventListener(MouseEvent.MOUSE_MOVE,this.onMove);
-            stage.showDefaultContextMenu = false;
-         }
-      }
-
-      private function onRemoved(param1:Event) : void
-      {
-         removeEventListener(Event.ENTER_FRAME,this.applyPending);
-         if(stage != null)
-         {
-            stage.removeEventListener(KeyboardEvent.KEY_DOWN,this.onKey);
-            stage.removeEventListener(MouseEvent.MOUSE_UP,this.onCanvasUp);
-            stage.removeEventListener(MouseEvent.MOUSE_MOVE,this.onMove);
-            stage.showDefaultContextMenu = true;
-         }
-      }
-
-      // ---- buttons ----------------------------------------------------------
-
-      private function play() : void
-      {
-         EditorState.save();
-         if(EditorState.layout.length == 0)
-         {
-            this.updateStatus("Nothing built yet -- place a block first.");
-            return;
-         }
-         Preloader.startLevelNum = EditorState.LEVEL_ID;
-         if(this.parent != null)
-         {
-            this.parent.removeChild(this);
-         }
-         this.preloader.gotoAndStop("game");
-      }
-
-      private function save() : void
-      {
-         EditorState.save();
-         this.updateStatus();
-      }
-
-      private function clearAll() : void
-      {
-         EditorState.clear();
-         this.drawPlaced();
-         this.updateCamera();
-         this.updateStatus();
-      }
-
-      private function exit() : void
-      {
-         EditorState.save();
-         if(this.parent != null)
-         {
-            this.parent.removeChild(this);
-         }
-      }
-
-      private function prevPage() : void
-      {
-         this.entriesPage--;
-         this.showPage();
-      }
-
-      private function nextPage() : void
-      {
-         this.entriesPage++;
-         this.showPage();
-      }
-
-      private function updateStatus(param1:String = null) : void
-      {
-         if(this.status == null)
-         {
-            return;
-         }
-         if(param1 != null)
-         {
-            this.status.text = param1;
-            return;
-         }
-         var e:Object = this.entries[this.selected];
-         var what:String = e.special != null ? (e.special == "start" ? "click: ball start" : "click: goal") : ("click: " + String(EditorBlocks.ALL[int(e.block)].n));
-         this.status.text = what + "   blocks: " + EditorState.layout.length + "   R rotate, right click deletes, arrows pan";
-      }
-
-      // ---- small stuff ------------------------------------------------------
-
-      private function label(param1:String, param2:Number, param3:Number, param4:Number, param5:Number, param6:uint, param7:int) : TextField
-      {
-         var fmt:TextFormat = new TextFormat();
-         fmt.size = param7;
-         fmt.font = "Consolas";
-         fmt.color = param6;
-         var tf:TextField = new TextField();
-         tf.defaultTextFormat = fmt;
-         tf.text = param1;
-         tf.x = param2;
-         tf.y = param3;
-         tf.width = param4;
-         tf.height = param5;
-         tf.selectable = false;
-         tf.mouseEnabled = false;
-         addChild(tf);
-         return tf;
-      }
-
-      private function button(param1:String, param2:Number, param3:Number, param4:Number, param5:Number, param6:uint, param7:Function) : Sprite
-      {
-         var s:Sprite = new Sprite();
-         var g:Shape = new Shape();
-         g.graphics.beginFill(param6);
-         g.graphics.drawRect(0,0,param4,param5);
-         g.graphics.endFill();
-         s.addChild(g);
-         var fmt:TextFormat = new TextFormat();
-         fmt.size = 10;
-         fmt.font = "Consolas";
-         fmt.color = 0xFFFFFF;
-         fmt.align = "center";
-         var tf:TextField = new TextField();
-         tf.defaultTextFormat = fmt;
-         tf.text = param1;
-         tf.width = param4;
-         tf.height = param5;
-         tf.y = 3;
-         tf.selectable = false;
-         tf.mouseEnabled = false;
-         s.addChild(tf);
-         s.x = param2;
-         s.y = param3;
-         s.buttonMode = true;
-         s.addEventListener(MouseEvent.CLICK,function(e:MouseEvent):void
-         {
-            param7();
-         });
-         addChild(s);
-         return s;
-      }
-
       private function marker(param1:uint, param2:String) : Sprite
       {
          var s:Sprite = new Sprite();
          var g:Shape = new Shape();
-         g.graphics.lineStyle(2,param1);
+         g.graphics.lineStyle(1,param1,1);
          g.graphics.drawCircle(0,0,9);
-         g.graphics.endFill();
          s.addChild(g);
-         var fmt:TextFormat = new TextFormat();
-         fmt.size = 9;
-         fmt.font = "Consolas";
-         fmt.color = param1;
-         fmt.align = "center";
-         var tf:TextField = new TextField();
-         tf.defaultTextFormat = fmt;
-         tf.text = param2;
-         tf.width = 14;
-         tf.height = 12;
-         tf.x = -7;
-         tf.y = -6;
-         tf.selectable = false;
-         tf.mouseEnabled = false;
-         s.addChild(tf);
+         var cross:Shape = new Shape();
+         cross.graphics.beginFill(param1,0.35);
+         cross.graphics.drawCircle(0,0,9);
+         cross.graphics.endFill();
+         s.addChildAt(cross,0);
+         var l:PixLabel = new PixLabel(param2,1,param1,PixLabel.CENTER);
+         l.x = 0;
+         l.y = -3;
+         s.addChild(l);
          return s;
       }
    }

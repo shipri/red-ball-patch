@@ -89,33 +89,51 @@ nothing is attempted.
 
 ## Level editor
 
-**Play** in the menu gives the level select; the **LEVEL EDITOR** button at the
-bottom of it opens the editor, and **PLAY** in the editor plays what you built.
+**LEVEL EDITOR** at the bottom right of the main menu opens it; it takes the
+whole screen, and **PLAY** in it plays what you built.  It is drawn in the
+game's own style -- a 5x7 pixel font (`PixelText`) made of little rectangles,
+blocky panels, the same palette -- rather than in system text a player happens
+to have.
 
-The palette on the left lists every block the game has -- all 211 distinct
-clips used by the 17 levels, with their real art, since the art is taken from
-the levels themselves: the editor keeps a pool per block and asks the level it
-came from for another copy (`game/src/ArtFactory.as`), so a placed block
-behaves exactly like the one in the game, physics included.  `<` and `>` page
-through the list ten at a time.
+The palette down the left is every distinct clip the seventeen levels place,
+211 of them, each with the block's *own art* for a picture: the art is copied
+from the levels themselves -- `ArtFactory` keeps a pool per block and asks the
+level it came from for another copy -- so what you place is the real thing,
+physics included.  The six tabs filter the list by what a block does (what
+stands still, what moves, what kills, walls, the rest), the line at the bottom
+says what the block you picked is and how big, and `<`/`>` page through.
 
 | | |
 |---|---|
-| click a palette row | pick that block |
-| click the canvas | place it (drag it to line it up) |
-| `R` | turn the block a quarter turn |
-| right-click a block | remove it |
-| row 1 / row 2 | set the ball's start, and the exit |
-| arrow keys, `Delete`, `Backspace` | pan the view, remove the last block |
-| SAVE | write the level to the shared object `RedBallEditor` |
-| CLEAR | empty it |
-| EXIT | back to the level select |
+| click a row | pick that block |
+| click the level | place it (drag to line it up) |
+| `R` / `Shift+R` | turn the block 15 or 90 degrees |
+| `C` | copy the block under the pointer |
+| `Del` | erase it |
+| `Z` | undo |
+| right-drag, arrows, WASD | move the view |
+| wheel, `+` / `-`, FIT | zoom |
+| PLACE / PAN | what the left button does |
+| PAL | fold the palette away for the whole screen |
+| row 1 / row 2 | set where the ball starts, and the exit |
+| SAVE / LOAD | the level as a text code, or as a `.rb1l` file |
+| CLR / EXIT | empty it / back to the menu |
 
-The level is built at play time by `game/src/CustomLevel.as`, a subclass of the
-game's `Level` that does what `Level_1.as` does -- `CreateBodyAt` for every
-block, `SetStartPosition`, `SetAim` -- so the ball, the camera, the timer, the
-death counter and Discord presence all behave as in a built-in level.  Falling
-off the bottom of the world kills the ball, as it should.
+SAVE copies the code to the clipboard and shows it; LOAD takes a pasted one,
+or opens a `.rb1l` (the same string in a file, saved through the file dialog
+when the player has one).  The code is base36 with fixed widths so a block
+costs seven characters -- `ii` the block, `xx`/`yy` its place in tens of
+pixels biased by 512, `r` its angle in steps of 15 degrees -- and carries a
+two character checksum, so a mangled paste is refused instead of half-loaded.
+A forty-block level is under 300 characters.  The level is also kept in the
+shared object `RedBallEditor`, saved after every change.
+
+PLAY builds the level with the game's own code (`CustomLevel`, a `Level`
+subclass doing what `Level_1.as` does: `CreateBodyAt` per block,
+`SetStartPosition`, `SetAim`), so the ball, camera, timer, deaths and Discord
+presence behave as in a built-in level; falling off the bottom kills you.  If
+you never placed the ball's start, PLAY puts it left of and above what you
+built rather than at the default, so the level you made is what you see.
 
 The catalogue (`game/src/EditorBlocks.as`) is generated from the levels'
 `PlaceObject` records by `tools/editor_blocks.py`; run it again after changing
