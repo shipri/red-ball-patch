@@ -372,8 +372,9 @@ used to load.  On Windows 11 IE no longer starts -- it hands you Edge, which has
 no Flash, so the `.swf` opens as an empty window with no loading bar.  The
 `launcher/` folder opens the same film in a host that still has the control:
 download **`release/red-ball-launcher.zip`**, extract it, double-click
-**`Play Red Ball.cmd`** (Windows HTML Application Host -- mshta, the same
-MSHTML engine, with no IE process involved).  `tools/make_launcher_zip.py`
+**`Play Red Ball.cmd`** (Internet Explorer started through COM -- which Windows
+still allows, unlike starting IE from the shell -- falling back to the Windows
+HTML Application Host, mshta).  `tools/make_launcher_zip.py`
 rebuilds the zip after a new SWF.  See [`launcher/README.md`](launcher/README.md).
 
 ## Running the web editor

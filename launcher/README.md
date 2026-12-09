@@ -15,8 +15,8 @@ Download **`release/red-ball-launcher.zip`**, extract it, double-click
 
 | File | What it does |
 | --- | --- |
-| `Play Red Ball.cmd` | Starts `mshta.exe`, the Windows HTML Application Host. Same MSHTML engine as IE, same Flash control, **no Internet Explorer involved**, so nothing has to be reinstated or "supported". You can also drag a `.swf` onto it. |
-| `Play Red Ball.hta` | The game window. Finds the film next to itself (or in a `release` folder beside it), writes the `<object>` **into the document while it is still being parsed** — an ActiveX control written in afterwards does not always start — gives it **explicit pixels** (a percentage-sized control can land as a zero-size rectangle: a dark window with nothing in it) and hands Flash a **URL**, not a Windows path. If the film has not started after 2.5 s it loads it a second way, then says in words which URL the control was given instead of leaving a dark rectangle. |
+| `Play Red Ball.cmd` | Starts **Internet Explorer through COM** -- `CreateObject("InternetExplorer.Application")`, which Windows still allows even though double-clicking `iexplore.exe` hands you Edge. IE hosts the film natively, so nothing has to be embedded by hand. If IE cannot be created at all, it falls back to `Play Red Ball.hta`. You can also drag a `.swf` onto it. |
+| `Play Red Ball.hta` | The fallback window: `mshta.exe`, the Windows HTML Application Host. Same MSHTML engine, same Flash control, no IE process. It writes the `<object>` into the document while it is still being parsed, gives it explicit pixels and hands Flash a URL; after 2.5 s it says whether **the page could not host the control** or **the control would not play this file**, names the URL it used, and offers to open the film directly. |
 | `index.html` | The web editor page. It needs a browser with Flash, so on a machine with no such browser it is documentation rather than a tool. |
 
 Keys: **F2** or **Ctrl+E** opens the level editor from the menu, **Ctrl+Alt+D**
@@ -27,10 +27,11 @@ shows the diary.
 The message in the window now says what the Flash control was handed. In order
 of likelihood:
 
-1. **The film never loaded.** It is named relatively when it sits beside the
-   `.hta`; if it sits elsewhere it becomes a `file:///` URL with escaped spaces.
-   The second attempt uses the absolute URL. If both fail, the window prints the
-   URL — that is the thing to send on.
+1. **Which window is it?** The first route (IE) and the second (mshta) look
+   different: IE has its own frame and an address bar you hid, mshta has ours.
+   The message text is the same question either way, and it now distinguishes
+   "the page could not host the control" from "the control would not play the
+   file", with the URL in it — that is the thing to send on.
 2. **A path the old player cannot read.** Flash Player 11.5 is what runs here.
    Move the whole folder to `C:\redball` and try again; that removes spaces,
    long paths and unusual characters from the question.

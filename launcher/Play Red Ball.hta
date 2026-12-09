@@ -152,12 +152,22 @@ function focusFilm() {
 }
 
 function percent() {
+   if (film == null) { return -1; }
+   try { return film.PercentLoaded(); } catch (e) { return -1; }
+}
+
+/* Did the <object> actually attach?  A control that is on the page answers a
+   question about itself; an element that never started answers nothing --
+   which is the difference between "the page could not host the control" and
+   "the control will not play this file". */
+function attached() {
+   if (film == null) { return false; }
    try {
-      if (film != null && typeof film.PercentLoaded == "function") {
-         return film.PercentLoaded();
-      }
-   } catch (e) { }
-   return -1;
+      film.GetVariable("$version");
+      return true;
+   } catch (e) {
+      return false;
+   }
 }
 
 /* A dark rectangle is not a diagnosis.  If the film has not started, say
@@ -183,13 +193,25 @@ function watch() {
                   return;
                } catch (e2) { }
             }
-            note('<b>The Flash control is here, but the film is not loading.</b><br>' +
-                 'It was given:<br><span class="small">' + swfUrl + '</span><br><br>' +
-                 '<span class="small">The file is on disk -- this window found it -- ' +
-                 'so this is the control refusing to play it. Flash Player 11.5 needs ' +
-                 'a film smaller than 4 GB and a plain path; if the game sits in a ' +
-                 'folder with unusual characters, move the whole folder to ' +
-                 'C:\\redball and run Play Red Ball.cmd again.</span>');
+            if (!attached()) {
+               note('<b>This window could not put the Flash control on its page.</b><br>' +
+                    'The control is installed -- this launcher already asked it for its ' +
+                    'version -- but the &lt;object&gt; tag in an HTA window is not ' +
+                    'always allowed to start it.<br><br>' +
+                    '<a href="' + swfUrl + '">Open the film in this window instead</a>' +
+                    '<br><span class="small">or run <b>Play Red Ball.cmd</b> again: its ' +
+                    'first choice is Internet Explorer through COM, which hosts Flash ' +
+                    'natively and does not need this tag at all.</span>');
+            } else {
+               note('<b>The Flash control is here, but the film is not loading.</b><br>' +
+                    'It was given:<br><span class="small">' + swfUrl + '</span><br><br>' +
+                    '<a href="' + swfUrl + '">Try opening the film directly</a>' +
+                    '<br><span class="small">The file is on disk -- this window found it ' +
+                    '-- so this is the control refusing to play it. Flash Player 11.5 ' +
+                    'wants a plain path and a film under 4 GB; if the game sits in a ' +
+                    'folder with unusual characters, move the whole folder to ' +
+                    'C:\\redball and run Play Red Ball.cmd again.</span>');
+            }
          }
       }
    }, 500);

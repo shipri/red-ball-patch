@@ -25,8 +25,11 @@ README = """Red Ball - Tournament Edition
 1. Extract this folder anywhere (Desktop is fine).
 2. Double-click   Play Red Ball.cmd
 
-That is the whole thing: the .cmd starts the Windows HTML Application Host,
-which loads the game's Flash film without needing Internet Explorer to run.
+That is the whole thing.  The .cmd starts Internet Explorer through COM --
+Windows still allows that even though double-clicking iexplore.exe now hands you
+Edge -- and IE hosts the Flash film the way it always did.  If IE cannot be
+created at all, it falls back to the Windows HTML Application Host (mshta.exe),
+which hosts the same control itself.
 
 In the game:
    F2  or  Ctrl+E     the level editor (the levels kept on this computer)
@@ -43,8 +46,9 @@ If nothing opens
 ----------------
 * Windows may refuse to run a file it downloaded.  Right-click
   Play Red Ball.cmd, choose Properties, tick Unblock, then OK.
-* If the window opens dark and empty, the message in it says what the Flash
-  control was given; move the whole folder to C:\\redball and try again.
+* If a dark window appears with a message in it, that message says which of the
+  two it hit: the page could not host the control, or the control would not
+  play the file -- and the file is the one named in it.
 * Edge, Chrome and Firefox cannot run Flash films.  Double-clicking the .swf
   opens Edge, and Edge shows an empty page -- that is the browser, not the game.
 """
