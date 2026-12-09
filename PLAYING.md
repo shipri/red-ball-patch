@@ -31,11 +31,13 @@ the route for four seconds and then steps aside (`report`, top-left, brings it
 back); its buttons reload the film, switch between a maximised and a small
 window, and hand over to Ruffle.
 
-**Filling the window.** The film is given `?scale=exact` by default, which fills
-the window and stretches a window of a different shape; `FILL / FIT` in the
-report bar switches it to `showall`, which keeps the 550×400 shape and leaves the
-spare window black. The film reads that from `loaderInfo.parameters.scale`, and
-the diary records which one it used (`scale: exact fit`).
+**Fitting the window.** The film is given `?scale=showall` by default: it scales
+to the window in **both** directions, keeps its 550×400 shape, and never
+distorts — the spare edge is black, which is the honest way to show a 1.375:1
+picture in a wider window. `FILL / FIT` in the report bar switches it to `exact`,
+which stretches to every edge and distorts a window of a different shape. The
+film reads this from `loaderInfo.parameters.scale` and the diary records which
+one it used (`scale: show all`).
 
 `REGDB_E_CLASSNOTREG` from `New-Object -ComObject InternetExplorer.Application`
 is worth keeping in mind while reading all this: it means the *class* is not
@@ -77,6 +79,27 @@ launcher does not, so the game installs no callbacks, makes no calls into the
 page, and writes one line to the diary instead: `bridge: no page asked`. The
 LocalConnection listener stays, because that is how a standalone copy is handed
 levels.
+
+## `Error #1006`, and why the levels list was empty
+
+`#1006` is *a call on something that is not a function*. `Records.bestOf` had
+
+```actionscript
+var best:int = 0;
+...
+var t:int = best(...);     // a local shadows the method of the same name
+```
+
+A local variable shadows a method of that name inside its own function, so
+`best(...)` was a call on an `int`. Every row of the levels list went down with
+it, and the list is how the editor is reached — which is why LEVEL EDITOR looked
+dead while the editor itself was fine.
+
+The local is `lowest` now and the call says `Records.best(...)`, so nothing can
+shadow it again. On top of that, no single part of a row can take the row down
+any more: the best time, the date and each button are asked for separately, and a
+button that will not draw is replaced by a plain rectangle with the same word and
+the same listener. A row is a row.
 
 ## If a downloaded file will not run
 

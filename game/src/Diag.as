@@ -38,7 +38,7 @@ package
                lines = [];
             }
             lines.push(param1);
-            if(lines.length > 9)
+            if(lines.length > 12)
             {
                lines.shift();
             }

@@ -54,7 +54,12 @@ package
        */
       public static function bestOf(param1:Array) : int
       {
-         var best:int = 0;
+         // The local used to be called `best`, the same name as the method it
+         // calls.  A local shadows a method of that name, so `best(...)` was a
+         // call on an int -- Error #1006, "value is not a function" -- and every
+         // row of the levels list went down with it.  The local is `lowest`
+         // now, and the call names its class so nothing can shadow it again.
+         var lowest:int = 0;
          if(param1 == null)
          {
             return 0;
@@ -62,14 +67,14 @@ package
          var i:int = 0;
          while(i < param1.length)
          {
-            var t:int = best(param1[i] == null ? "" : String(param1[i]));
-            if(t > 0 && (best == 0 || t < best))
+            var t:int = Records.best(param1[i] == null ? "" : String(param1[i]));
+            if(t > 0 && (lowest == 0 || t < lowest))
             {
-               best = t;
+               lowest = t;
             }
             i++;
          }
-         return best;
+         return lowest;
       }
 
       /** The keys a kept level's runs can sit under. */

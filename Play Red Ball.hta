@@ -47,7 +47,7 @@ var full = true;
 /* "exact" fills the window, aspect ratio be damned; "showall" keeps the film's
    550x400 shape and leaves black bars where the window is a different shape.
    The film reads this from ?scale= on its own URL. */
-var scaleMode = "exact";
+var scaleMode = "showall";
 
 function hereFolder() {
    var p = "";
@@ -219,8 +219,8 @@ function toggleScale() {
    putFilm();
    facts();
    message(scaleMode == "exact"
-      ? "The film now fills the window; a window of a different shape stretches it."
-      : "The film keeps its 550x400 shape and the spare window is left black.");
+      ? "FILL: the film stretches to every edge of the window, and a window of a different shape distorts it."
+      : "FIT: the film keeps its 550x400 shape, scales to the window in both directions, and leaves the spare edge black.");
 }
 
 function edgePath() {

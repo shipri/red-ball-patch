@@ -35,6 +35,8 @@ package
       private var armed:String = "";
       private var confirms:int = 0;
       private var byName:Boolean = false;
+      private var bestReported:Boolean = false;
+      private var chipReported:Boolean = false;
 
       public function LevelsScreen(param1:Preloader, param2:EditorScreen = null)
       {
@@ -228,6 +230,15 @@ package
          {
             Diag.fail("probe/when",e2);
          }
+         try
+         {
+            this.chip("probe:chip",10,10,40,"T",0x1B6B36);
+            Diag.note("probe: chip ok");
+         }
+         catch(e3:Error)
+         {
+            Diag.fail("probe/chip",e3);
+         }
       }
 
       /** A row with no dates and no times: what the list needs, nothing more. */
@@ -247,9 +258,9 @@ package
          tag.x = 148;
          tag.y = y + 9;
          this.rows.addChild(tag);
-         this.chip("edit:" + id,308,y + 6,62,"EDIT",0x1B6B36);
-         this.chip("del:" + id,376,y + 6,74,this.armed == id ? "SURE?" : "DELETE",0x3A1E1E);
-         this.chip("code:" + id,456,y + 6,70,"CODE",0x24313C);
+         this.safeChip("edit:" + id,308,y + 6,62,"EDIT",0x1B6B36);
+         this.safeChip("del:" + id,376,y + 6,74,this.armed == id ? "SURE?" : "DELETE",0x3A1E1E);
+         this.safeChip("code:" + id,456,y + 6,70,"CODE",0x24313C);
       }
 
       private function row(param1:int, param2:Object) : void
@@ -276,15 +287,40 @@ package
          idLabel.y = y + 2;
          this.rows.addChild(idLabel);
 
-         var pb:int = Records.bestLevel(param2);
-         var bestLine:String = pb > 0 ? "BEST " + Replay.clock(pb) : "BEST --:--.---";
-         var pbLabel:PixLabel = new PixLabel(bestLine,1,pb > 0 ? Skin.ink(0x9BE86A) : Skin.MUTED);
+         var bestLine:String = "BEST --:--.---";
+         var bestColour:uint = Skin.MUTED;
+         try
+         {
+            var pb:int = Records.bestLevel(param2);
+            if(pb > 0)
+            {
+               bestLine = "BEST " + Replay.clock(pb);
+               bestColour = Skin.ink(0x9BE86A);
+            }
+         }
+         catch(eBest:Error)
+         {
+            if(!this.bestReported)
+            {
+               this.bestReported = true;
+               Diag.fail("levels/best",eBest);
+            }
+         }
+         var pbLabel:PixLabel = new PixLabel(bestLine,1,bestColour);
          pbLabel.x = 22;
          pbLabel.y = y + 16;
          pbLabel.name = "best:" + id;
          this.rows.addChild(pbLabel);
 
-         var whenLines:String = Levels.whenText(Number(param2.mod));
+         var whenLines:String = "?";
+         try
+         {
+            whenLines = Levels.whenText(Number(param2.mod));
+         }
+         catch(eWhen:Error)
+         {
+            whenLines = "?";
+         }
          var when:PixLabel = new PixLabel("SAVED " + whenLines,1,Skin.MUTED);
          when.x = 148;
          when.y = y + 16;
@@ -292,9 +328,55 @@ package
          this.rows.addChild(when);
 
          var isArmed:Boolean = this.armed == id;
-         this.chip("edit:" + id,308,y + 7,62,"EDIT",0x1B6B36);
-         this.chip("del:" + id,376,y + 7,74,isArmed && this.confirms >= 2 ? "REALLY?" : isArmed ? "SURE?" : "DELETE",isArmed ? 0x7A2B25 : 0x3A1E1E);
-         this.chip("code:" + id,456,y + 7,70,"CODE",0x24313C);
+         this.safeChip("edit:" + id,308,y + 7,62,"EDIT",0x1B6B36);
+         this.safeChip("del:" + id,376,y + 7,74,isArmed && this.confirms >= 2 ? "REALLY?" : isArmed ? "SURE?" : "DELETE",isArmed ? 0x7A2B25 : 0x3A1E1E);
+         this.safeChip("code:" + id,456,y + 7,70,"CODE",0x24313C);
+      }
+
+      /** A chip that cannot take the row with it. */
+      private function safeChip(param1:String, param2:Number, param3:Number, param4:Number, param5:String, param6:uint) : void
+      {
+         try
+         {
+            this.chip(param1,param2,param3,param4,param5,param6);
+         }
+         catch(e:Error)
+         {
+            if(!this.chipReported)
+            {
+               this.chipReported = true;
+               Diag.fail("levels/chip",e);
+            }
+            // A row with no buttons is a row nobody can act on, so a chip that
+            // will not draw is replaced by the plainest button that will.
+            try
+            {
+               this.textButton(param1,param2,param3,param4,param5);
+            }
+            catch(e2:Error)
+            {
+            }
+         }
+      }
+
+      /** The last resort for a button: a rectangle, a word, and a listener. */
+      private function textButton(param1:String, param2:Number, param3:Number, param4:Number, param5:String) : void
+      {
+         var s:Sprite = new Sprite();
+         var g:Shape = new Shape();
+         Skin.rect(g.graphics,0,0,param4,20,Skin.BONE);
+         s.addChild(g);
+         var l:PixLabel = new PixLabel(PixelText.fit(param5,Math.max(param4 - 6,10),1),1,Skin.INK,PixLabel.CENTER);
+         l.x = Math.round(param4 / 2);
+         l.centreIn(20);
+         s.addChild(l);
+         s.x = param2;
+         s.y = param3;
+         s.name = param1;
+         s.buttonMode = true;
+         s.mouseChildren = false;
+         s.addEventListener(MouseEvent.CLICK,this.onButton);
+         this.rows.addChild(s);
       }
 
       private function chip(param1:String, param2:Number, param3:Number, param4:Number, param5:String, param6:uint) : void
