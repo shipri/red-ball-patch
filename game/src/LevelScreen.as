@@ -59,7 +59,7 @@ package
          idBox.y = 128;
          addChild(idBox);
 
-         var idLabel:PixLabel = new PixLabel("ID  " + String(this.data.id == null ? "?" : this.data.id).toUpperCase(),1,Skin.INK,PixLabel.CENTER);
+         var idLabel:PixLabel = new PixLabel("LEVEL ID  " + String(this.data.id == null ? "?" : this.data.id),1,Skin.INK,PixLabel.CENTER);
          idLabel.x = W / 2;
          idLabel.y = 128;
          idLabel.centreIn(26);

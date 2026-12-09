@@ -97,11 +97,15 @@ nothing is attempted.
 ## Leaderboard
 
 **PUBLISH** in the editor names a level, sends its code to the board and gets
-back a short **ID** -- five characters, no vowels or look-alike letters, so it
-can be read out loud: `K7QF2`.  That ID is what people share now; the long code
-is still the level itself (it is what a copy keeps, and it is still in the
-editor's **CODE** box to export), but nobody types thirty characters of code
-into a field when they can type five.
+back a **number**: 1 for the first level published, 2 for the next, and up.
+That number is the level's ID, and it is what people share now -- it is short
+enough to say out loud and to type.  The long code is still the level itself
+(it is what a copy keeps, and it is still in the editor's **CODE** box to
+export), but nobody types thirty characters of it into a field when `3` will
+do.  The ID is filed with the level in the editor's own store, so playing that
+level from the editor puts its runs on its board; change the level and it is a
+different level again, and its runs go nowhere but this computer until it is
+published.
 
 **FIND A LEVEL** on the main menu asks for one of those IDs and opens the
 level's card: its name, who made it, its ID, its board (**BOARD**), and **PLAY**,
@@ -110,12 +114,18 @@ Runs are filed under the level's **ID**, so everybody playing a published level
 shares one board and one replay list.  A level that was never published still
 files under its code, which keeps local boards working offline.
 
-This version's boards start clean: `leaderboard/schema.sql` drops `runs` before
-it makes the tables (the keying changed, so no old row would ever be seen
-again).  Paste the file into the database console once, and redeploy
-`leaderboard/worker.js` -- it adds `POST /publish` and `GET /level`, and it
-still takes an ID *or* a code wherever it used to take a code, so old links
-keep working.
+This version's boards start clean: `leaderboard/schema.sql` drops `runs` and
+`levels` before it makes the tables -- boards used to be keyed by a level's
+code and are keyed by its ID now, and levels are numbered from a fresh table,
+so no old row would ever be seen again.  Paste the file into the database
+console once, then redeploy `leaderboard/worker.js`: it adds `POST /publish`
+and `GET /level`, numbers levels as they come in, and still takes an ID *or* a
+code wherever it used to take a code, so old links keep working.  Publishing
+needs that redeploy -- against a worker that has never heard of `/publish`,
+the editor answers "the board did not answer".
+
+The board a level gets is its ID's board: after publishing, the editor plays
+the level it just published, so the run lands on it.
 
 Runs carry a name, a time and the ball's path, so any row can be watched back.
 

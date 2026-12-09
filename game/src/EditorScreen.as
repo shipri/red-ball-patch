@@ -163,6 +163,7 @@ package
             this.levelId = String(rec.id);
             Levels.setCurrent(this.levelId);
             EditorState.fromCode(String(rec.code));
+            Published.useLevel(rec);
          }
          this.buildEntries();
          this.drawChrome();
@@ -2220,6 +2221,7 @@ package
             return;
          }
          Levels.touch(this.levelId,EditorState.toCode());
+         Published.useLevel(Levels.get(this.levelId));
       }
 
       /** Open another of the kept levels: its code becomes the editor's. */
@@ -2235,6 +2237,7 @@ package
          Levels.setCurrent(this.levelId);
          EditorState.fromCode(String(rec.code));
          EditorState.save();
+         Published.useLevel(rec);
          this.rebuild();
          this.updateCamera();
          this.fit();
@@ -2249,6 +2252,9 @@ package
       private function showPublish() : void
       {
          this.closeModal();
+         // what is published is the level as it stands, not the level as it
+         // was when it was last saved
+         this.saveCurrent();
          this.modalIsInput = false;
          this.modal = new Sprite();
          var shade:Shape = new Shape();
@@ -2378,12 +2384,20 @@ package
             }
             if(param1 && param2 != null && param2.id != null)
             {
-               answer.text = PixelText.fit("PUBLISHED -- ID " + String(param2.id).toUpperCase(),W - 116,1);
+               var liveId:String = String(param2.id);
+               Levels.markPublished(self.levelId,liveId);
+               Published.useLevel(Levels.get(self.levelId));
+               answer.text = PixelText.fit("PUBLISHED -- LEVEL ID " + liveId, W - 116,1);
                answer.colourOf = Skin.ink(0x9BE86A);
-               self.statusLeft.text = PixelText.fit("LEVEL IS LIVE AS " + String(param2.id).toUpperCase() + " -- RUNS HERE FILE UNDER THAT ID",W - 16,1);
+               self.statusLeft.text = PixelText.fit("LEVEL IS LIVE AS " + liveId + " -- ANYONE TYPES THAT IN FIND A LEVEL",W - 16,1);
                return;
             }
-            answer.text = PixelText.fit("COULD NOT PUBLISH: " + (param2 == null || param2.error == null ? "NO ANSWER" : String(param2.error).toUpperCase()),W - 116,1);
+            var why:String = param2 == null || param2.error == null ? "NO ANSWER" : String(param2.error).toUpperCase();
+            if(param2 != null && why.indexOf("REACH") >= 0)
+            {
+               why = "NO ANSWER -- THE WORKER NEEDS REDEPLOYING";
+            }
+            answer.text = PixelText.fit("COULD NOT PUBLISH: " + why, W - 116,1);
             answer.colourOf = Skin.ink(0xFF7B72);
          });
       }

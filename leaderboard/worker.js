@@ -86,25 +86,24 @@ function bad(why, status = 400) {
 function cleanLevel(value) {
   if (typeof value !== "string") return null;
   const level = value.trim().toLowerCase();
+  // a published level's ID is a number, and one digit is a level
+  if (/^\d{1,9}$/.test(level)) return level;
   if (level.length < MIN_ID || level.length > MAX_LEVEL) return null;
   if (!/^[0-9a-z]+$/.test(level)) return null;
   return level;
 }
 
-/** A published level's ID: what /publish hands out. */
+/**
+ * A published level's ID: what /publish hands out.  IDs are numbers now -- the
+ * first level published is 1, the next 2 -- so they are short, and saying one
+ * out loud cannot be misheard.  The letters are still taken: a database from
+ * the first cut of this has five-letter IDs in it, and those keep working.
+ */
 function cleanId(value) {
   if (typeof value !== "string") return null;
   const id = value.trim().toLowerCase().replace(/[^0-9a-z]/g, "");
+  if (/^\d{1,9}$/.test(id)) return id;
   if (id.length < MIN_ID || id.length > MAX_ID) return null;
-  return id;
-}
-
-/** The ID alphabet: no lookalikes, and easy to read out loud. */
-const ID_CHARS = "23456789abcdefghjkmnpqrstuvwxyz";
-
-function makeId() {
-  let id = "";
-  for (let i = 0; i < 5; i++) id += ID_CHARS[Math.floor(Math.random() * ID_CHARS.length)];
   return id;
 }
 
@@ -414,8 +413,9 @@ async function publish(request, env) {
   }
   const name = cleanName(body.name == null ? "" : body.name) || "UNTITLED";
   const creator = cleanName(body.creator == null ? "" : body.creator) || "ANON";
+  // a token is not asked for here: a level is not a score, and a player who
+  // has never sent a run can still publish one
   const token = typeof body.token === "string" ? body.token.replace(/[^0-9a-zA-Z]/g, "").slice(0, MAX_TOKEN) : "";
-  if (token.length < 8) return bad("no player token — this game is older than the board");
 
   await ensureColumns(env);
 
@@ -426,23 +426,21 @@ async function publish(request, env) {
     return bad("easy — wait a few seconds", 429);
   }
 
+  // the number comes from the table itself, so two publishes at once cannot
+  // take the same one: SQLite hands out the row id, and it only goes up
   let id = null;
-  for (let tries = 0; tries < 8 && id == null; tries++) {
-    const candidate = makeId();
-    const taken = await env.DB.prepare("SELECT id FROM levels WHERE id = ?").bind(candidate).first();
-    if (taken) continue;
-    try {
-      await env.DB.prepare(
-        "INSERT INTO levels (id, name, creator, code, token, ip, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
-      )
-        .bind(candidate, name, creator, code, token, ip ? ip.slice(0, 64) : null, now)
-        .run();
-      id = candidate;
-    } catch (e) {
-      // that ID raced with another publish; try the next one
-    }
+  try {
+    const res = await env.DB.prepare(
+      "INSERT INTO levels (name, creator, code, token, ip, created_at) VALUES (?, ?, ?, ?, ?, ?)"
+    )
+      .bind(name, creator, code, token, ip ? ip.slice(0, 64) : null, now)
+      .run();
+    const row = res && res.meta ? res.meta.last_row_id : null;
+    id = row == null ? null : String(row);
+  } catch (e) {
+    return bad("the levels table is not ready — paste schema.sql into the database", 503);
   }
-  if (id == null) return bad("could not find a free ID — try again", 503);
+  if (id == null) return bad("the level did not get an ID — try again", 503);
 
   await env.DB.prepare(
     "INSERT INTO throttle (who, at) VALUES (?, ?) ON CONFLICT(who) DO UPDATE SET at = excluded.at"
@@ -480,7 +478,7 @@ async function ensureColumns(env) {
   try {
     await env.DB.prepare(
       "CREATE TABLE IF NOT EXISTS levels (" +
-        "id TEXT PRIMARY KEY, name TEXT NOT NULL, creator TEXT NOT NULL, " +
+        "id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, creator TEXT NOT NULL, " +
         "code TEXT NOT NULL, token TEXT, ip TEXT, created_at INTEGER NOT NULL)"
     ).run();
   } catch (e) {

@@ -48,12 +48,33 @@ package
       public static function fetch(param1:String, param2:Function) : void
       {
          var id:String = param1 == null ? "" : param1.toLowerCase().replace(/[^0-9a-z]/g,"");
-         if(id.length < 3)
+         if(id.length < 1)
          {
-            param2(false,{"error":"an ID is a few letters and digits"});
+            param2(false,{"error":"type the level's ID"});
             return;
          }
          Board.fetch("/level?id=" + encodeURIComponent(id),param2);
+      }
+
+      /** Work out, from a kept level, whether what it holds is published. */
+      public static function useLevel(param1:Object) : void
+      {
+         playingId = "";
+         playingName = "";
+         playingMaker = "";
+         if(param1 == null || param1.pub == null)
+         {
+            return;
+         }
+         var id:String = String(param1.pub);
+         var published:String = param1.pubCode == null ? "" : String(param1.pubCode);
+         if(id.length == 0 || published != EditorState.toCode())
+         {
+            return;
+         }
+         playingId = id;
+         playingName = String(param1.name);
+         playingMaker = Profile.getName();
       }
 
       /** Forget which published level was being played. */

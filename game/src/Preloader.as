@@ -473,7 +473,7 @@ package
          title.y = 120;
          box.addChild(title);
 
-         var hint:PixLabel = new PixLabel("TYPE THE ID OF A PUBLISHED LEVEL",1,Skin.MUTED);
+         var hint:PixLabel = new PixLabel("TYPE THE ID OF A PUBLISHED LEVEL -- A NUMBER, LIKE 3",1,Skin.MUTED);
          hint.x = 93;
          hint.y = 146;
          box.addChild(hint);
@@ -565,11 +565,11 @@ package
          var note:PixLabel = box.getChildByName("searchNote") as PixLabel;
          var id:String = field == null ? "" : field.text;
          id = id.split(" ").join("").toLowerCase();
-         if(id.length < 4)
+         if(id.length < 1)
          {
             if(note != null)
             {
-               note.text = "AN ID IS FOUR OR MORE LETTERS AND NUMBERS";
+               note.text = "TYPE THE LEVEL'S ID -- IT IS A NUMBER, LIKE 3";
                note.colourOf = Skin.ink(0xFF7B72);
             }
             return;
@@ -594,7 +594,12 @@ package
             }
             if(note != null)
             {
-               note.text = param2 != null && param2.error != null ? PixelText.fit("NO LEVEL: " + String(param2.error).toUpperCase(),364,1) : "NO LEVEL WITH THAT ID";
+               var why:String = param2 != null && param2.error != null ? String(param2.error).toUpperCase() : "NO LEVEL WITH THAT ID";
+               if(why.indexOf("REACH") >= 0)
+               {
+                  why = "THE BOARD DID NOT ANSWER";
+               }
+               note.text = PixelText.fit(why,364,1);
                note.colourOf = Skin.ink(0xFF7B72);
             }
          });
@@ -856,7 +861,70 @@ package
          catch(e:Error)
          {
          }
-         addChild(new EditorScreen(this));
+         try
+         {
+            addChild(new EditorScreen(this));
+         }
+         catch(err:Error)
+         {
+            // the editor could not be built: say so on the menu, in words,
+            // instead of leaving a player with a button that does nothing
+            Diag.fail("editor",err);
+            this.showEditorError(err);
+         }
+      }
+
+      /** The editor failed to open: a plate that says why, and a way out. */
+      private function showEditorError(param1:Error) : void
+      {
+         var old:Sprite = this.getChildByName("editorError") as Sprite;
+         if(old != null)
+         {
+            removeChild(old);
+         }
+         var box:Sprite = new Sprite();
+         box.name = "editorError";
+         var shade:Shape = new Shape();
+         shade.graphics.beginFill(0x000000,0.55);
+         shade.graphics.drawRect(0,0,550,400);
+         shade.graphics.endFill();
+         box.addChild(shade);
+         var panel:Shape = new Shape();
+         Skin.plate(panel.graphics,55,130,440,140,16);
+         box.addChild(panel);
+         var title:PixLabel = new PixLabel("THE EDITOR COULD NOT OPEN",2,Skin.INK);
+         title.x = 73;
+         title.y = 142;
+         box.addChild(title);
+         var why:PixLabel = new PixLabel(PixelText.fit(param1 == null ? "NO REASON GIVEN" : param1.message,404,1),1,Skin.MUTED);
+         why.x = 73;
+         why.y = 170;
+         box.addChild(why);
+         var hint:PixLabel = new PixLabel("CTRL+ALT+D SHOWS THE REPORT -- THE MENU STILL WORKS",1,Skin.MUTED);
+         hint.x = 73;
+         hint.y = 186;
+         box.addChild(hint);
+         var ok:Sprite = new Sprite();
+         var okShape:Shape = new Shape();
+         Skin.chip(okShape.graphics,110,26,Skin.PAPER,4);
+         ok.addChild(okShape);
+         var okLabel:PixLabel = new PixLabel("CLOSE",1,Skin.INK,PixLabel.CENTER);
+         okLabel.x = 55;
+         okLabel.centreIn(26);
+         ok.addChild(okLabel);
+         ok.x = 73;
+         ok.y = 222;
+         ok.buttonMode = true;
+         ok.mouseChildren = false;
+         ok.addEventListener(MouseEvent.CLICK,function(param1:MouseEvent):void
+         {
+            if(box.parent != null)
+            {
+               box.parent.removeChild(box);
+            }
+         });
+         box.addChild(ok);
+         addChild(box);
       }
       
       internal function frame2() : *

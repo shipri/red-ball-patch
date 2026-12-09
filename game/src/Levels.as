@@ -56,7 +56,9 @@ package
                   "id": String(r.id == null ? i : r.id),
                   "name": String(r.name == null ? "LEVEL " + (i + 1) : r.name),
                   "code": String(r.code),
-                  "mod": Number(r.mod == null ? 0 : r.mod)
+                  "mod": Number(r.mod == null ? 0 : r.mod),
+                  "pub": String(r.pub == null ? "" : r.pub),
+                  "pubCode": String(r.pubCode == null ? "" : r.pubCode)
                });
             }
             i++;
@@ -154,6 +156,14 @@ package
          {
             if(String(list[i].id) == id)
             {
+               // the level as published is kept beside the level as it is: a
+               // run on what was published goes to its board, and a run on a
+               // level changed since goes nowhere but this computer
+               if(String(list[i].code) != param2 && String(list[i].pubCode) != param2)
+               {
+                  list[i].pub = "";
+                  list[i].pubCode = "";
+               }
                list[i].name = param1;
                list[i].code = param2;
                list[i].mod = new Date().getTime();
@@ -199,6 +209,29 @@ package
          {
             s.data.current = out.length > 0 ? String(out[0].id) : null;
          }
+         Levels.flush(s);
+      }
+
+      /** Remember which number this level was published as. */
+      public static function markPublished(param1:String, param2:String) : void
+      {
+         var s:SharedObject = store();
+         if(s == null)
+         {
+            return;
+         }
+         var list:Array = Levels.raw();
+         var i:int = 0;
+         while(i < list.length)
+         {
+            if(String(list[i].id) == String(param1))
+            {
+               list[i].pub = String(param2);
+               list[i].pubCode = String(list[i].code);
+            }
+            i++;
+         }
+         s.data.levels = list;
          Levels.flush(s);
       }
 

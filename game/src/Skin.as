@@ -178,24 +178,60 @@ package
       {
          var w:Number = param2;
          var h:Number = param3;
+         var light:Boolean = brightness(param4) > 0.72;
          param1.lineStyle(2,INK,1);
-         param1.beginFill(param4,1);
+         param1.beginFill(light ? shade(param4,0.9) : param4,1);
          param1.drawRoundRect(1,1,w - 2,h - 2,param5,param5);
          param1.endFill();
 
-         // the shine: a fat band of light across the top and a softer one on
-         // the left, so a button looks like a painted sticker rather than a
-         // flat rectangle
          param1.lineStyle(0,0,0);
-         param1.beginFill(0xFFFFFF,0.55);
-         param1.drawRoundRect(3,2,w - 6,Math.max(3,(h - 4) * 0.42),param5 * 0.8,param5 * 0.8);
-         param1.endFill();
-         param1.beginFill(0xFFFFFF,0.3);
-         param1.drawRoundRect(4,2.5,Math.max(3,(w - 10) * 0.5),Math.max(2,(h - 5) * 0.24),param5 * 0.6,param5 * 0.6);
-         param1.endFill();
+         if(light)
+         {
+            // a pale button cannot shine with white on white, so it is lit
+            // from the other way round: the colour stays, the lower half is
+            // laid under a shade, and a bright lens sits across the top
+            param1.beginFill(shade(param4,0.86),0.6);
+            param1.drawRoundRect(2,Math.round((h - 2) * 0.52),w - 4,Math.max(3,(h - 4) * 0.46),param5,param5);
+            param1.endFill();
+            param1.beginFill(0xFFFFFF,0.45);
+            param1.drawRoundRect(3,2,w - 6,Math.max(3,(h - 4) * 0.4),param5 * 0.8,param5 * 0.8);
+            param1.endFill();
+            param1.beginFill(0xFFFFFF,0.35);
+            param1.drawRect(4,Math.round((h - 2) * 0.5),w - 8,1);
+            param1.endFill();
+         }
+         else
+         {
+            // the shine: a fat band of light across the top and a softer one on
+            // the left, so a button looks like a painted sticker rather than a
+            // flat rectangle
+            param1.beginFill(0xFFFFFF,0.55);
+            param1.drawRoundRect(3,2,w - 6,Math.max(3,(h - 4) * 0.42),param5 * 0.8,param5 * 0.8);
+            param1.endFill();
+            param1.beginFill(0xFFFFFF,0.3);
+            param1.drawRoundRect(4,2.5,Math.max(3,(w - 10) * 0.5),Math.max(2,(h - 5) * 0.24),param5 * 0.6,param5 * 0.6);
+            param1.endFill();
+         }
       }
 
-      /** A panel: white, rounded, and outlined in ink like the pause screen. */
+      /** How bright a colour is, 0 (black) to 1 (white). */
+      public static function brightness(param1:uint) : Number
+      {
+         var r:Number = (param1 >> 16 & 0xFF) / 255;
+         var g:Number = (param1 >> 8 & 0xFF) / 255;
+         var b:Number = (param1 & 0xFF) / 255;
+         return 0.3 * r + 0.59 * g + 0.11 * b;
+      }
+
+      /** The same colour, taken down towards the ink by `param2` (0..1). */
+      public static function shade(param1:uint, param2:Number) : uint
+      {
+         var r:int = int((param1 >> 16 & 0xFF) * param2);
+         var g:int = int((param1 >> 8 & 0xFF) * param2);
+         var b:int = int((param1 & 0xFF) * param2);
+         return r << 16 | g << 8 | b;
+      }
+
       public static function plate(param1:Graphics, param2:Number, param3:Number, param4:Number, param5:Number, param6:Number = 12, param7:uint = 0, param8:Number = 4) : void
       {
          if(param7 == 0)

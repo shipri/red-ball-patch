@@ -5,16 +5,19 @@
 -- keyed differently and the old rows would never be seen again.  The first
 -- block drops them; paste the whole file into the D1 console once.
 --
--- It is the first statement below, and it is meant to run: paste this file
--- into the database console and the boards start clean.  (IF EXISTS keeps it
--- harmless on a database that never had any runs.)
+-- It is the first statements below, and they are meant to run: paste this
+-- file into the database console and the boards start clean.  (IF EXISTS
+-- keeps them harmless on a database that never had either table.)  Levels go
+-- too, because this cut numbers them 1, 2, 3 ... from a fresh table.
 
 DROP TABLE IF EXISTS runs;
+DROP TABLE IF EXISTS levels;
 
 -- Levels as things with an ID: publishing a level keeps its code under a short
--- ID anybody can type in, and a level's board is filed under that ID.
+-- number anybody can type in -- 1 for the first, 2 for the next -- and a
+-- level's board is filed under that number.
 CREATE TABLE IF NOT EXISTS levels (
-  id         TEXT PRIMARY KEY,
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
   name       TEXT    NOT NULL,
   creator    TEXT    NOT NULL,
   code       TEXT    NOT NULL,
