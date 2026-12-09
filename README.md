@@ -276,6 +276,12 @@ the strip.  **Right-click a button** to pin it: pinned buttons move to the head
 of the bar, in the order they were pinned, behind a thin rule, and stay there
 in the saved `SharedObject`; right-click again to let one go.
 
+The editor is put together in phases -- the store, the catalogue, the chrome,
+the board, the palette, the view, the layout -- and each is wrapped: if one
+throws, it is named in a red strip under the bar (`PART OF THE EDITOR IS
+MISSING: BOARD`) and noted to Diag, and the rest still runs, so a missing
+piece can be reported instead of taking the whole screen down.
+
 **LEVELS** opens the levels kept on this computer, one tab each, with the name
 and the day it last changed.  A tab shows its code and its size, and the row
 under the tabs holds the name field, **EDIT** (open it in the editor), **NEW**

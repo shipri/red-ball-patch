@@ -1,6 +1,7 @@
 package
 {
    import flash.display.DisplayObject;
+   import flash.display.DisplayObjectContainer;
    import flash.display.MovieClip;
    import flash.display.Shape;
    import flash.display.Sprite;
@@ -105,6 +106,7 @@ package
       private var modal:Sprite;
       private var barLayer:Sprite;
       private var levelId:String;
+      private var failedPhase:String;
       private var modalCode:TextField;
       private var modalIsInput:Boolean = false;
       private var modalNote:PixLabel;
@@ -151,30 +153,86 @@ package
       {
          super();
          this.preloader = param1;
+         Diag.note("editor: open");
+         // the editor is built phase by phase, and a phase that throws is
+         // named on the screen rather than left to take the whole screen with
+         // it: a player can then say which part is missing
+         this.phase("store", this.openStoredLevel);
+         this.phase("entries", this.buildEntries);
+         this.phase("chrome", this.drawChrome);
+         this.phase("board", this.buildBoard);
+         this.phase("palette", this.buildPalette);
+         this.phase("view", this.rebuildView);
+         this.phase("layout", this.rebuild);
+         this.phase("camera", this.updateCamera);
+         this.phase("status", this.updateStatus);
+         if(this.failedPhase != null)
+         {
+            this.warnFailed();
+         }
+         addEventListener(Event.ADDED_TO_STAGE,this.onAdded);
+         addEventListener(Event.REMOVED_FROM_STAGE,this.onRemoved);
+      }
+
+      /**
+       * One step of putting the editor together, and what to do if it fails.
+       * A step that throws is remembered by name; the ones after it still run,
+       * so a missing piece is a missing piece and not a dead price of screen.
+       */
+      private function phase(param1:String, param2:Function) : void
+      {
+         if(this.failedPhase != null)
+         {
+            return;
+         }
+         try
+         {
+            param2();
+         }
+         catch(e:Error)
+         {
+            this.failedPhase = param1;
+            Diag.fail("editor/" + param1,e);
+         }
+      }
+
+      /** Say, at the top of the editor, that a part of it is missing. */
+      private function warnFailed() : void
+      {
+         var warn:PixLabel = new PixLabel(PixelText.fit("PART OF THE EDITOR IS MISSING: " + String(this.failedPhase).toUpperCase() + " -- CTRL+ALT+D",W - 16,1),1,0xFFFFFF,PixLabel.CENTER);
+         warn.x = W / 2;
+         warn.y = BAR + 2;
+         warn.name = "editorWarn";
+         this.mount(warn);
+      }
+
+      /** addChild, but a null is a missing piece rather than a thrown error. */
+      private function mount(param1:DisplayObject, param2:DisplayObjectContainer = null) : DisplayObject
+      {
+         if(param1 == null)
+         {
+            Diag.note("editor: a piece came out null");
+            return null;
+         }
+         var into:DisplayObjectContainer = param2 == null ? this : param2;
+         into.addChild(param1);
+         return param1;
+      }
+
+      /** The level this editor is on, from the levels kept on this computer. */
+      private function openStoredLevel() : void
+      {
          EditorState.load();
-         // the editor works on one of the levels kept on this computer
          var rec:Object = Levels.current();
          if(rec == null)
          {
             this.levelId = Levels.put("MY LEVEL",EditorState.toCode());
+            return;
          }
-         else
-         {
-            this.levelId = String(rec.id);
-            Levels.setCurrent(this.levelId);
-            EditorState.fromCode(String(rec.code));
-            Published.useLevel(rec);
-         }
-         this.buildEntries();
-         this.drawChrome();
-         this.buildBoard();
-         this.buildPalette();
-         this.rebuildView();
-         this.rebuild();
-         this.updateCamera();
-         this.updateStatus();
-         addEventListener(Event.ADDED_TO_STAGE,this.onAdded);
-         addEventListener(Event.REMOVED_FROM_STAGE,this.onRemoved);
+         this.levelId = String(rec.id);
+         Levels.setCurrent(this.levelId);
+         EditorState.fromCode(String(rec.code));
+         Published.useLevel(rec);
       }
 
       // ---- the catalogue ----------------------------------------------------
@@ -236,17 +294,17 @@ package
          this.chrome.graphics.beginFill(Skin.of(0x0E141A));
          this.chrome.graphics.drawRect(0,STATUS_Y,W,H - STATUS_Y);
          this.chrome.graphics.endFill();
-         addChild(this.chrome);
+         this.mount(this.chrome);
 
          var line:Shape = new Shape();
          line.graphics.beginFill(Skin.of(0x22303C));
          line.graphics.drawRect(0,BAR - 1,W,1);
          line.graphics.drawRect(0,STATUS_Y,W,1);
          line.graphics.drawRect(PAL_W,BAR,1,STATUS_Y - BAR);
-         addChild(line);
+         this.mount(line);
 
          this.barLayer = new Sprite();
-         addChild(this.barLayer);
+         this.mount(this.barLayer);
          this.buildBar();
 
          // the line that says what is under the ball, in the middle of the
@@ -255,13 +313,13 @@ package
          this.statusLeft.x = W / 2;
          this.statusLeft.y = STATUS_Y + 3;
          this.statusLeft.name = "statusL";
-         addChild(this.statusLeft);
+         this.mount(this.statusLeft);
 
          this.statusRight = new PixLabel("",1,Skin.ink(0x7F8F9C),PixLabel.RIGHT);
          this.statusRight.x = W - 4;
          this.statusRight.y = STATUS_Y + 3;
          this.statusRight.name = "statusR";
-         addChild(this.statusRight);
+         this.mount(this.statusRight);
 
          this.buildPartPanel();
       }
@@ -470,11 +528,11 @@ package
          this.statusHint.x = W / 2;
          this.statusHint.y = STATUS_Y + 18;
          this.statusHint.name = "statusHint";
-         addChild(this.statusHint);
+         this.mount(this.statusHint);
 
          this.partLayer = new Sprite();
          this.partLayer.name = "partLayer";
-         addChild(this.partLayer);
+         this.mount(this.partLayer);
 
          // sized by the longest word each chip can carry, not the one it starts with
          var chips:Array = [["kill","KILL"],["anchor","ANCHOR"],["side","SIDE"],["up","UP"],["speed","FAST"],["less","-"],["dist","999 PX"],["more","+"],["close","X"]];
@@ -881,10 +939,10 @@ package
          this.board.name = "board";
          this.board.x = this.canvasX;
          this.board.y = this.canvasY;
-         addChild(this.board);
+         this.mount(this.board);
 
          this.maskShape = new Shape();
-         addChild(this.maskShape);
+         this.mount(this.maskShape);
          this.board.mask = this.maskShape;
 
          this.grid = new Shape();
@@ -905,11 +963,11 @@ package
          this.board.addChild(this.trackShape);
 
          this.hover = new Shape();
-         addChild(this.hover);
+         this.mount(this.hover);
 
          this.selShape = new Shape();
          this.selShape.name = "selShape";
-         addChild(this.selShape);
+         this.mount(this.selShape);
 
          this.board.mouseEnabled = false;
          this.board.mouseChildren = false;
@@ -927,7 +985,7 @@ package
       {
          this.palette = new Sprite();
          this.palette.name = "palette";
-         addChild(this.palette);
+         this.mount(this.palette);
 
          this.chipLayer = new Sprite();
          this.palette.addChild(this.chipLayer);
