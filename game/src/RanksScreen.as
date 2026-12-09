@@ -18,8 +18,12 @@ package
       private static const W:int = 550;
       private static const H:int = 400;
       private static const ROWS:int = 10;
-      private static const ROW_Y:int = 52;
+      private static const TITLE_H:int = 42;
+      private static const PLATE_Y:int = 44;
+      private static const ROW_Y:int = 68;
       private static const ROW_H:int = 22;
+      private static const BUTTON_Y:int = 352;
+      private static const BUTTON_H:int = 26;
 
       private var hostWatch:Function;
       private var hostRace:Function;
@@ -30,7 +34,7 @@ package
       private var code:String = "";
       private var rows:Sprite;
       private var status:PixLabel;
-      private static const STATUS_Y:Number = 320;
+      private static const STATUS_Y:Number = 296;
       private var busy:Boolean = false;
       private var wipeArmed:Boolean = false;
       private var wipeButton:Sprite;
@@ -57,37 +61,37 @@ package
       private function draw() : void
       {
          var bg:Shape = new Shape();
-         bg.graphics.beginFill(Skin.of(0x0A0E12));
-         bg.graphics.drawRect(0,0,W,H);
-         bg.graphics.endFill();
-         bg.graphics.beginFill(Skin.of(0x121A21));
-         bg.graphics.drawRect(0,0,W,34);
-         bg.graphics.endFill();
-         bg.graphics.beginFill(Skin.of(0x22303C));
-         bg.graphics.drawRect(0,33,W,1);
-         bg.graphics.endFill();
+         Skin.rect(bg.graphics,0,0,W,H,Skin.SKY);
+         Skin.rect(bg.graphics,0,0,W,TITLE_H - 2,Skin.PAPER);
+         Skin.rule(bg.graphics,0,TITLE_H - 2,W,Skin.INK,2);
          addChild(bg);
 
          // the runs sit on paper, the way the pause screen sits on the level
          var paper:Shape = new Shape();
-         Skin.plate(paper.graphics,4,38,W - 8,H - 46,14);
+         Skin.plate(paper.graphics,4,PLATE_Y,W - 8,H - PLATE_Y - 8,14);
          addChild(paper);
 
-         var title:PixLabel = new PixLabel("FASTEST RUNS",2,Skin.ink(0xF2F6F8));
-         title.x = 8;
-         title.y = 8;
+         var title:PixLabel = new PixLabel("FASTEST RUNS",2,Skin.INK);
+         title.x = 14;
+         title.y = 0;
+         title.centreIn(TITLE_H - 2);
          addChild(title);
 
-         var me:String = Profile.hasName() ? Profile.filedName().toUpperCase() : "UNSET -- NAME ON THE MENU";
-         var who:PixLabel = new PixLabel(PixelText.fit(this.noteText.length > 0 ? this.noteText : "YOU ARE " + me,200,1),1,0x7F8F9C);
-         who.x = 130;
-         who.y = 13;
+         var me:String = Profile.hasName() ? Profile.filedName().toUpperCase() : "NO NAME -- SET ONE ON THE MENU";
+         var who:PixLabel = new PixLabel(PixelText.fit(this.noteText.length > 0 ? this.noteText : "YOU ARE " + me,330,1),1,Skin.MUTED,PixLabel.RIGHT);
+         who.x = W - 14;
+         who.y = 0;
+         who.centreIn(TITLE_H - 2);
          addChild(who);
 
-         var codeLine:PixLabel = new PixLabel(PixelText.fit("LEVEL " + this.code.toUpperCase(),W - 16,1),1,0x4F6A7A);
-         codeLine.x = 8;
-         codeLine.y = 38;
+         var codeLine:PixLabel = new PixLabel(PixelText.fit("LEVEL " + this.code.toUpperCase(),480,1),1,Skin.MUTED);
+         codeLine.x = 18;
+         codeLine.y = PLATE_Y + 5;
          addChild(codeLine);
+
+         var rule:Shape = new Shape();
+         Skin.rule(rule.graphics,16,PLATE_Y + 22,W - 32,Skin.INK,1);
+         addChild(rule);
 
          this.rows = new Sprite();
          this.rows.name = "rankRows";
@@ -95,18 +99,18 @@ package
 
          this.status = this.makeStatus("");
 
-         this.button("refresh",8,368,90,20,"REFRESH",0x1E2A33);
-         this.wipeButton = this.button("wipe",106,368,120,20,"WIPE MY RUNS",0x3A1E1E);
-         this.button("many",234,368,150,20,"WATCH PICKED (0)",0x1B5B7A);
-         this.button("close",W - 98,368,90,20,"CLOSE",0x1E2A33);
+         this.button("refresh",14,BUTTON_Y,104,BUTTON_H,"REFRESH",0x1E2A33);
+         this.wipeButton = this.button("wipe",124,BUTTON_Y,146,BUTTON_H,"WIPE MY RUNS",0x3A1E1E);
+         this.button("many",276,BUTTON_Y,160,BUTTON_H,"WATCH PICKED (0)",0x1B5B7A);
+         this.button("close",442,BUTTON_Y,94,BUTTON_H,"CLOSE",0x1E2A33);
       }
 
       /** The line under the list, and the one thing on it that changes. */
       public function makeStatus(param1:String) : PixLabel
       {
-         var label:PixLabel = new PixLabel(param1,1,Skin.ink(0xFFC24A));
+         var label:PixLabel = new PixLabel(PixelText.fit(param1,506,1),1,Skin.MUTED);
          label.name = "rankStatus";
-         label.x = 8;
+         label.x = 18;
          label.y = STATUS_Y;
          addChild(label);
          return label;
@@ -138,7 +142,7 @@ package
          s.addChild(g);
          var l:PixLabel = new PixLabel(param6,1,Skin.ink(0xE8EEF2),PixLabel.CENTER);
          l.x = Math.round(param4 / 2);
-         l.y = Math.round((param5 - 7) / 2);
+         l.centreIn(param5);
          l.name = "label";
          s.addChild(l);
          s.x = param2;
@@ -201,7 +205,7 @@ package
 
       private function refreshPicked() : void
       {
-         this.label("many","WATCH PICKED (" + this.pickedCount() + ")",this.pickedCount() > 0 ? 0xE8EEF2 : 0x7F8F9C,75);
+         this.label("many","WATCH PICKED (" + this.pickedCount() + ")",this.pickedCount() > 0 ? 0xE8EEF2 : 0x7F8F9C,80);
       }
 
       private function show(param1:Array) : void
@@ -228,17 +232,17 @@ package
       private function row(param1:int, param2:int, param3:String, param4:int, param5:Boolean) : void
       {
          var y:Number = ROW_Y + param1 * ROW_H;
+         var tall:Number = ROW_H - 2;
          var on:Boolean = Boolean(this.picked[param2]);
+
          var bg:Shape = new Shape();
-         bg.graphics.beginFill(on ? 0x1E3A46 : (param5 ? 0x14251F : (param1 % 2 == 0 ? 0x121A21 : 0x0E151B)));
-         bg.graphics.drawRect(6,y,W - 12,ROW_H - 2);
-         bg.graphics.endFill();
+         Skin.rect(bg.graphics,14,y,W - 28,tall,on ? Skin.PICK : (param5 ? Skin.MINE : (param1 % 2 == 0 ? Skin.PAPER : 0xF3EFE3)));
          this.rows.addChild(bg);
 
          // the row itself is the picker: click anywhere on it to add the run
          var pick:Sprite = new Sprite();
-         pick.graphics.beginFill(Skin.of(0xFFFFFF),0.001);
-         pick.graphics.drawRect(6,y,W - 152,ROW_H - 2);
+         pick.graphics.beginFill(0xFFFFFF,0.001);
+         pick.graphics.drawRect(14,y,330,tall);
          pick.graphics.endFill();
          pick.x = 0;
          pick.y = 0;
@@ -249,30 +253,34 @@ package
 
          if(on)
          {
-            var tick:PixLabel = new PixLabel("+",1,Skin.ink(0x7FD4FF));
-            tick.x = 8;
-            tick.y = y + 6;
+            var tick:PixLabel = new PixLabel("+",1,Skin.ink(0x1B5FA8));
+            tick.x = 20;
+            tick.y = y;
+            tick.centreIn(tall);
             tick.name = "tick";
             this.rows.addChild(tick);
          }
 
-         var rank:PixLabel = new PixLabel(String(param1 + 1),1,param5 ? 0x9BE86A : 0x7F8F9C,PixLabel.RIGHT);
-         rank.x = 26;
-         rank.y = y + 6;
+         var rank:PixLabel = new PixLabel(String(param1 + 1),1,Skin.MUTED,PixLabel.RIGHT);
+         rank.x = 44;
+         rank.y = y;
+         rank.centreIn(tall);
          this.rows.addChild(rank);
 
-         var name:PixLabel = new PixLabel(PixelText.fit(param3,180,1),1,param5 ? 0xE8F6EC : 0xE0E6EC);
-         name.x = 36;
-         name.y = y + 6;
+         var name:PixLabel = new PixLabel(PixelText.fit(param3.toUpperCase(),180,1),1,Skin.INK);
+         name.x = 52;
+         name.y = y;
+         name.centreIn(tall);
          this.rows.addChild(name);
 
-         var time:PixLabel = new PixLabel(Replay.clock(param4),1,0x9FC7D8,PixLabel.RIGHT);
-         time.x = 330;
-         time.y = y + 6;
+         var time:PixLabel = new PixLabel(Replay.clock(param4),1,Skin.INK,PixLabel.RIGHT);
+         time.x = 344;
+         time.y = y;
+         time.centreIn(tall);
          this.rows.addChild(time);
 
-         this.rowButton("watch:" + param2,"WATCH",344,y + 2,52,0x1B5B7A);
-         this.rowButton("race:" + param2,"RACE",400,y + 2,44,0x3A2E1E);
+         this.rowButton("watch:" + param2,"WATCH",352,y + 2,66,0x1B5B7A);
+         this.rowButton("race:" + param2,"RACE",424,y + 2,58,0x3A2E1E);
       }
 
       private function rowButton(param1:String, param2:String, param3:Number, param4:Number, param5:Number, param6:uint) : void
@@ -281,9 +289,9 @@ package
          var g:Shape = new Shape();
          Skin.chip(g.graphics,param5,16,Skin.of(param6),3);
          s.addChild(g);
-         var l:PixLabel = new PixLabel(param2,1,Skin.ink(0xE8EEF2),PixLabel.CENTER);
+         var l:PixLabel = new PixLabel(param2,1,Skin.INK,PixLabel.CENTER);
          l.x = Math.round(param5 / 2);
-         l.y = 5;
+         l.centreIn(16);
          l.name = "label";
          s.addChild(l);
          s.x = param3;
@@ -405,9 +413,10 @@ package
          {
             s.removeChild(old);
          }
-         var fresh:PixLabel = new PixLabel(PixelText.fit(param2.toUpperCase(),100,1),1,param3,PixLabel.CENTER);
+         var fresh:PixLabel = new PixLabel(PixelText.fit(param2.toUpperCase(),100,1),1,Skin.ink(param3),PixLabel.CENTER);
          fresh.x = param4;
-         fresh.y = 7;
+         fresh.y = 0;
+         fresh.centreIn(BUTTON_H);
          fresh.name = "label";
          s.addChild(fresh);
       }

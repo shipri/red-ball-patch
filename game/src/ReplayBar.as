@@ -168,7 +168,7 @@ package
          s.addChild(g);
          var l:PixLabel = new PixLabel(param6,1,Skin.ink(0xE8EEF2),PixLabel.CENTER);
          l.x = Math.round(param4 / 2);
-         l.y = Math.round((param5 - 7) / 2);
+         l.centreIn(param5);
          l.name = "label";
          s.addChild(l);
          s.x = param2;

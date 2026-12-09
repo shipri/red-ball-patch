@@ -80,6 +80,38 @@ package
          this.place();
       }
 
+      /** How wide the line came out, for sizing a button around it. */
+      public function get lineWidth() : Number
+      {
+         var w:Number = this.field.textWidth;
+         if(isNaN(w) || w <= 0)
+         {
+            w = PixelText.measure(this.label,this.pixelScale);
+         }
+         return w;
+      }
+
+      /** How tall the line came out, for centring it in a box. */
+      public function get lineHeight() : Number
+      {
+         var h:Number = this.field.height;
+         if(isNaN(h) || h <= 0)
+         {
+            h = Math.round(CAPTION * this.pixelScale) + 3;
+         }
+         return h;
+      }
+
+      /**
+       * Sit the line in the middle of a box `param1` tall whose top is this
+       * label's y -- buttons do this rather than guess at a font's metrical
+       * depth, which is what left text hanging off the bottom of them.
+       */
+      public function centreIn(param1:Number) : void
+      {
+         this.field.y = Math.round((param1 - this.lineHeight) / 2);
+      }
+
       /** The face the game uses, at the size a caption wants. */
       public function format() : TextFormat
       {

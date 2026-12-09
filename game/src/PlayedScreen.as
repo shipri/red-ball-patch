@@ -18,6 +18,10 @@ package
       private static const H:int = 400;
       private static const ROWS:int = 9;
       private static const ROW_H:int = 28;
+      private static const TITLE_H:int = 42;
+      private static const PLATE_Y:int = 44;
+      private static const BUTTON_Y:int = 352;
+      private static const BUTTON_H:int = 26;
 
       private var preloader:Preloader;
       private var rows:Sprite;
@@ -35,29 +39,25 @@ package
       private function draw() : void
       {
          var bg:Shape = new Shape();
-         bg.graphics.beginFill(Skin.of(0x0A0E12));
-         bg.graphics.drawRect(0,0,W,H);
-         bg.graphics.endFill();
-         bg.graphics.beginFill(Skin.of(0x121A21));
-         bg.graphics.drawRect(0,0,W,34);
-         bg.graphics.endFill();
-         bg.graphics.beginFill(Skin.of(0x22303C));
-         bg.graphics.drawRect(0,33,W,1);
-         bg.graphics.endFill();
+         Skin.rect(bg.graphics,0,0,W,H,Skin.SKY);
+         Skin.rect(bg.graphics,0,0,W,TITLE_H - 2,Skin.PAPER);
+         Skin.rule(bg.graphics,0,TITLE_H - 2,W,Skin.INK,2);
          addChild(bg);
 
          var paper:Shape = new Shape();
-         Skin.plate(paper.graphics,4,38,W - 8,H - 46,14);
+         Skin.plate(paper.graphics,4,PLATE_Y,W - 8,H - PLATE_Y - 8,14);
          addChild(paper);
 
-         var title:PixLabel = new PixLabel("LEVELS YOU HAVE PLAYED",2,Skin.ink(0xF2F6F8));
-         title.x = 8;
-         title.y = 8;
+         var title:PixLabel = new PixLabel("LEVELS YOU HAVE PLAYED",2,Skin.INK);
+         title.x = 14;
+         title.y = 0;
+         title.centreIn(TITLE_H - 2);
          addChild(title);
 
-         var hint:PixLabel = new PixLabel("PLAY IT AGAIN, OPEN ITS BOARD, OR TAKE IT OFF THE LIST",1,Skin.ink(0x7F8F9C));
-         hint.x = 250;
-         hint.y = 15;
+         var hint:PixLabel = new PixLabel(PixelText.fit("PLAY IT AGAIN, OPEN ITS BOARD, OR TAKE IT OFF THE LIST",232,1),1,Skin.MUTED,PixLabel.RIGHT);
+         hint.x = W - 14;
+         hint.y = 0;
+         hint.centreIn(TITLE_H - 2);
          addChild(hint);
 
          this.rows = new Sprite();
@@ -65,15 +65,16 @@ package
          addChild(this.rows);
 
          this.status = this.makeStatus("");
-         this.button("close",W - 98,368,90,20,"CLOSE",0x1E2A33,"label");
+
+         this.button("close",442,BUTTON_Y,94,BUTTON_H,"CLOSE",0x1E2A33,"label");
       }
 
       private function makeStatus(param1:String) : PixLabel
       {
-         var label:PixLabel = new PixLabel(param1,1,Skin.ink(0xFFC24A));
+         var label:PixLabel = new PixLabel(PixelText.fit(param1,506,1),1,Skin.MUTED);
          label.name = "playedStatus";
-         label.x = 8;
-         label.y = 336;
+         label.x = 18;
+         label.y = 324;
          addChild(label);
          return label;
       }
@@ -95,7 +96,7 @@ package
          s.addChild(g);
          var l:PixLabel = new PixLabel(PixelText.fit(param6,param4 - 6,1),1,Skin.ink(0xE8EEF2),PixLabel.CENTER);
          l.x = Math.round(param4 / 2);
-         l.y = Math.round((param5 - 7) / 2);
+         l.centreIn(param5);
          l.name = "label";
          s.addChild(l);
          s.x = param2;
@@ -132,27 +133,28 @@ package
 
       private function row(param1:int, param2:String) : void
       {
-         var y:Number = 44 + param1 * ROW_H;
+         var y:Number = PLATE_Y + 12 + param1 * ROW_H;
+         var tall:Number = ROW_H - 4;
          var bg:Shape = new Shape();
-         bg.graphics.beginFill(param1 % 2 == 0 ? 0x121A21 : 0x0E151B);
-         bg.graphics.drawRect(6,y,W - 12,ROW_H - 2);
-         bg.graphics.endFill();
+         Skin.rect(bg.graphics,14,y,W - 28,tall,param1 % 2 == 0 ? Skin.PAPER : 0xF3EFE3);
          this.rows.addChild(bg);
 
          var pb:int = Records.best(param2);
-         var name:PixLabel = new PixLabel(PixelText.fit(param2.toUpperCase(),240,1),1,Skin.ink(0xE0E6EC));
-         name.x = 14;
-         name.y = y + 8;
+         var name:PixLabel = new PixLabel(PixelText.fit(param2.toUpperCase(),190,1),1,Skin.INK);
+         name.x = 22;
+         name.y = y;
+         name.centreIn(tall);
          this.rows.addChild(name);
 
-         var time:PixLabel = new PixLabel(pb > 0 ? Replay.clock(pb) : "--:--.---",1,pb > 0 ? 0x9FC7D8 : 0x4F6A7A,PixLabel.RIGHT);
-         time.x = 320;
-         time.y = y + 8;
+         var time:PixLabel = new PixLabel(pb > 0 ? Replay.clock(pb) : "--:--.---",1,pb > 0 ? Skin.INK : Skin.MUTED,PixLabel.RIGHT);
+         time.x = 268;
+         time.y = y;
+         time.centreIn(tall);
          this.rows.addChild(time);
 
-         this.chip("play:" + param2,332,y + 5,44,"PLAY",0x1B5B7A);
-         this.chip("board:" + param2,382,y + 5,58,"BOARD",0x24313C);
-         this.chip("del:" + param2,446,y + 5,54,this.isArmed(param2) ? "SURE?" : "DELETE",this.isArmed(param2) ? 0x7A2B25 : 0x3A1E1E);
+         this.chip("play:" + param2,280,y + 5,56,"PLAY",0x1B5B7A);
+         this.chip("board:" + param2,344,y + 5,66,"BOARD",0x24313C);
+         this.chip("del:" + param2,418,y + 5,86,this.isArmed(param2) ? "SURE?" : "DELETE",this.isArmed(param2) ? 0x7A2B25 : 0x3A1E1E);
       }
 
       private function isArmed(param1:String) : Boolean
@@ -164,13 +166,11 @@ package
       {
          var s:Sprite = new Sprite();
          var g:Shape = new Shape();
-         g.graphics.beginFill(param6);
-         g.graphics.drawRect(0,0,param4,18);
-         g.graphics.endFill();
+         Skin.chip(g.graphics,param4,18,Skin.of(param6),3);
          s.addChild(g);
-         var l:PixLabel = new PixLabel(PixelText.fit(param5,param4 - 4,1),1,Skin.ink(0xE8EEF2),PixLabel.CENTER);
+         var l:PixLabel = new PixLabel(PixelText.fit(param5,param4 - 10,1),1,Skin.INK,PixLabel.CENTER);
          l.x = Math.round(param4 / 2);
-         l.y = 6;
+         l.centreIn(18);
          l.name = "label";
          s.addChild(l);
          s.x = param2;

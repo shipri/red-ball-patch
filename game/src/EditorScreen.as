@@ -42,12 +42,12 @@ package
       private static const H:int = 400;
       private static const BAR:int = 20;
       private static const PAL_W:int = 122;
-      private static const STATUS_Y:int = 344;
+      private static const STATUS_Y:int = 338;
       private static const ROW_H:int = 20;
       private static const ROWS:int = 13;
       private static const PAL_TOP:int = 66;
       private static const CHIP_H:int = 16;
-      private static const CHIP_Y:int = STATUS_Y + 28;
+      private static const CHIP_Y:int = STATUS_Y + 36;
       private static const GRID:int = 10;
       private static const STEP:Number = 15;
 
@@ -230,35 +230,53 @@ package
          line.graphics.drawRect(PAL_W,BAR,1,STATUS_Y - BAR);
          addChild(line);
 
-         var title:PixLabel = new PixLabel("EDITOR",1,Skin.ink(0xF2F6F8));
-         title.x = 5;
-         title.y = 7;
+         var title:PixLabel = new PixLabel("EDITOR",1,Skin.INK);
+         title.x = 6;
+         title.y = 0;
+         title.centreIn(BAR);
          addChild(title);
 
-         this.addButton("zoomout",52,3,14,14,"-",0x1E2A33);
-         this.addButton("fit",68,3,24,14,"FIT",0x1E2A33);
-         this.addButton("zoomin",94,3,14,14,"+",0x1E2A33);
-         this.toolButton = this.addButton("tool",112,3,42,14,"PLACE",0x1E2A33);
-         this.addButton("pal",158,3,28,14,"PAL",0x1E2A33);
-         this.snapButton = this.addButton("snap",190,3,34,14,"SNAP",0x1E2A33);
-         this.addButton("undo",228,3,32,14,"UNDO",0x1E2A33);
-         this.addButton("redo",264,3,32,14,"REDO",0x1E2A33);
-         this.addButton("play",300,3,34,14,"PLAY",0x1B6B36);
-         this.addButton("save",338,3,34,14,"SAVE",0x1E2A33);
-         this.addButton("load",376,3,34,14,"LOAD",0x1E2A33);
-         this.addButton("clear",414,3,26,14,"CLR",0x5A2A2A);
-         this.addButton("exit",444,3,32,14,"EXIT",0x1E2A33);
-         this.addButton("ranks",480,3,42,14,"RANKS",0x24313C);
+         // the bar is laid out by what each button says rather than by numbers
+         // written for a block lettering that was narrower than this one
+         var specs:Array = [
+            ["zoomout","-",0x1E2A33],["fit","FIT",0x1E2A33],["zoomin","+",0x1E2A33],
+            ["tool","PLACE",0x1E2A33],["pal","PAL",0x1E2A33],["snap","SNAP",0x1E2A33],
+            ["undo","UNDO",0x1E2A33],["redo","REDO",0x1E2A33],["play","PLAY",0x1B6B36],
+            ["save","SAVE",0x1E2A33],["load","LOAD",0x1E2A33],["clear","CLR",0x5A2A2A],
+            ["exit","EXIT",0x1E2A33],["ranks","RANKS",0x24313C]
+         ];
+         var at:Number = 58;
+         var k:int = 0;
+         while(k < specs.length)
+         {
+            var spec:Array = specs[k];
+            var word:String = String(spec[1]);
+            var wide:Number = 12 + Math.ceil(word.length * 5.2);
+            if(spec[0] == "tool")
+            {
+               this.toolButton = this.addButton(spec[0],at,2,wide,16,word,spec[2]);
+            }
+            else if(spec[0] == "snap")
+            {
+               this.snapButton = this.addButton(spec[0],at,2,wide,16,word,spec[2]);
+            }
+            else
+            {
+               this.addButton(spec[0],at,2,wide,16,word,spec[2]);
+            }
+            at += wide + 3;
+            k++;
+         }
 
          this.statusLeft = new PixLabel("",1,Skin.ink(0xE0E6EC));
          this.statusLeft.x = 4;
-         this.statusLeft.y = STATUS_Y + 4;
+         this.statusLeft.y = STATUS_Y + 3;
          this.statusLeft.name = "statusL";
          addChild(this.statusLeft);
 
          this.statusRight = new PixLabel("",1,Skin.ink(0x7F8F9C),PixLabel.RIGHT);
          this.statusRight.x = W - 4;
-         this.statusRight.y = STATUS_Y + 4;
+         this.statusRight.y = STATUS_Y + 3;
          this.statusRight.name = "statusR";
          addChild(this.statusRight);
 
@@ -275,7 +293,7 @@ package
       {
          this.statusHint = new PixLabel("",1,Skin.ink(0x62808F));
          this.statusHint.x = 4;
-         this.statusHint.y = STATUS_Y + 15;
+         this.statusHint.y = STATUS_Y + 18;
          this.statusHint.name = "statusHint";
          addChild(this.statusHint);
 
@@ -738,7 +756,7 @@ package
          var i:int = 0;
          while(i < 6)
          {
-            var chip:Sprite = this.button("c:" + i,4 + (i % 3) * 40,22 + int(i / 3) * 13,36,11,String(CAT_SHORT[i]),0x16212A);
+            var chip:Sprite = this.button("c:" + i,4 + (i % 3) * 40,24 + int(i / 3) * 14,36,12,String(CAT_SHORT[i]),0x16212A);
             this.chipLayer.addChild(chip);
             var dot:Shape = new Shape();
             dot.graphics.beginFill(uint(CAT_COLOURS[i]));
@@ -761,9 +779,9 @@ package
          this.searchBox.border = true;
          this.searchBox.borderColor = 0x2E4453;
          this.searchBox.x = 4;
-         this.searchBox.y = 49;
+         this.searchBox.y = 54;
          this.searchBox.width = PAL_W - 8;
-         this.searchBox.height = 13;
+         this.searchBox.height = 14;
          this.searchBox.type = TextFieldType.INPUT;
          this.searchBox.text = "";
          this.searchBox.name = "search";
@@ -812,7 +830,7 @@ package
          s.addChild(g);
          var l:PixLabel = new PixLabel(param6,1,Skin.ink(0xE8EEF2),PixLabel.CENTER);
          l.x = Math.round(param4 / 2);
-         l.y = Math.round((param5 - 7) / 2);
+         l.centreIn(param5);
          l.name = "label";
          s.addChild(l);
          s.x = param2;
@@ -1095,9 +1113,10 @@ package
          }
 
          var name:String = e.special != null ? (e.special == "start" ? "BALL START" : "EXIT") : String(EditorBlocks.ALL[int(e.block)].n);
-         var l:PixLabel = new PixLabel(PixelText.fit(name,80,1),1,0xE8EEF2);
+         var l:PixLabel = new PixLabel(PixelText.fit(name,74,1),1,Skin.INK);
          l.x = 42;
-         l.y = param2 + 8;
+         l.y = param2;
+         l.centreIn(ROW_H);
          row.addChild(l);
 
          row.name = String(param1);

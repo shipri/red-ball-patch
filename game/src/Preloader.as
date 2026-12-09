@@ -390,17 +390,14 @@ package
       {
          var btn:Sprite = new Sprite();
          var panel:Shape = new Shape();
-         Skin.chip(panel.graphics,132,24,Skin.PAPER,4);
-         panel.graphics.beginFill(0x4FC3F7);
-         panel.graphics.drawRect(0,0,3,24);
-         panel.graphics.endFill();
+         Skin.chip(panel.graphics,132,26,Skin.PAPER,4);
          btn.addChild(panel);
-         var label:PixLabel = new PixLabel("LEVEL EDITOR",1,Skin.ink(0xE8EEF2),PixLabel.CENTER);
-         label.x = 68;
-         label.y = 9;
+         var label:PixLabel = new PixLabel("LEVEL EDITOR",1,Skin.INK,PixLabel.CENTER);
+         label.x = 66;
+         label.centreIn(26);
          btn.addChild(label);
          btn.x = 252;
-         btn.y = 360;
+         btn.y = 359;
          btn.name = "editorButton";
          btn.buttonMode = true;
          btn.mouseChildren = false;
@@ -414,14 +411,11 @@ package
       {
          var btn:Sprite = new Sprite();
          var panel:Shape = new Shape();
-         Skin.chip(panel.graphics,132,24,Skin.PAPER,4);
-         panel.graphics.beginFill(0x9BE86A);
-         panel.graphics.drawRect(0,0,3,24);
-         panel.graphics.endFill();
+         Skin.chip(panel.graphics,132,26,Skin.PAPER,4);
          btn.addChild(panel);
-         var label:PixLabel = new PixLabel(PixelText.fit(this.nameButtonText(),124,1),1,Skin.ink(0xE8EEF2),PixLabel.CENTER);
-         label.x = 68;
-         label.y = 9;
+         var label:PixLabel = new PixLabel(PixelText.fit(this.nameButtonText(),118,1),1,Skin.INK,PixLabel.CENTER);
+         label.x = 66;
+         label.centreIn(26);
          label.name = "label";
          btn.addChild(label);
          btn.x = 394;
@@ -438,18 +432,15 @@ package
       {
          var btn:Sprite = new Sprite();
          var panel:Shape = new Shape();
-         Skin.chip(panel.graphics,132,24,Skin.PAPER,4);
-         panel.graphics.beginFill(0x4FC3F7);
-         panel.graphics.drawRect(0,0,3,24);
-         panel.graphics.endFill();
+         Skin.chip(panel.graphics,132,26,Skin.PAPER,4);
          btn.addChild(panel);
-         var label:PixLabel = new PixLabel(PixelText.fit("PLAYED LEVELS",124,1),1,Skin.ink(0xE8EEF2),PixLabel.CENTER);
-         label.x = 68;
-         label.y = 9;
+         var label:PixLabel = new PixLabel(PixelText.fit("PLAYED LEVELS",118,1),1,Skin.INK,PixLabel.CENTER);
+         label.x = 66;
+         label.centreIn(26);
          label.name = "label";
          btn.addChild(label);
          btn.x = 394;
-         btn.y = 332;
+         btn.y = 330;
          btn.name = "playedButton";
          btn.buttonMode = true;
          btn.mouseChildren = false;
@@ -561,7 +552,7 @@ package
          s.addChild(g);
          var l:PixLabel = new PixLabel(param6,1,Skin.ink(0xE8EEF2),PixLabel.CENTER);
          l.x = Math.round(param4 / 2);
-         l.y = Math.round((param5 - 7) / 2);
+         l.centreIn(param5);
          s.addChild(l);
          s.x = param2;
          s.y = param3;
