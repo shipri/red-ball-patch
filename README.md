@@ -313,17 +313,30 @@ with no logs" looks like. The constructor now also starts with `Diag.init`, so
 when something does go wrong the diary exists to say what -- **CTRL+ALT+D**
 in the game shows it.
 
-**A control that does nothing is now on the record.** Two more things in
-1.7.6 are there so that a dead button can be reported instead of guessed at.
-The preloader listens for `UncaughtErrorEvent` on its own `loaderInfo`, so an
-exception raised where no `try` was written -- inside a click handler, while a
-screen is being built -- brings the diary up with the message in it rather than
-being swallowed by the player. And a click listener on the *stage* records
-every click that lands in the right-hand button column (`click 470,310`), which
-opens the levels list itself when the click falls inside the LEVEL EDITOR chip:
-if a chip's own handler is ever prevented from running, the menu still answers,
-and if no `click` line appears at all the film is not receiving the mouse and
-the fault is in the host, not the button.
+**A control that does nothing is now on the record.** The menu's LEVEL
+EDITOR chip was being clicked with nothing happening and nothing written down,
+which leaves a player no way to say what went wrong. Three things follow from
+that.
+
+* The levels list is built inside a `try`: a list that will not build now says
+  so on the menu in words instead of leaving a chip that does nothing, and
+  `LevelsScreen` cannot come up blank -- if its rows cannot be read, it keeps
+  its buttons and prints `COULD NOT READ THE LIST: ...` at the bottom.
+* `Diag` gets `levels: click`, `levels: open` and `editor: open`, so the
+  diary shows how far a click got.
+* **F2 (or Ctrl+E) on the menu opens the editor**, and writes `key: editor`.
+  The keyboard reaches the stage through the same path the diary's own
+  Ctrl+Alt+D does, so it works whether or not the mouse is finding the chip --
+  and if F2 opens the list while the chip does not, the fault is the chip's
+  hit area and not the editor.
+
+1.7.6 shipped two mechanisms that turned into a blank screen on a real player
+and were withdrawn: a `loaderInfo.uncaughtErrorEvents` hook and a stage-wide
+`getObjectsUnderPoint` probe.  **This film is SWF version 9**, and a class
+named in the film that the player will not link takes the whole document class
+down with it -- no frame 1, no diary, nothing to look at.  So: no Flash 10.1+
+API in this codebase, however convenient, and nothing hooked at load time that
+a player might refuse to link.
 
 ## The engine setting, and heavy levels
 

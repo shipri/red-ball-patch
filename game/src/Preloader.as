@@ -6,7 +6,6 @@ package
    import flash.display.*;
    import flash.events.*;
    import flash.filters.*;
-   import flash.geom.Point;
    import flash.media.*;
    import flash.net.*;
    import flash.text.*;
@@ -23,7 +22,8 @@ package
       
       public static var stageLink:Stage;
 
-      private var stageClickHooked:Boolean = false;
+      private var menuKeysWatched:Boolean = false;
+
       
       public static var startLevelNum:int = 1;
       
@@ -333,37 +333,9 @@ package
          {
             Diag.fail("bridge/install",eBridge);
          }
-         try
-         {
-            // If anything below throws where nobody catches it -- a click
-            // handler, a screen being built -- the diary comes up and says
-            // what happened, instead of the player clicking a button that
-            // does nothing and having no way to report it.
-            loaderInfo.uncaughtErrorEvents.addEventListener(UncaughtErrorEvent.UNCAUGHT_ERROR,this.onUncaught);
-         }
-         catch(eHook:Error)
-         {
-            Diag.note("no uncaught hook: " + eHook.message);
-         }
          gotoAndStop(3);
       }
       
-      /** Something threw where nobody was catching it: show the diary. */
-      private function onUncaught(param1:UncaughtErrorEvent) : void
-      {
-         var why:Error = null;
-         try
-         {
-            why = param1.error is Error ? param1.error as Error : new Error(String(param1.error));
-         }
-         catch(e:Error)
-         {
-            why = new Error("unknown");
-         }
-         Diag.fail("uncaught",why);
-         Diag.show();
-      }
-
       public function isUrl(param1:Array) : Boolean
       {
          var _loc2_:String = this.stage.loaderInfo.loaderURL;
@@ -959,11 +931,10 @@ package
          }
          catch(err:Error)
          {
-            // the list is a convenience; the editor is the thing that was
-            // asked for, so a list that will not build does not take it away
+            // a list that will not build says so on the menu, in words,
+            // rather than leaving the player with a chip that does nothing
             Diag.fail("levels",err);
-            Diag.show();
-            this.openEditorScreen();
+            this.showEditorError(err);
          }
       }
 
@@ -998,7 +969,9 @@ package
          Diag.note("editor: open");
          try
          {
-            addChild(new EditorScreen(this));
+            var screen:EditorScreen = new EditorScreen(this);
+            screen.name = "editorScreen";
+            addChild(screen);
          }
          catch(err:Error)
          {
@@ -1101,21 +1074,22 @@ package
          addPlayedButton();
          addNameButton();
          addSearchButton();
-         this.hookStageClicks();
+         this.watchMenuKeys();
       }
 
       /**
-       * Watch clicks that reach the stage at all.
+       * A way into the editor that cannot miss the mouse.
        *
-       * A menu button whose handler never runs tells nobody anything: the
-       * player clicks, the screen does not change, and the diary stays empty.
-       * This listener sits on the stage, so it hears every click in the film;
-       * inside the LEVEL EDITOR chip it opens the list itself, and the diary
-       * gets a line either way, so a click that vanishes is on the record.
+       * The menu's chips are ordinary sprites and one of them -- LEVEL EDITOR
+       * -- was being clicked with nothing happening and nothing written down,
+       * which leaves the player no way to say what went wrong.  The keyboard
+       * goes through the same stage the diary's own Ctrl+Alt+D does, so F2
+       * (or Ctrl+E) opens the levels list from the menu whatever the mouse is
+       * doing, and writes a line when it does.
        */
-      private function hookStageClicks() : void
+      private function watchMenuKeys() : void
       {
-         if(this.stageClickHooked)
+         if(this.menuKeysWatched)
          {
             return;
          }
@@ -1123,68 +1097,41 @@ package
          {
             if(stage != null)
             {
-               stage.addEventListener(MouseEvent.CLICK,this.onStageClick);
-               this.stageClickHooked = true;
+               stage.addEventListener(KeyboardEvent.KEY_DOWN,this.onMenuKey);
+               this.menuKeysWatched = true;
             }
          }
          catch(e:Error)
          {
-            Diag.fail("stage clicks",e);
+            Diag.fail("menu keys",e);
          }
       }
 
-      /** Is one of our own screens under this point? Then it owns the click. */
-      private function screenIsOpen(param1:Point) : Boolean
-      {
-         var hits:Array = null;
-         try
-         {
-            hits = stage.getObjectsUnderPoint(param1);
-         }
-         catch(e:Error)
-         {
-            return false;
-         }
-         var i:int = 0;
-         while(i < hits.length)
-         {
-            var n:DisplayObject = hits[i] as DisplayObject;
-            while(n != null && n != this)
-            {
-               if(n is EditorScreen || n is LevelsScreen || n is PlayedScreen || n is LevelScreen)
-               {
-                  return true;
-               }
-               n = n.parent;
-            }
-            i++;
-         }
-         return false;
-      }
-
-      private function onStageClick(param1:MouseEvent) : void
+      private function onMenuKey(param1:KeyboardEvent) : void
       {
          try
          {
-            var lx:Number = this.mouseX;
-            var ly:Number = this.mouseY;
-            if(lx < 380)
+            if(param1.keyCode != 113 && !(param1.ctrlKey && param1.keyCode == 69))
             {
                return;
             }
-            var open:Boolean = this.screenIsOpen(new Point(param1.stageX,param1.stageY));
-            Diag.note("click " + Math.round(lx) + "," + Math.round(ly) + (open ? " (screen)" : ""));
-            if(open || lx < 404 || lx > 536 || ly < 298 || ly > 324)
+            if(this.currentFrame != 3 || this.aScreenIsOpen())
             {
                return;
             }
-            Diag.note("editor via stage");
+            Diag.note("key: editor");
             this.openLevelsScreen();
          }
          catch(e:Error)
          {
-            Diag.fail("stage click",e);
+            Diag.fail("menu key",e);
          }
+      }
+
+      /** Is one of our own screens in front? Then a menu key is not for us. */
+      private function aScreenIsOpen() : Boolean
+      {
+         return this.getChildByName("levelsScreen") != null || this.getChildByName("editorScreen") != null || this.getChildByName("playedScreen") != null || this.getChildByName("searchBox") != null || this.getChildByName("nameBox") != null;
       }
       
       internal function frame4() : *
