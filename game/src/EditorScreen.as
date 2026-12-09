@@ -103,6 +103,8 @@ package
       private var lastWheel:Number = 0;
       private var stageRef:Stage = null;
       private var modal:Sprite;
+      private var barLayer:Sprite;
+      private var levelId:String;
       private var modalCode:TextField;
       private var modalIsInput:Boolean = false;
       private var modalNote:PixLabel;
@@ -150,6 +152,18 @@ package
          super();
          this.preloader = param1;
          EditorState.load();
+         // the editor works on one of the levels kept on this computer
+         var rec:Object = Levels.current();
+         if(rec == null)
+         {
+            this.levelId = Levels.put("MY LEVEL",EditorState.toCode());
+         }
+         else
+         {
+            this.levelId = String(rec.id);
+            Levels.setCurrent(this.levelId);
+            EditorState.fromCode(String(rec.code));
+         }
          this.buildEntries();
          this.drawChrome();
          this.buildBoard();
@@ -230,43 +244,9 @@ package
          line.graphics.drawRect(PAL_W,BAR,1,STATUS_Y - BAR);
          addChild(line);
 
-         var title:PixLabel = new PixLabel("EDITOR",1,Skin.INK);
-         title.x = 6;
-         title.y = 0;
-         title.centreIn(BAR);
-         addChild(title);
-
-         // the bar is laid out by what each button says rather than by numbers
-         // written for a block lettering that was narrower than this one
-         var specs:Array = [
-            ["zoomout","-",0x1E2A33],["fit","FIT",0x1E2A33],["zoomin","+",0x1E2A33],
-            ["tool","PLACE",0x1E2A33],["pal","PAL",0x1E2A33],["snap","SNAP",0x1E2A33],
-            ["undo","UNDO",0x1E2A33],["redo","REDO",0x1E2A33],["play","PLAY",0x1B6B36],
-            ["save","SAVE",0x1E2A33],["load","LOAD",0x1E2A33],["clear","CLR",0x5A2A2A],
-            ["exit","EXIT",0x1E2A33],["ranks","RANKS",0x24313C]
-         ];
-         var at:Number = 52;
-         var k:int = 0;
-         while(k < specs.length)
-         {
-            var spec:Array = specs[k];
-            var word:String = String(spec[1]);
-            var wide:Number = 10 + Math.ceil(word.length * 5.9);
-            if(spec[0] == "tool")
-            {
-               this.toolButton = this.addButton(spec[0],at,2,wide,16,word,spec[2],0.85);
-            }
-            else if(spec[0] == "snap")
-            {
-               this.snapButton = this.addButton(spec[0],at,2,wide,16,word,spec[2],0.85);
-            }
-            else
-            {
-               this.addButton(spec[0],at,2,wide,16,word,spec[2],0.85);
-            }
-            at += wide + 3;
-            k++;
-         }
+         this.barLayer = new Sprite();
+         addChild(this.barLayer);
+         this.buildBar();
 
          // the line that says what is under the ball, in the middle of the
          // strip where it can be read at a glance
@@ -283,6 +263,198 @@ package
          addChild(this.statusRight);
 
          this.buildPartPanel();
+      }
+
+      /** How wide the whole bar would be at a given lettering size. */
+      private function barWidth(param1:Array, param2:Number, param3:Number, param4:Number) : Number
+      {
+         var total:Number = 4;
+         var i:int = 0;
+         while(i < param1.length)
+         {
+            total += Math.ceil(PixLabel.widthOf(String(param1[i][1]),param2)) + param3 + param4;
+            i++;
+         }
+         return total;
+      }
+
+      /**
+       * The bar, put together from what each button says: the pinned ones
+       * first, then the rest, and the lettering at the largest size that
+       * still fits.  Right-click a button to pin it, again to let it go.
+       */
+      private function buildBar() : void
+      {
+         while(this.barLayer.numChildren > 0)
+         {
+            this.barLayer.removeChildAt(0);
+         }
+         var specs:Array = [
+            ["zoomout","-",0x1E2A33],["fit","FIT",0x1E2A33],["zoomin","+",0x1E2A33],
+            ["pal","PAL",0x1E2A33],["snap","SNAP",0x1E2A33],
+            ["tool","PLACE",0x1E2A33],["undo","UNDO",0x1E2A33],["redo","REDO",0x1E2A33],["clear","CLR",0x5A2A2A],
+            ["play","PLAY",0x1B6B36],["save","SAVE",0x1E2A33],["levels","LEVELS",0x24313C],["publish","PUBLISH",0x2E5B75],
+            ["load","CODE",0x1E2A33],["exit","EXIT",0x1E2A33],["ranks","RANKS",0x24313C]
+         ];
+         var ordered:Array = [];
+         var pins:Array = this.pinnedList();
+         var i:int = 0;
+         while(i < pins.length)
+         {
+            var p:Array = this.specOf(specs,String(pins[i]));
+            if(p != null)
+            {
+               ordered.push(p);
+            }
+            i++;
+         }
+         var pinsShown:int = ordered.length;
+         i = 0;
+         while(i < specs.length)
+         {
+            if(!this.isPinned(String(specs[i][0])))
+            {
+               ordered.push(specs[i]);
+            }
+            i++;
+         }
+
+         var scale:Number = 0.85;
+         var pad:Number = 12;
+         var gap:Number = 3;
+         if(this.barWidth(ordered,scale,pad,gap) > W - 6)
+         {
+            scale = 0.75;
+            pad = 11;
+            gap = 2;
+         }
+         if(this.barWidth(ordered,scale,pad,gap) > W - 6)
+         {
+            scale = 0.7;
+            pad = 9;
+            gap = 2;
+         }
+         var at:Number = 4;
+         var k:int = 0;
+         while(k < ordered.length)
+         {
+            var spec:Array = ordered[k];
+            var word:String = String(spec[1]);
+            var wide:Number = Math.ceil(PixLabel.widthOf(word,scale)) + pad;
+            if(k == pinsShown && pinsShown > 0)
+            {
+               // where the pinned ones end
+               var rule:Shape = new Shape();
+               rule.graphics.beginFill(Skin.of(0x22303C));
+               rule.graphics.drawRect(at - gap / 2,3,1,14);
+               rule.graphics.endFill();
+               this.barLayer.addChild(rule);
+               at += 4;
+            }
+            var b:Sprite = this.button(String(spec[0]),at,2,wide,16,word,spec[2],scale);
+            b.addEventListener(MouseEvent.RIGHT_CLICK,this.onPinButton);
+            this.barLayer.addChild(b);
+            if(spec[0] == "tool")
+            {
+               this.toolButton = b;
+            }
+            else if(spec[0] == "snap")
+            {
+               this.snapButton = b;
+            }
+            at += wide + gap;
+            k++;
+         }
+         if(this.toolButton != null)
+         {
+            this.setToolLabel();
+         }
+      }
+
+      private function specOf(param1:Array, param2:String) : Array
+      {
+         var i:int = 0;
+         while(i < param1.length)
+         {
+            if(String(param1[i][0]) == param2)
+            {
+               return param1[i];
+            }
+            i++;
+         }
+         return null;
+      }
+
+      private function pinnedList() : Array
+      {
+         var st:* = EditorState.store();
+         if(st == null)
+         {
+            return [];
+         }
+         var list:Array = st.data.pinned as Array;
+         return list == null ? [] : list;
+      }
+
+      private function isPinned(param1:String) : Boolean
+      {
+         var list:Array = this.pinnedList();
+         var i:int = 0;
+         while(i < list.length)
+         {
+            if(String(list[i]) == param1)
+            {
+               return true;
+            }
+            i++;
+         }
+         return false;
+      }
+
+      /** Right click: this one goes to the head of the bar, or back. */
+      private function onPinButton(param1:MouseEvent) : void
+      {
+         var s:DisplayObject = param1.currentTarget as DisplayObject;
+         if(s == null)
+         {
+            return;
+         }
+         var id:String = s.name;
+         var st:* = EditorState.store();
+         if(st == null)
+         {
+            return;
+         }
+         var list:Array = this.pinnedList();
+         var out:Array = [];
+         var had:Boolean = false;
+         var i:int = 0;
+         while(i < list.length)
+         {
+            if(String(list[i]) == id)
+            {
+               had = true;
+            }
+            else
+            {
+               out.push(String(list[i]));
+            }
+            i++;
+         }
+         if(!had)
+         {
+            out.unshift(id);
+         }
+         st.data.pinned = out;
+         try
+         {
+            st.flush();
+         }
+         catch(e:Error)
+         {
+         }
+         this.buildBar();
+         this.updateStatus(had ? "unpinned " + id : "pinned " + id + " to the front of the bar");
       }
 
       /**
@@ -309,7 +481,8 @@ package
          var i:int = 0;
          while(i < chips.length)
          {
-            var wide:Number = 12 + Math.ceil(String(chips[i][1]).length * 6.6);
+            // wide enough for the longest word the chip can ever say
+            var wide:Number = Math.ceil(PixLabel.widthOf(String(chips[i][1]),1)) + 16;
             var b:Sprite = this.button("p:" + chips[i][0],x,CHIP_Y,wide,CHIP_H,"",0x1E2A33);
             this.partLayer.addChild(b);
             this.partChips[String(chips[i][0])] = b;
@@ -829,11 +1002,18 @@ package
       private function button(param1:String, param2:Number, param3:Number, param4:Number, param5:Number, param6:String, param7:uint, param8:Number = 1) : Sprite
       {
          var s:Sprite = new Sprite();
-         var g:Shape = new Shape();
-         Skin.chip(g.graphics,param4,param5,Skin.of(param7),3);
-         s.addChild(g);
          var l:PixLabel = new PixLabel(param6,param8,Skin.ink(0xE8EEF2),PixLabel.CENTER);
-         l.x = Math.round(param4 / 2);
+         // a width of zero means "as wide as what it says, plus a margin", so
+         // a button cannot come out narrower than its own word
+         var w:Number = param4;
+         if(w <= 0)
+         {
+            w = Math.ceil(l.lineWidth) + 18;
+         }
+         var g:Shape = new Shape();
+         Skin.chip(g.graphics,w,param5,Skin.of(param7),3);
+         s.addChild(g);
+         l.x = Math.round(w / 2);
          l.centreIn(param5);
          l.name = "label";
          s.addChild(l);
@@ -907,6 +1087,17 @@ package
          {
             this.showImport();
          }
+         else if(id == "publish")
+         {
+            this.showPublish();
+         }
+         else if(id == "levels")
+         {
+            this.saveCurrent();
+            var lib:EditorLibrary = new EditorLibrary(this);
+            lib.name = "editorLibrary";
+            addChild(lib);
+         }
          else if(id == "clear")
          {
             this.pushUndo();
@@ -932,7 +1123,7 @@ package
             if(l != null)
             {
                l.text = this.snap ? "SNAP" : "FREE";
-               l.colourOf(this.snap ? 0xE8EEF2 : 0xFFC24A);
+               l.colourOf = this.snap ? 0xE8EEF2 : 0xFFC24A;
             }
          }
          else if(id == "undo")
@@ -1678,6 +1869,10 @@ package
 
       private function onStageMove(param1:MouseEvent) : void
       {
+         if(this.overlayOpen())
+         {
+            return;
+         }
          if(this.modal != null)
          {
             return;
@@ -1729,6 +1924,10 @@ package
 
       private function onStageUp(param1:MouseEvent) : void
       {
+         if(this.overlayOpen())
+         {
+            return;
+         }
          if(this.panning)
          {
             this.panning = false;
@@ -1789,6 +1988,10 @@ package
 
       private function onKeyDown(param1:KeyboardEvent) : void
       {
+         if(this.overlayOpen())
+         {
+            return;
+         }
          if(this.modal == null && this.typing())
          {
             return;
@@ -1989,6 +2192,7 @@ package
       private function showExport() : void
       {
          EditorState.save();
+         this.saveCurrent();
          var code:String = EditorState.toCode();
          var copied:Boolean = false;
          try
@@ -2006,6 +2210,182 @@ package
       private function showImport() : void
       {
          this.openModal("PASTE A LEVEL CODE","click the box, paste the code, then LOAD",EditorState.toCode(),true);
+      }
+
+      /** Put what the editor holds back into the level it belongs to. */
+      private function saveCurrent() : void
+      {
+         if(this.levelId == null)
+         {
+            return;
+         }
+         Levels.touch(this.levelId,EditorState.toCode());
+      }
+
+      /** Open another of the kept levels: its code becomes the editor's. */
+      public function reloadFromLibrary(param1:String) : void
+      {
+         var rec:Object = Levels.get(param1);
+         if(rec == null)
+         {
+            return;
+         }
+         this.saveCurrent();
+         this.levelId = String(rec.id);
+         Levels.setCurrent(this.levelId);
+         EditorState.fromCode(String(rec.code));
+         EditorState.save();
+         this.rebuild();
+         this.updateCamera();
+         this.fit();
+         this.updateStatus("editing " + String(rec.name).toLowerCase());
+      }
+
+      /**
+       * Publish the level: name it, send its code, and read back the short ID
+       * anybody can type to play it -- with the code itself in a box, because
+       * that long text is still the level and is what a copy keeps.
+       */
+      private function showPublish() : void
+      {
+         this.closeModal();
+         this.modalIsInput = false;
+         this.modal = new Sprite();
+         var shade:Shape = new Shape();
+         shade.graphics.beginFill(0x000000,0.55);
+         shade.graphics.drawRect(0,0,W,H);
+         shade.graphics.endFill();
+         this.modal.addChild(shade);
+
+         var panel:Shape = new Shape();
+         Skin.plate(panel.graphics,40,80,W - 80,240,16);
+         this.modal.addChild(panel);
+
+         var title:PixLabel = new PixLabel("PUBLISH THIS LEVEL",2,Skin.INK);
+         title.x = 58;
+         title.y = 90;
+         this.modal.addChild(title);
+
+         var hint:PixLabel = new PixLabel("A NAME FOR IT -- ANYONE WITH THE ID CAN PLAY IT",1,Skin.MUTED);
+         hint.x = 58;
+         hint.y = 116;
+         this.modal.addChild(hint);
+
+         var fmt:TextFormat = new TextFormat();
+         fmt.font = "Consolas";
+         fmt.size = 14;
+         fmt.color = Skin.INK;
+         var nameField:TextField = new TextField();
+         nameField.defaultTextFormat = fmt;
+         nameField.background = true;
+         nameField.backgroundColor = Skin.PAPER;
+         nameField.border = true;
+         nameField.borderColor = Skin.INK;
+         nameField.type = TextFieldType.INPUT;
+         nameField.maxChars = 24;
+         nameField.x = 58;
+         nameField.y = 132;
+         nameField.width = W - 116;
+         nameField.height = 24;
+         var mine:Object = this.levelId == null ? null : Levels.get(this.levelId);
+         nameField.text = mine == null ? "MY LEVEL" : String(mine.name);
+         nameField.name = "publishName";
+         this.modal.addChild(nameField);
+
+         var answer:PixLabel = new PixLabel("",1,Skin.MUTED);
+         answer.x = 58;
+         answer.y = 164;
+         answer.name = "publishAnswer";
+         this.modal.addChild(answer);
+
+         var code:TextField = new TextField();
+         code.defaultTextFormat = fmt;
+         code.background = true;
+         code.backgroundColor = Skin.PAPER;
+         code.border = true;
+         code.borderColor = Skin.INK;
+         code.multiline = true;
+         code.wordWrap = true;
+         code.selectable = true;
+         code.x = 58;
+         code.y = 186;
+         code.width = W - 116;
+         code.height = 56;
+         code.text = EditorState.toCode();
+         code.name = "publishCode";
+         this.modal.addChild(code);
+
+         this.modalButton("publishGo",58,254,120,26,"PUBLISH",0x1B6B36);
+         this.modalButton("publishClose",186,254,110,26,"CLOSE",0x1E2A33);
+
+         addChild(this.modal);
+         try
+         {
+            stage.focus = nameField;
+         }
+         catch(e:Error)
+         {
+         }
+      }
+
+      /** A button in a modal: the same chip as everywhere else. */
+      private function modalButton(param1:String, param2:Number, param3:Number, param4:Number, param5:Number, param6:String, param7:uint) : void
+      {
+         var s:Sprite = new Sprite();
+         var g:Shape = new Shape();
+         Skin.chip(g.graphics,param4,param5,Skin.of(param7),4);
+         s.addChild(g);
+         var l:PixLabel = new PixLabel(param6,1,Skin.INK,PixLabel.CENTER);
+         l.x = Math.round(param4 / 2);
+         l.centreIn(param5);
+         l.name = "label";
+         s.addChild(l);
+         s.x = param2;
+         s.y = param3;
+         s.name = param1;
+         s.buttonMode = true;
+         s.mouseChildren = false;
+         s.addEventListener(MouseEvent.CLICK,this.onModalButton);
+         this.modal.addChild(s);
+      }
+
+      private function onModalButton(param1:MouseEvent) : void
+      {
+         var s:DisplayObject = param1.currentTarget as DisplayObject;
+         var id:String = s == null ? "" : s.name;
+         if(id == "publishClose")
+         {
+            this.closeModal();
+            return;
+         }
+         if(id != "publishGo")
+         {
+            return;
+         }
+         var nameField:TextField = this.modal.getChildByName("publishName") as TextField;
+         var answer:PixLabel = this.modal.getChildByName("publishAnswer") as PixLabel;
+         var name:String = nameField == null ? "" : nameField.text;
+         if(answer != null)
+         {
+            answer.text = "PUBLISHING...";
+         }
+         var self:EditorScreen = this;
+         Published.publish(EditorState.toCode(),name,function(param1:Boolean, param2:Object):void
+         {
+            if(answer == null)
+            {
+               return;
+            }
+            if(param1 && param2 != null && param2.id != null)
+            {
+               answer.text = PixelText.fit("PUBLISHED -- ID " + String(param2.id).toUpperCase(),W - 116,1);
+               answer.colourOf = Skin.ink(0x9BE86A);
+               self.statusLeft.text = PixelText.fit("LEVEL IS LIVE AS " + String(param2.id).toUpperCase() + " -- RUNS HERE FILE UNDER THAT ID",W - 16,1);
+               return;
+            }
+            answer.text = PixelText.fit("COULD NOT PUBLISH: " + (param2 == null || param2.error == null ? "NO ANSWER" : String(param2.error).toUpperCase()),W - 116,1);
+            answer.colourOf = Skin.ink(0xFF7B72);
+         });
       }
 
       private function openModal(param1:String, param2:String, param3:String, param4:Boolean) : void
@@ -2364,6 +2744,13 @@ package
        * already gone from this object, and the listeners would stay on it and
        * answer the game's keys.
        */
+      /** Something is laid over the editor -- a board, the library -- and the
+       *  keys and the mouse belong to it, not to the level underneath. */
+      private function overlayOpen() : Boolean
+      {
+         return this.getChildByName("editorRanks") != null || this.getChildByName("editorLibrary") != null;
+      }
+
       private function unhook() : void
       {
          if(this.stageRef != null)
@@ -2410,6 +2797,7 @@ package
 
       private function play() : void
       {
+         this.saveCurrent();
          EditorState.save();
          if(EditorState.layout.length == 0)
          {
@@ -2432,11 +2820,17 @@ package
       }
 
       /** The board for this level, in place of the editor. */
+      /** The board for this level, laid over the editor rather than in
+       *  place of it, so closing it leaves the level as it was -- zoom,
+       *  selection and all. */
       private function openRanks() : void
       {
+         if(this.getChildByName("editorRanks") != null)
+         {
+            return;
+         }
          EditorState.save();
          Replay.stopWatching();
-         var self:EditorScreen = this;
          var pre:Preloader = this.preloader;
          var code:String = EditorState.toCode();
          var screen:RanksScreen = new RanksScreen(code,function(param1:Array):void
@@ -2453,7 +2847,10 @@ package
             pre.gotoAndStop("game");
          },function():void
          {
-            pre.openEditorScreen();
+            if(screen.parent != null)
+            {
+               screen.parent.removeChild(screen);
+            }
          },"EDITOR -- ESC BACK TO THE LEVEL",function(param1:Object):void
          {
             // racing is a playtest with someone else's ball in it
@@ -2465,16 +2862,13 @@ package
             Preloader.startLevelNum = EditorState.LEVEL_ID;
             pre.gotoAndStop("game");
          });
-         this.unhook();
-         if(this.parent != null)
-         {
-            this.parent.removeChild(this);
-         }
-         pre.addChild(screen);
+         screen.name = "editorRanks";
+         addChild(screen);
       }
 
       private function exit() : void
       {
+         this.saveCurrent();
          EditorState.save();
          this.unhook();
          if(this.parent != null)

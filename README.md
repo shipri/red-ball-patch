@@ -64,8 +64,12 @@ byte.
 | `game/src/DiscordRPC.as` | Discord rich presence: a WebSocket client for the desktop client's local RPC server, and the RPC protocol on top |
 | `game/src/ClientConfig.as` | the Discord application id, in one place |
 | `leaderboard/worker.js` | the leaderboard: one Cloudflare Worker, one D1 database |
-| `leaderboard/schema.sql` | the two tables that worker needs |
-| `game/src/Board.as` | the game's side of it: the worker's URL, and three calls |
+| `leaderboard/schema.sql` | the tables that worker needs -- `levels`, `runs`, `throttle`, `players`, and the `DROP TABLE runs` this version starts from |
+| `game/src/Board.as` | the game's side of it: the worker's URL, and the calls |
+| `game/src/Published.as` | publishing a level and finding one by ID: the level a run belongs to, and its key |
+| `game/src/LevelScreen.as` | the card a typed-in ID opens: name, maker, ID, board, PLAY |
+| `game/src/Levels.as` | the levels kept on this computer, in one `SharedObject` |
+| `game/src/EditorLibrary.as` | those levels as tabs, with EDIT, NEW, DELETE (three asks) and the sort |
 
 ## Discord rich presence
 
@@ -92,10 +96,28 @@ nothing is attempted.
 
 ## Leaderboard
 
-Levels made in the editor get a board of their own, filed under the level's
-text code -- share a level by its code and nothing else needs to be said: the
-code *is* the key.  Runs carry a name, a time and the ball's path, so any row
-can be watched back.
+**PUBLISH** in the editor names a level, sends its code to the board and gets
+back a short **ID** -- five characters, no vowels or look-alike letters, so it
+can be read out loud: `K7QF2`.  That ID is what people share now; the long code
+is still the level itself (it is what a copy keeps, and it is still in the
+editor's **CODE** box to export), but nobody types thirty characters of code
+into a field when they can type five.
+
+**FIND A LEVEL** on the main menu asks for one of those IDs and opens the
+level's card: its name, who made it, its ID, its board (**BOARD**), and **PLAY**,
+which puts the level's code back into the editor's store and starts a run of it.
+Runs are filed under the level's **ID**, so everybody playing a published level
+shares one board and one replay list.  A level that was never published still
+files under its code, which keeps local boards working offline.
+
+This version's boards start clean: `leaderboard/schema.sql` drops `runs` before
+it makes the tables (the keying changed, so no old row would ever be seen
+again).  Paste the file into the database console once, and redeploy
+`leaderboard/worker.js` -- it adds `POST /publish` and `GET /level`, and it
+still takes an ID *or* a code wherever it used to take a code, so old links
+keep working.
+
+Runs carry a name, a time and the ball's path, so any row can be watched back.
 
 On the main menu, **SETTINGS** holds the one name every run is filed under
 (kept in a `SharedObject`, so it is asked for once) and the game's theme --
@@ -221,7 +243,9 @@ The SWF's stage is 550x400 (4:3) and players show it scaled to whatever the
 window is -- 800x600, usually -- so the editor is drawn against that stage and
 fills it; PAL folds the palette away when you want the whole of it.
 
-**LEVEL EDITOR** at the bottom right of the main menu opens it; it takes the
+**LEVEL EDITOR** in the bottom-right stack of the main menu -- beside **PLAYED
+LEVELS** and **FIND A LEVEL**, with **SETTINGS** up in the top right corner --
+opens it; it takes the
 whole screen, and **PLAY** in it plays what you built.  It is drawn in the
 game's own style: white panels with rounded corners and thick black ink,
 grass-green buttons with a fat shine across the top, red for anything that
@@ -236,7 +260,20 @@ theme SETTINGS picked without a second set of drawing code.
 Labels measure the line they carry and centre it in the box they are put in,
 and the editor's bars are laid out from the words on their buttons rather than
 from numbers guessed for an older, narrower face -- which is what keeps text
-inside its button as the words change.
+inside its button as the words change.  The top bar measures its own width at
+three lettering sizes and takes the largest that still leaves every button on
+the strip.  **Right-click a button** to pin it: pinned buttons move to the head
+of the bar, in the order they were pinned, behind a thin rule, and stay there
+in the saved `SharedObject`; right-click again to let one go.
+
+**LEVELS** opens the levels kept on this computer, one tab each, with the name
+and the day it last changed.  A tab shows its code and its size, and the row
+under the tabs holds the name field, **EDIT** (open it in the editor), **NEW**
+(start another), **DELETE** and **CLOSE**, plus the sort that toggles the tabs
+between newest-change and A-Z "for fun".  **DELETE** asks three times -- it
+turns into `SURE?` and then `REALLY?` -- because there is nothing behind it.
+The editor saves into the level it is on: **SAVE**, **PLAY**, **LEVELS**, EXIT
+and publishing all write the code back to its record first.
 
 The palette down the left is every distinct clip the seventeen levels place,
 211 of them, each with the block's *own art* for a picture: the art is copied

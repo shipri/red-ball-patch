@@ -115,11 +115,11 @@ package
          addChild(this.clockLabel);
 
          // the run's keys, top right: the three the game is played with
-         this.keys.push(this.keyChip("keyUp","^",524,28));
-         this.keys.push(this.keyChip("keyLeft","<",524,46));
-         this.keys.push(this.keyChip("keyRight",">",524,64));
+         this.keys.push(this.keyChip("keyUp","^",524,26));
+         this.keys.push(this.keyChip("keyLeft","<",524,50));
+         this.keys.push(this.keyChip("keyRight",">",524,74));
 
-         this.chip("replayExit",528,4,18,18,"X",0x3A1E1E,function():void
+         this.chip("replayExit",524,2,22,22,"X",0x3A1E1E,function():void
          {
             if(self.host != null)
             {
@@ -134,9 +134,9 @@ package
          s.name = param1;
          var bg:Shape = new Shape();
          s.addChild(bg);
-         var l:PixLabel = new PixLabel(param2,1,Skin.ink(0x6E7F8C),PixLabel.CENTER);
-         l.x = 9;
-         l.y = 4;
+         var l:PixLabel = new PixLabel(param2,1,Skin.INK,PixLabel.CENTER);
+         l.x = 11;
+         l.centreIn(22);
          s.addChild(l);
          s.x = param3;
          s.y = param4;
@@ -150,12 +150,8 @@ package
       {
          var bg:Shape = param1.bg as Shape;
          bg.graphics.clear();
-         bg.graphics.beginFill(param2 ? 0x9BE86A : 0x141C24);
-         bg.graphics.drawRect(0,0,18,16);
-         bg.graphics.endFill();
-         bg.graphics.beginFill(param2 ? 0x9BE86A : 0x2A3946);
-         bg.graphics.drawRect(0,0,18,1);
-         bg.graphics.endFill();
+         // the same painted chip as every other button, lit when held
+         Skin.chip(bg.graphics,22,22,param2 ? Skin.GREEN : Skin.BONE,4);
          param1.on = param2;
       }
 

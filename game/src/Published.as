@@ -1,0 +1,67 @@
+package
+{
+   /**
+    * Levels as things with an ID, the way a game like this shares them.
+    *
+    * A level is still its code -- the long text is the whole level -- but a
+    * code is not something to type into a chat, so publishing it puts the code
+    * behind a short ID the worker hands out.  Anyone who has the ID can ask
+    * for the level, play it, and see its board; the board of a published level
+    * is filed under that ID, so everybody's runs land in the same place.
+    */
+   public class Published
+   {
+      /**
+       * The ID of the level being played, when it came from the worker; empty
+       * when it is the level in the editor.  Runs and boards key off this.
+       */
+      public static var playingId:String = "";
+
+      /** The name and maker of the level being played, for the screens. */
+      public static var playingName:String = "";
+      public static var playingMaker:String = "";
+
+      /** Where a run on what is being played belongs: the ID, or its code. */
+      public static function levelKey() : String
+      {
+         if(playingId != null && playingId.length > 0)
+         {
+            return playingId.toLowerCase();
+         }
+         return EditorState.toCode().toLowerCase();
+      }
+
+      /** Claim an ID for a level: `code` is the level, `name` what to call it. */
+      public static function publish(param1:String, param2:String, param3:Function) : void
+      {
+         var body:Object = {
+            "code":param1,
+            "name":param2,
+            "creator":Profile.getName(),
+            "token":Profile.token(),
+            "client":Board.CLIENT
+         };
+         Board.send2("/publish",Json.stringify(body),param3);
+      }
+
+      /** Read a level by ID: (ok, { id, name, creator, code }) */
+      public static function fetch(param1:String, param2:Function) : void
+      {
+         var id:String = param1 == null ? "" : param1.toLowerCase().replace(/[^0-9a-z]/g,"");
+         if(id.length < 3)
+         {
+            param2(false,{"error":"an ID is a few letters and digits"});
+            return;
+         }
+         Board.fetch("/level?id=" + encodeURIComponent(id),param2);
+      }
+
+      /** Forget which published level was being played. */
+      public static function none() : void
+      {
+         playingId = "";
+         playingName = "";
+         playingMaker = "";
+      }
+   }
+}

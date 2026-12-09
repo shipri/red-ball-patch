@@ -15,6 +15,16 @@
  *   POST /wipe                       -> body: { level, token, name }
  *                                       -> { ok: true, deleted }
  *
+ * Levels have IDs now, the way a game like this shares them: a level is still
+ * its code -- the long text is the whole level -- but publishing puts the code
+ * behind a short ID anyone can type.  Boards of published levels are filed
+ * under that ID, so all a level's runs land on one board.
+ *
+ *   POST /publish                    -> body: { code, name, creator, token }
+ *                                       -> { ok: true, id, name, creator }
+ *   GET  /level?id=<id>              -> { ok: true, id, name, creator, code,
+ *                                         created_at }
+ *
  * The replay is the world: a header record (the level's code, the spacing, how
  * many parts there are) and then a sample every `sample_ms` -- the ball's x, y,
  * angle and keys, then every part that moved since the sample before -- all
@@ -42,6 +52,9 @@ const MAX_NAME = 16;
 const MIN_TIME = 1000;
 const MAX_TIME = 3600 * 1000;
 const MAX_LEVEL = 600;
+const MAX_CODE = 60000;
+const MIN_ID = 4;
+const MAX_ID = 12;
 const LIMIT = 20;
 const MIN_SAMPLE_MS = 10;
 const MAX_SAMPLE_MS = 1000;
@@ -65,13 +78,34 @@ function bad(why, status = 400) {
   return json({ ok: false, error: why }, status);
 }
 
-/** A level code: what EditorState.toCode makes, lowercased. */
+/**
+ * A board key: a level's code, or the short ID a published level got.  Both
+ * are lower-case letters and digits, so a board filed before levels had IDs is
+ * still found under the code it was filed with.
+ */
 function cleanLevel(value) {
   if (typeof value !== "string") return null;
   const level = value.trim().toLowerCase();
-  if (level.length < 10 || level.length > MAX_LEVEL) return null;
-  if (!/^rb1l[0-9a-z]+$/.test(level)) return null;
+  if (level.length < MIN_ID || level.length > MAX_LEVEL) return null;
+  if (!/^[0-9a-z]+$/.test(level)) return null;
   return level;
+}
+
+/** A published level's ID: what /publish hands out. */
+function cleanId(value) {
+  if (typeof value !== "string") return null;
+  const id = value.trim().toLowerCase().replace(/[^0-9a-z]/g, "");
+  if (id.length < MIN_ID || id.length > MAX_ID) return null;
+  return id;
+}
+
+/** The ID alphabet: no lookalikes, and easy to read out loud. */
+const ID_CHARS = "23456789abcdefghjkmnpqrstuvwxyz";
+
+function makeId() {
+  let id = "";
+  for (let i = 0; i < 5; i++) id += ID_CHARS[Math.floor(Math.random() * ID_CHARS.length)];
+  return id;
 }
 
 /** A name: letters, digits, spaces and _ - . up to 16 characters. */
@@ -144,6 +178,12 @@ export default {
       }
       if (route === "/wipe" && request.method === "POST") {
         return await wipe(request, env);
+      }
+      if (route === "/publish" && request.method === "POST") {
+        return await publish(request, env);
+      }
+      if (route === "/level" && request.method === "GET") {
+        return await level(url, env);
       }
       return bad("no such thing", 404);
     } catch (e) {
@@ -350,9 +390,102 @@ async function ensurePlayers(env) {
  */
 let columnsReady = false;
 
+/**
+ * Publish a level: keep its code under a fresh ID and hand the ID back.
+ *
+ * The code is the level; this only puts a short name on it.  Publishing the
+ * same code twice gives two IDs -- which is what a level edited and published
+ * again is: two levels that were once the same.
+ */
+async function publish(request, env) {
+  const text = await request.text();
+  if (text.length > MAX_BODY) return bad("that is too big", 413);
+
+  let body;
+  try {
+    body = JSON.parse(text);
+  } catch (e) {
+    return bad("that is not JSON");
+  }
+
+  const code = typeof body.code === "string" ? body.code.trim().toLowerCase() : "";
+  if (!code || code.length < 10 || code.length > MAX_CODE || !/^rb1l[0-9a-z]+$/.test(code)) {
+    return bad("that is not a level code");
+  }
+  const name = cleanName(body.name == null ? "" : body.name) || "UNTITLED";
+  const creator = cleanName(body.creator == null ? "" : body.creator) || "ANON";
+  const token = typeof body.token === "string" ? body.token.replace(/[^0-9a-zA-Z]/g, "").slice(0, MAX_TOKEN) : "";
+  if (token.length < 8) return bad("no player token — this game is older than the board");
+
+  await ensureColumns(env);
+
+  const ip = request.headers.get("cf-connecting-ip") || "";
+  const now = Date.now();
+  const gate = await env.DB.prepare("SELECT at FROM throttle WHERE who = ?").bind(ip || creator).first();
+  if (gate && now - Number(gate.at) < THROTTLE_MS) {
+    return bad("easy — wait a few seconds", 429);
+  }
+
+  let id = null;
+  for (let tries = 0; tries < 8 && id == null; tries++) {
+    const candidate = makeId();
+    const taken = await env.DB.prepare("SELECT id FROM levels WHERE id = ?").bind(candidate).first();
+    if (taken) continue;
+    try {
+      await env.DB.prepare(
+        "INSERT INTO levels (id, name, creator, code, token, ip, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
+      )
+        .bind(candidate, name, creator, code, token, ip ? ip.slice(0, 64) : null, now)
+        .run();
+      id = candidate;
+    } catch (e) {
+      // that ID raced with another publish; try the next one
+    }
+  }
+  if (id == null) return bad("could not find a free ID — try again", 503);
+
+  await env.DB.prepare(
+    "INSERT INTO throttle (who, at) VALUES (?, ?) ON CONFLICT(who) DO UPDATE SET at = excluded.at"
+  )
+    .bind(ip || creator, now)
+    .run();
+
+  return json({ ok: true, id, name, creator });
+}
+
+/** One published level, by ID: its code travels back so it can be played. */
+async function level(url, env) {
+  const id = cleanId(url.searchParams.get("id"));
+  if (!id) return bad("an ID is a few letters and digits");
+  await ensureColumns(env);
+  const row = await env.DB.prepare(
+    "SELECT id, name, creator, code, created_at FROM levels WHERE id = ?"
+  )
+    .bind(id)
+    .first();
+  if (!row) return bad("no level with that ID", 404);
+  return json({
+    ok: true,
+    id: row.id,
+    name: row.name,
+    creator: row.creator,
+    code: row.code,
+    created_at: Number(row.created_at)
+  });
+}
+
 async function ensureColumns(env) {
   if (columnsReady) return;
   await ensurePlayers(env);
+  try {
+    await env.DB.prepare(
+      "CREATE TABLE IF NOT EXISTS levels (" +
+        "id TEXT PRIMARY KEY, name TEXT NOT NULL, creator TEXT NOT NULL, " +
+        "code TEXT NOT NULL, token TEXT, ip TEXT, created_at INTEGER NOT NULL)"
+    ).run();
+  } catch (e) {
+    // already there
+  }
   for (const sql of ["ALTER TABLE runs ADD COLUMN token TEXT", "ALTER TABLE runs ADD COLUMN sample_ms INTEGER"]) {
     try {
       await env.DB.prepare(sql).run();

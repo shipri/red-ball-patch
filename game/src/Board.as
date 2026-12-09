@@ -101,6 +101,18 @@ package
          return h;
       }
 
+      /** A plain GET on the worker, for the other things it answers. */
+      public static function fetch(param1:String, param2:Function) : void
+      {
+         get(param1,param2);
+      }
+
+      /** A plain POST of JSON text on the worker. */
+      public static function send2(param1:String, param2:String, param3:Function) : void
+      {
+         post(param1,param2,param3);
+      }
+
       private static function get(param1:String, param2:Function) : void
       {
          send(param1,false,null,param2);

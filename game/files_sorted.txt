@@ -95,6 +95,8 @@ src/King/com.as
 src/LevelButton.as
 src/LevelSound.as
 src/Levels/Level.as
+src/Levels.as
+src/LevelScreen.as
 src/Levels/Level_1.as
 src/Levels/Level_10.as
 src/Levels/Level_11.as
@@ -124,6 +126,7 @@ src/PlayerDiePart.as
 src/Diag.as
 src/Preloader.as
 src/Profile.as
+src/Published.as
 src/RanksScreen.as
 src/Records.as
 src/Replay.as
@@ -162,4 +165,5 @@ src/spark.as
 src/PartSettings.as
 src/PixelText.as
 src/PixLabel.as
+src/EditorLibrary.as
 src/EditorScreen.as

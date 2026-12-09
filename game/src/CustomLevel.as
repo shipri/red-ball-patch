@@ -185,7 +185,9 @@ package
          var self:CustomLevel = this;
          var host:Game = this.parent as Game;
          var ms:int = Replay.runMs;
-         var code:String = EditorState.toCode();
+         // a published level files under its ID, so every player of it shares
+         // one board; the level in the editor files under its own code
+         var code:String = Published.levelKey();
          var was:int = Records.best(code);
          Replay.stopGhosts();
 

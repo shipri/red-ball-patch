@@ -91,6 +91,14 @@ package
          return w;
       }
 
+      /** How wide a line of this text would be, without making a label for it. */
+      public static function widthOf(param1:String, param2:Number = 1) : Number
+      {
+         var probe:PixLabel = new PixLabel(param1,param2);
+         var w:Number = probe.lineWidth;
+         return w;
+      }
+
       /** How tall the line came out, for centring it in a box. */
       public function get lineHeight() : Number
       {

@@ -397,8 +397,8 @@ package
          label.x = 66;
          label.centreIn(26);
          btn.addChild(label);
-         btn.x = 252;
-         btn.y = 359;
+         btn.x = 404;
+         btn.y = 298;
          btn.name = "editorButton";
          btn.buttonMode = true;
          btn.mouseChildren = false;
@@ -419,13 +419,197 @@ package
          label.centreIn(26);
          label.name = "label";
          btn.addChild(label);
-         btn.x = 394;
-         btn.y = 360;
+         btn.x = 404;
+         btn.y = 8;
          btn.name = "nameButton";
          btn.buttonMode = true;
          btn.mouseChildren = false;
          btn.addEventListener(MouseEvent.CLICK,this.openNameBox);
          addChild(btn);
+      }
+
+      /** Find a level by the ID somebody read out to you. */
+      private function addSearchButton() : void
+      {
+         var btn:Sprite = new Sprite();
+         var panel:Shape = new Shape();
+         Skin.chip(panel.graphics,132,26,Skin.PAPER,4);
+         btn.addChild(panel);
+         var label:PixLabel = new PixLabel(PixelText.fit("FIND A LEVEL",118,1),1,Skin.INK,PixLabel.CENTER);
+         label.x = 66;
+         label.centreIn(26);
+         label.name = "label";
+         btn.addChild(label);
+         btn.x = 404;
+         btn.y = 330;
+         btn.name = "searchButton";
+         btn.buttonMode = true;
+         btn.mouseChildren = false;
+         btn.addEventListener(MouseEvent.CLICK,this.openSearchBox);
+         addChild(btn);
+      }
+
+      /** Type an ID, get the level: its name, its maker, its board, PLAY. */
+      public function openSearchBox(param1:MouseEvent = null) : void
+      {
+         if(this.getChildByName("searchBox") != null)
+         {
+            return;
+         }
+         var box:Sprite = new Sprite();
+         box.name = "searchBox";
+         var shade:Shape = new Shape();
+         shade.graphics.beginFill(0x000000,0.55);
+         shade.graphics.drawRect(0,0,550,400);
+         shade.graphics.endFill();
+         box.addChild(shade);
+
+         var panel:Shape = new Shape();
+         Skin.plate(panel.graphics,75,110,400,190,16);
+         box.addChild(panel);
+
+         var title:PixLabel = new PixLabel("FIND A LEVEL",2,Skin.INK);
+         title.x = 93;
+         title.y = 120;
+         box.addChild(title);
+
+         var hint:PixLabel = new PixLabel("TYPE THE ID OF A PUBLISHED LEVEL",1,Skin.MUTED);
+         hint.x = 93;
+         hint.y = 146;
+         box.addChild(hint);
+
+         var fmt:TextFormat = new TextFormat();
+         fmt.font = "Consolas";
+         fmt.size = 16;
+         fmt.color = Skin.INK;
+         var field:TextField = new TextField();
+         field.defaultTextFormat = fmt;
+         field.background = true;
+         field.backgroundColor = Skin.PAPER;
+         field.border = true;
+         field.borderColor = Skin.INK;
+         field.type = TextFieldType.INPUT;
+         field.maxChars = 8;
+         field.x = 93;
+         field.y = 160;
+         field.width = 364;
+         field.height = 26;
+         field.name = "searchField";
+         box.addChild(field);
+
+         var note:PixLabel = new PixLabel("",1,Skin.MUTED);
+         note.x = 93;
+         note.y = 192;
+         note.name = "searchNote";
+         box.addChild(note);
+
+         var go:Sprite = new Sprite();
+         var goShape:Shape = new Shape();
+         Skin.chip(goShape.graphics,120,26,Skin.GREEN,4);
+         go.addChild(goShape);
+         var goLabel:PixLabel = new PixLabel("SEARCH",1,Skin.INK,PixLabel.CENTER);
+         goLabel.x = 60;
+         goLabel.centreIn(26);
+         go.addChild(goLabel);
+         go.x = 93;
+         go.y = 218;
+         go.name = "searchGo";
+         go.buttonMode = true;
+         go.mouseChildren = false;
+         go.addEventListener(MouseEvent.CLICK,this.onSearchGo);
+         box.addChild(go);
+
+         var cancel:Sprite = new Sprite();
+         var cancelShape:Shape = new Shape();
+         Skin.chip(cancelShape.graphics,110,26,Skin.PAPER,4);
+         cancel.addChild(cancelShape);
+         var cancelLabel:PixLabel = new PixLabel("CANCEL",1,Skin.INK,PixLabel.CENTER);
+         cancelLabel.x = 55;
+         cancelLabel.centreIn(26);
+         cancel.addChild(cancelLabel);
+         cancel.x = 221;
+         cancel.y = 218;
+         cancel.name = "searchCancel";
+         cancel.buttonMode = true;
+         cancel.mouseChildren = false;
+         cancel.addEventListener(MouseEvent.CLICK,this.onSearchCancel);
+         box.addChild(cancel);
+
+         addChild(box);
+         try
+         {
+            stage.focus = field;
+         }
+         catch(e:Error)
+         {
+         }
+      }
+
+      private function onSearchCancel(param1:MouseEvent) : void
+      {
+         var box:Sprite = this.getChildByName("searchBox") as Sprite;
+         if(box != null)
+         {
+            removeChild(box);
+         }
+      }
+
+      private function onSearchGo(param1:MouseEvent) : void
+      {
+         var box:Sprite = this.getChildByName("searchBox") as Sprite;
+         if(box == null)
+         {
+            return;
+         }
+         var field:TextField = box.getChildByName("searchField") as TextField;
+         var note:PixLabel = box.getChildByName("searchNote") as PixLabel;
+         var id:String = field == null ? "" : field.text;
+         id = id.split(" ").join("").toLowerCase();
+         if(id.length < 4)
+         {
+            if(note != null)
+            {
+               note.text = "AN ID IS FOUR OR MORE LETTERS AND NUMBERS";
+               note.colourOf = Skin.ink(0xFF7B72);
+            }
+            return;
+         }
+         if(note != null)
+         {
+            note.text = "LOOKING...";
+            note.colourOf = Skin.MUTED;
+         }
+         var self:Preloader = this;
+         Published.fetch(id,function(param1:Boolean, param2:Object):void
+         {
+            if(box == null || box.parent == null)
+            {
+               return;
+            }
+            if(param1 && param2 != null && param2.code != null)
+            {
+               removeChild(box);
+               self.openLevel(param2);
+               return;
+            }
+            if(note != null)
+            {
+               note.text = param2 != null && param2.error != null ? PixelText.fit("NO LEVEL: " + String(param2.error).toUpperCase(),364,1) : "NO LEVEL WITH THAT ID";
+               note.colourOf = Skin.ink(0xFF7B72);
+            }
+         });
+      }
+
+      /** A fetched level, opened as its card. */
+      public function openLevel(param1:Object) : void
+      {
+         if(this.getChildByName("levelScreen") != null)
+         {
+            removeChild(this.getChildByName("levelScreen"));
+         }
+         var screen:LevelScreen = new LevelScreen(this,param1);
+         screen.name = "levelScreen";
+         addChild(screen);
       }
 
       /** The levels this player has opened: play one again, or its board. */
@@ -440,8 +624,8 @@ package
          label.centreIn(26);
          label.name = "label";
          btn.addChild(label);
-         btn.x = 394;
-         btn.y = 330;
+         btn.x = 404;
+         btn.y = 266;
          btn.name = "playedButton";
          btn.buttonMode = true;
          btn.mouseChildren = false;
@@ -468,7 +652,7 @@ package
       /** Put the three menu buttons back, after the look has changed. */
       private function redrawMenuButtons() : void
       {
-         var names:Array = ["editorButton","playedButton","nameButton"];
+         var names:Array = ["editorButton","playedButton","nameButton","searchButton"];
          var i:int = 0;
          while(i < names.length)
          {
@@ -482,6 +666,7 @@ package
          this.addPlayedButton();
          this.addNameButton();
          this.addEditorButton();
+         this.addSearchButton();
       }
 
       /**
@@ -712,6 +897,7 @@ package
          addEditorButton();
          addPlayedButton();
          addNameButton();
+         addSearchButton();
       }
       
       internal function frame4() : *
