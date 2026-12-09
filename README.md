@@ -268,6 +268,18 @@ control, or any browser with the plugin -- straight from the folder or from a
 local server (`python3 -m http.server 8000`, then `http://localhost:8000/`;
 `?swf=path/to/game.swf` points the page at a SWF kept somewhere else).
 
+The page is **plain ES5** and that is not an accident: the host that still runs
+Flash is Internet Explorer, which has no arrow functions, no `const`, no
+template strings, no `Promise`, no `Map` and no `new ImageData`, so a page
+written in modern JavaScript dies at the first line and never checks anything
+-- which looks exactly like "stuck on loading".  It also says what it is doing
+while it waits, in the corner and again in HELP: the SWF it is loading, whether
+a Flash control exists at all (red), whether one exists but the game has not
+answered (yellow: usually the original game, or the patched one loaded without
+`allowScriptAccess`), and green once `rbInfo` comes back.  It tries
+`Red Ball - Tournament Edition.swf`, then `release/...`, and the path can be
+typed in HELP and loaded without reloading the page.
+
 What the page asks for, and what the game answers:
 
 | call | answer |
