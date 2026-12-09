@@ -377,12 +377,13 @@
       '<object id="swf" classid="clsid:D27CDB6E-AE6D-11cf-96B8-444553540000" ' +
         'width="550" height="400" style="display:block">' +
         '<param name="movie" value="' + src + '">' +
+        '<param name="flashvars" value="bridge=1">' +
         '<param name="allowScriptAccess" value="always">' +
         '<param name="allowFullScreen" value="false">' +
         '<param name="quality" value="high">' +
         '<param name="bgcolor" value="#0e141a">' +
         '<embed id="swfEmbed" name="swfEmbed" type="application/x-shockwave-flash" ' +
-          'src="' + src + '" width="550" height="400" ' +
+          'src="' + src + '" width="550" height="400" flashvars="bridge=1" ' +
           'allowScriptAccess="always" quality="high" bgcolor="#0e141a">' +
         '</embed>' +
       '</object>';

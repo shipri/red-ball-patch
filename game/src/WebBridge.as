@@ -46,6 +46,10 @@ package
       private static var library:Array = null;
       private static var catalogue:Array = null;
 
+      /** The film's own parameters and URL, put here by `Preloader`. */
+      public static var params:Object = null;
+      public static var baseUrl:String = "";
+
       /** Called once, from `Preloader`, after the look and the store are up. */
       public static function install() : void
       {
@@ -70,6 +74,18 @@ package
             // can hand its levels to: it listens on a local connection and
             // starts what the web editor sends.
             Diag.note("bridge: no ExternalInterface");
+            listen();
+            return;
+         }
+         if(!asked())
+         {
+            // ExternalInterface says yes, but nothing asked for the bridge.
+            // That matters: a player that reports itself available can still
+            // have no page behind it -- a film hosted as a document of its
+            // own, for one -- and there every addCallback throws a script
+            // error in the host, ten dialogs the player has to dismiss for a
+            // bridge nobody wanted.  A page opts in with flashvars="bridge=1".
+            Diag.note("bridge: no page asked");
             listen();
             return;
          }
@@ -110,7 +126,10 @@ package
       {
          try
          {
-            if(ExternalInterface.available)
+            // Only a page that asked for the bridge has rbOpenSite.  Calling
+            // into one that does not is a script error the player has to
+            // dismiss, which is worse than the fallback below.
+            if(asked() && ExternalInterface.available)
             {
                var handled:* = ExternalInterface.call("rbOpenSite","index.html");
                if(handled == true)
@@ -124,8 +143,9 @@ package
          }
          try
          {
-            navigateToURL(new URLRequest("index.html"),"_blank");
-            Diag.note("bridge: opened index.html");
+            var url:String = siteUrl();
+            Diag.note("bridge: opening " + url);
+            navigateToURL(new URLRequest(url),"_blank");
          }
          catch(inner:Error)
          {
@@ -147,6 +167,45 @@ package
        * whether anybody is there and, if so, sends the level to it instead of
        * playing it in its little box in the corner.
        */
+      /** Did the page ask for the bridge?  `flashvars="bridge=1"`. */
+      private static function asked() : Boolean
+      {
+         try
+         {
+            if(params == null)
+            {
+               return false;
+            }
+            var v:Object = params.bridge;
+            if(v == null)
+            {
+               return false;
+            }
+            var t:String = String(v);
+            return t != "" && t != "0" && t.toLowerCase() != "false";
+         }
+         catch(e:Error)
+         {
+            return false;
+         }
+      }
+
+      /** index.html, as a URL, worked out from where this film was loaded. */
+      public static function siteUrl() : String
+      {
+         var base:String = baseUrl;
+         if(base == null || base.length == 0)
+         {
+            return "index.html";
+         }
+         var cut:int = base.lastIndexOf("/");
+         if(cut < 0)
+         {
+            return "index.html";
+         }
+         return base.substring(0,cut + 1) + "index.html";
+      }
+
       private static const LOCAL_NAME:String = "redball_web_editor";
 
       private static var listener:LocalConnection = null;

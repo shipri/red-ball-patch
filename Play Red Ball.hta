@@ -5,41 +5,44 @@
 <meta http-equiv="X-UA-Compatible" content="IE=edge">
 <hta:application id="app" applicationname="Red Ball" scroll="no" border="thin" caption="yes"
    maximizebutton="yes" minimizebutton="yes" showintaskbar="yes" singleinstance="no"
-   sysmenu="yes" windowstate="normal"/>
+   sysmenu="yes" windowstate="maximize"/>
 <style>
 html,body{margin:0;padding:0;height:100%;width:100%;background:#06080a;overflow:hidden;
    font-family:Consolas,"Courier New",monospace;cursor:default}
-#film{position:absolute;left:0;top:0;border:0;background:#06080a}
-#panel{position:absolute;left:0;top:0;right:0;z-index:20;background:rgba(6,8,10,0.93);
-   border-bottom:1px solid #1d2630;color:#cfd8e3;font-size:12px;line-height:1.65;
-   padding:10px 12px 8px 12px}
-#panel.gone{display:none}
-#facts .k{color:#5f6b76;display:inline-block;width:62px}
-#facts b{color:#ff8a7a}
-#facts .ok{color:#8ee6a0}
-#act{margin-top:6px;padding-top:6px;border-top:1px solid #131a21}
-#act a{color:#8ecae6;margin-right:14px;text-decoration:none;font-size:12px}
-#act a:hover{text-decoration:underline}
-#msg{color:#ffd166;margin-top:6px;display:none}
-#show{position:absolute;left:6px;top:4px;z-index:21;color:#4d5863;font-size:11px;
+#stage{position:absolute;left:0;top:0;width:100%;height:100%}
+#stage iframe{position:absolute;left:0;top:0;width:100%;height:100%;border:0}
+#bar{position:absolute;left:0;top:0;right:0;z-index:20;background:rgba(6,8,10,0.92);
+   border-bottom:1px solid #1d2630;color:#cfd8e3;font-size:12px;line-height:1.6;
+   padding:8px 12px}
+#bar.gone{display:none}
+#bar .k{color:#5f6b76;display:inline-block;width:52px}
+#bar a{color:#8ecae6;margin-right:16px;text-decoration:none}
+#bar a:hover{text-decoration:underline}
+#msg{color:#ffd166;margin-top:4px;display:none}
+#show{position:absolute;left:6px;top:2px;z-index:21;color:#44505c;font-size:11px;
    display:none;cursor:pointer}
 </style>
+</head>
+<body>
+<div id="stage"></div>
+<div id="show" onclick="showBar()">report</div>
+<div id="bar">
+   <div id="facts">starting...</div>
+   <div style="margin-top:4px">
+      <a href="#" onclick="reloadFilm();return false">RELOAD THE FILM</a>
+      <a href="#" onclick="toggleBig();return false">WINDOW SIZE</a>
+      <a href="#" onclick="playRuffle();return false">PLAY WITH RUFFLE (EDGE)</a>
+      <a href="#" onclick="hideBar();return false">HIDE</a>
+   </div>
+   <div id="msg"></div>
+</div>
 <script language="JScript" type="text/javascript">
 
 var WANTED = "Red Ball - Tournament Edition.swf";
 var FSO = null;
-var film = null;
-var frame = null;
 var swfPath = "";
 var swfUrl = "";
-var iframeTried = false;
-var autoTried = false;
-var okSeen = 0;
-
-function unquote(s) {
-   if (s == null) { return ""; }
-   return String(s).replace(/^\s+|\s+$/g, "").replace(/^"|"$/g, "");
-}
+var full = true;
 
 function hereFolder() {
    var p = "";
@@ -55,7 +58,7 @@ function exists(path) {
    try { return FSO.FileExists(path); } catch (e) { return false; }
 }
 
-/* release\ first: the .swf in the root of the repository is the original,
+/* release\ first: the .swf at the root of the repository is the original,
    unpatched game, and playing that instead of the built one would look
    exactly like "the patch did nothing". */
 function folders() {
@@ -64,10 +67,7 @@ function folders() {
    var i = here.lastIndexOf("\\");
    if (i > 0) { up = here.substring(0, i); }
    var out = [here + "\\release", here];
-   if (up != "") {
-      out.push(up + "\\release");
-      out.push(up);
-   }
+   if (up != "") { out.push(up + "\\release"); out.push(up); }
    return out;
 }
 
@@ -92,9 +92,9 @@ function swfInFolder(dir) {
 
 function findSwf() {
    var fromCmd = "";
-   try { fromCmd = unquote(app.commandLine); } catch (e) { fromCmd = ""; }
+   try { fromCmd = String(app.commandLine).replace(/^\s+|\s+$/g, "").replace(/^"|"$/g, ""); }
+   catch (e) { fromCmd = ""; }
    if (fromCmd != "" && exists(fromCmd)) { return fromCmd; }
-
    var dirs = folders();
    var i;
    for (i = 0; i < dirs.length; i++) {
@@ -139,94 +139,67 @@ function message(html) {
    m.style.display = "block";
 }
 
-/* Facts, not adjectives.  Every one of these is something we have been
-   guessing at for three rounds: whether the control attached, how much of the
-   film it has, how many frames it sees, and what it thinks it was given. */
-function ask(fn) {
-   try { return String(fn()); } catch (e) { return "-"; }
-}
-
 function field(label, value) {
-   return '<div><span class="k">' + label + '</span>' + value + '</div>';
+   return '<span class="k">' + label + '</span>' + value + '<br>';
 }
 
-function report() {
-   var lines = "";
+function facts() {
    var ver = flashVersion();
-   lines += field("flash", ver == "" ? '<b>not installed</b>' : ver);
-
-   if (film == null) {
-      film = document.getElementById("film");
-   }
-
-   var attached = false;
-   var pct = -1;
-   var tot = -1;
-   var cur = -1;
-   var playing = "-";
-   var movie = "-";
-
-   if (film != null) {
-      try { film.GetVariable("$version"); attached = true; } catch (e) { attached = false; }
-      if (attached) {
-         pct = parseFloat(ask(function () { return film.PercentLoaded(); }));
-         tot = parseFloat(ask(function () { return film.TotalFrames(); }));
-         cur = parseFloat(ask(function () { return film.CurrentFrame(); }));
-         playing = ask(function () { return film.IsPlaying() ? "yes" : "no"; });
-         movie = ask(function () { return film.Movie; });
-      }
-      lines += field("tag", attached ? '<span class="ok">attached</span>' : '<b>NOT attached</b>');
-      if (attached) {
-         lines += field("film", pct + "% loaded, frame " + cur + " of " + tot + ", playing " + playing);
-         lines += field("movie", movie);
-      }
-      lines += field("size", ask(function () { return film.offsetWidth; }) + "x" +
-                              ask(function () { return film.offsetHeight; }) + " in " +
-                              document.body.clientWidth + "x" + document.body.clientHeight);
-   } else {
-      lines += field("tag", "no object tag (an iframe attempt is running)");
-   }
-
-   if (frame != null) {
-      lines += field("iframe", quote(frame.src));
-   }
-   lines += field("file", swfPath);
-   lines += field("url", swfUrl);
-   document.getElementById("facts").innerHTML = lines;
-
-   var good = attached && tot > 1 && pct >= 100;
-   if (good) {
-      okSeen++;
-      if (okSeen > 3 && !document.getElementById("panel").className.match(/gone/)) {
-         hidePanel();
-         document.getElementById("show").style.display = "block";
-      }
-   }
+   var html = "";
+   html += field("flash", ver == "" ? "not installed" : ver);
+   html += field("film", quote(swfPath));
+   html += field("route", "hosted as a document of its own" +
+                 (full ? "" : " (windowed)") );
+   document.getElementById("facts").innerHTML = html;
 }
 
-function hidePanel() {
-   document.getElementById("panel").className = "gone";
+function hideBar() {
+   document.getElementById("bar").className = "gone";
+   document.getElementById("show").style.display = "block";
 }
 
-function showPanel() {
-   document.getElementById("panel").className = "";
+function showBar() {
+   document.getElementById("bar").className = "";
+   document.getElementById("show").style.display = "none";
 }
 
-function tryIframe() {
-   var stage = document.getElementById("stage");
-   iframeTried = true;
-   film = null;
-   stage.innerHTML = '<iframe id="frame" src="' + quote(swfUrl) +
-      '" style="position:absolute;left:0;top:0;width:100%;height:100%;border:0"' +
-      ' frameborder="0" scrolling="no"></iframe>';
-   frame = document.getElementById("frame");
-   message("Loaded as a document of its own -- the way IE opened a .swf when you " +
-           "double-clicked one. If the game appears, this window is the game. " +
-           "The report steps aside in a few seconds; 'report' in the corner brings it back.");
-   window.setTimeout(function () {
-      hidePanel();
-      document.getElementById("show").style.display = "block";
-   }, 5000);
+/* The object tag does not attach in an HTA on this machine -- the report used
+   to say so, in red, which is honest but useless.  MSHTML *does* host a Flash
+   film as a document of its own, which is how IE played a .swf when you
+   double-clicked one, so that is the route: an iframe the size of the window,
+   which is also what makes the game fill the window instead of sitting in a
+   small box in the corner of it. */
+function putFilm() {
+   if (swfUrl == "") { return; }
+   document.getElementById("stage").innerHTML =
+      '<iframe id="frame" src="' + quote(swfUrl) + '" frameborder="0" scrolling="no"></iframe>';
+   try {
+      var f = document.getElementById("frame");
+      if (f != null) { f.focus(); }
+   } catch (e) { }
+}
+
+function reloadFilm() {
+   putFilm();
+   message("Film reloaded.");
+}
+
+function fitWindow() {
+   try {
+      if (full) {
+         window.resizeTo(screen.availWidth, screen.availHeight);
+         window.moveTo(0, 0);
+      } else {
+         window.resizeTo(566, 432);
+         window.moveTo(Math.max(0, Math.round((screen.availWidth - 566) / 2)), 40);
+      }
+   } catch (e) { }
+   facts();
+}
+
+function toggleBig() {
+   full = !full;
+   fitWindow();
 }
 
 function edgePath() {
@@ -244,10 +217,8 @@ function edgePath() {
    return "";
 }
 
-/* The emulator: no Flash needed at all, so it does not care what happened to
-   IE or to the control.  It does need Edge started with file access allowed,
-   and the switch only counts if Edge is not already running -- hence the
-   profile folder of its own. */
+/* No Flash at all: Ruffle, which is a Flash player written in WebAssembly and
+   does not care what happened to Adobe's control. */
 function playRuffle() {
    var page = hereFolder() + "\\Play Red Ball (Ruffle).html";
    if (!exists(page)) {
@@ -260,147 +231,58 @@ function playRuffle() {
       if (edge != "") {
          var profile = sh.ExpandEnvironmentStrings("%LOCALAPPDATA%") + "\\RedBallEdge";
          sh.Run('"' + edge + '" --user-data-dir="' + profile +
-                '" --allow-file-access-from-files --no-first-run --no-default-browser-check "' + page + '"',
-                1, false);
-         message("Opening Ruffle in Edge -- no Flash involved. Give it a few seconds.");
+                '" --allow-file-access-from-files --no-first-run --no-default-browser-check "' +
+                page + '"', 1, false);
+         message("Opening Ruffle in Edge -- no Flash involved.");
       } else {
          sh.Run('"' + page + '"', 1, false);
-         message("Opening the emulator page in your browser. If it says the film could not be " +
-                 "read, that browser needs file access allowed, which is what Play Red Ball.cmd ruffle does.");
+         message("Opening the emulator page in your browser.");
       }
    } catch (e) {
       message("Could not start a browser: " + e.message);
    }
 }
 
-function writeFilm(url, w, h) {
-   var safe = quote(url);
-   document.write(
-      '<object id="film" classid="clsid:D27CDB6E-AE6D-11cf-96B8-444553540000"' +
-      ' width="' + w + '" height="' + h + '" style="position:absolute;left:0;top:0">' +
-      '<param name="movie" value="' + safe + '">' +
-      '<param name="src" value="' + safe + '">' +
-      '<param name="quality" value="high">' +
-      '<param name="bgcolor" value="#06080a">' +
-      '<param name="allowScriptAccess" value="always">' +
-      '<param name="allowFullScreen" value="true">' +
-      '<param name="scale" value="showAll">' +
-      '<param name="wmode" value="opaque">' +
-      '</object>');
-}
-
-function fit() {
-   if (film == null) { return; }
-   var w = document.body.clientWidth;
-   var h = document.body.clientHeight;
-   if (w < 200) { w = 550; }
-   if (h < 200) { h = 400; }
-   try {
-      film.style.pixelWidth = w;
-      film.style.pixelHeight = h;
-      film.width = w;
-      film.height = h;
-   } catch (e) { }
-}
-
 function boot() {
    try { FSO = new ActiveXObject("Scripting.FileSystemObject"); } catch (e) { FSO = null; }
 
-   var w = 566;
-   var h = 432;
-   try {
-      if (screen.availWidth > 700 && screen.availHeight > 560) {
-         window.resizeTo(w, h);
-         window.moveTo(Math.max(0, Math.round((screen.availWidth - w) / 2)), 40);
-      }
-   } catch (e0) { }
-
-   if (flashVersion() == "") {
-      document.write('<div style="position:absolute;left:0;top:0;right:0;color:#ffd166;' +
-        'font-family:Consolas,monospace;font-size:12px;line-height:1.7;padding:16px 18px">' +
-        '<b style="color:#fff">There is no Flash control on this computer.</b><br>' +
-        'Nothing that hosts Flash can play the film, and this window is one of those.<br><br>' +
-        'Use the emulator instead: <b>Play Red Ball.cmd ruffle</b> -- Ruffle is a Flash ' +
-        'player written in WebAssembly and it runs in Edge, no Flash required.</div>');
-      return;
-   }
+   full = true;
+   fitWindow();
 
    swfPath = findSwf();
+   if (swfPath != "") {
+      swfUrl = urlFor(swfPath);
+      document.title = "Red Ball - " + swfPath.substring(swfPath.lastIndexOf("\\") + 1) +
+         "   (F2: editor, Ctrl+Alt+D: diary)";
+   }
+
+   facts();
+
+   if (flashVersion() == "") {
+      message("There is no Flash control on this computer, so this window cannot play the film. " +
+              "PLAY WITH RUFFLE (EDGE) runs it without Flash.");
+      return;
+   }
    if (swfPath == "") {
       var here = hereFolder();
-      document.write('<div style="position:absolute;left:0;top:0;right:0;color:#ffd166;' +
-        'font-family:Consolas,monospace;font-size:12px;line-height:1.7;padding:16px 18px">' +
-        '<b style="color:#fff">The game is not next to this file.</b><br>' +
-        'Put <b>' + WANTED + '</b> here, or in a <b>release</b> folder beside it.<br><br>' +
-        'Looked in:<br>' + here + '\\release<br>' + here + '</div>');
+      message("The game is not here. Put " + WANTED + " in this folder, or in a release " +
+              "folder beside it. Looked in " + here + " and " + here + "\\release.");
       return;
    }
 
-   swfUrl = urlFor(swfPath);
-   document.title = "Red Ball - " + swfPath.substring(swfPath.lastIndexOf("\\") + 1) +
-      "   (F2: editor, Ctrl+Alt+D: diary)";
+   putFilm();
 
-   var cw = document.body.clientWidth;
-   var ch = document.body.clientHeight;
-   if (cw < 200) { cw = 550; }
-   if (ch < 200) { ch = 400; }
-   writeFilm(swfUrl, cw, ch);
+   /* The report has done its job once the film is up; it steps aside and the
+      game gets the whole window. */
+   window.setTimeout(function () {
+      if (document.getElementById("msg").style.display != "block") {
+         hideBar();
+      }
+   }, 4000);
 }
 
-</script>
-</head>
-<body>
-<script language="JScript" type="text/javascript">boot();</script>
-<div id="stage"></div>
-<div id="show" onclick="showPanel()">report</div>
-<div id="panel">
-   <div id="facts">starting...</div>
-   <div id="act">
-      <a href="#" onclick="report();return false">REFRESH</a>
-      <a href="#" onclick="tryIframe();return false">LOAD IT AS A PAGE</a>
-      <a href="#" onclick="playRuffle();return false">PLAY WITH RUFFLE (EDGE)</a>
-      <a href="#" onclick="hidePanel();document.getElementById('show').style.display='block';return false">HIDE</a>
-   </div>
-   <div id="msg"></div>
-</div>
-<script language="JScript" type="text/javascript">
-film = document.getElementById("film");
-if (film == null) { film = document.getElementById("frame"); }
-
-document.onmousedown = function () {
-   try { if (film != null) { film.focus(); } } catch (e) { }
-};
-window.onresize = fit;
-
-window.onload = function () {
-   fit();
-   report();
-   var beats = 0;
-   var tick = window.setInterval(function () {
-      beats++;
-      fit();
-      report();
-      /* Nothing clicked, nothing assumed: if the control is on the page but
-         the film is not running, try the other hosting route by itself. */
-      if (!iframeTried && beats >= 6) {
-         var attached = false;
-         var pct = -1;
-         var tot = -1;
-         if (film != null) {
-            try { film.GetVariable("$version"); attached = true; } catch (e) { }
-            if (attached) {
-               try { pct = film.PercentLoaded(); } catch (e2) { }
-               try { tot = film.TotalFrames(); } catch (e3) { }
-            }
-         }
-         if (!attached || tot <= 1 || pct < 100) {
-            tryIframe();
-            beats = 0;
-         }
-      }
-      if (beats > 240) { window.clearInterval(tick); }
-   }, 500);
-};
+window.onresize = function () { };
+boot();
 </script>
 </body>
 </html>

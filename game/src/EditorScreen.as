@@ -1448,7 +1448,7 @@ package
          else if(id == "site")
          {
             WebBridge.openSite();
-            this.updateStatus("index.html opens in your browser -- it hands its playtests to this game");
+            this.updateStatus("index.html opens in your default browser -- it needs one that can still run Flash");
          }
          else if(id == "levels")
          {

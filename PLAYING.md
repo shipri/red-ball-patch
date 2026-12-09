@@ -20,26 +20,22 @@ Play Red Ball.cmd ruffle     Ruffle in Edge -- no Flash at all
 ## Route 1 — `Play Red Ball.cmd`
 
 Starts `mshta.exe`, the Windows HTML Application Host, with `Play Red Ball.hta`.
-Same MSHTML engine as IE, same Flash control, no IE process involved. It writes
-the `<object>` while the document is still being parsed, gives it explicit
-pixels, hands Flash a URL, and then **reports what the control says about
-itself**:
+Same MSHTML engine as IE, same Flash control, no IE process involved.
 
-```
-flash     WIN 11,5,502,149
-tag       attached
-film      100% loaded, frame 3 of 6, playing yes
-movie     file:///C:/red-ball/Red Ball - Tournament Edition.swf
-size      566x432 in 566x432
-```
+The window opens **maximised** and gives the film the whole window. It hosts the
+film **as a document of its own** — the way IE played a `.swf` when you
+double-clicked one — because that is the route that works here: the `<object>`
+tag, which is the obvious way to embed a control, does **not** attach in an HTML
+Application on this machine. A report bar shows the Flash version, the file and
+the route for four seconds and then steps aside (`report`, top-left, brings it
+back); its buttons reload the film, switch between a maximised and a small
+window, and hand over to Ruffle.
 
-Those six lines are the whole diagnosis: whether the control attached, whether
-the film loaded, which URL it was given, and how big the tag is. If the report
-says the tag is **NOT attached**, the page could not host the control; if it
-says *attached* but `0% loaded`, the control will not read that file. If nothing
-works it also loads the film **as a page of its own** (the way IE opened a
-`.swf` when you double-clicked one), and puts `PLAY WITH RUFFLE (EDGE)` on the
-report.
+`REGDB_E_CLASSNOTREG` from `New-Object -ComObject InternetExplorer.Application`
+is worth keeping in mind while reading all this: it means the *class* is not
+registered, so IE is absent rather than switched off, and no shell trick can
+bring it back. MSHTML and the Flash control are separate things and both survive
+— which is why this route works at all.
 
 ## Route 2 — `Play Red Ball.cmd ruffle`
 
@@ -58,6 +54,23 @@ Runs **Ruffle**, a Flash player written in WebAssembly, in Edge:
 Ruffle is a reimplementation, not Flash: most things work, some timings and
 sounds will not match exactly. It is the only route that does not depend on
 Adobe's control existing.
+
+## The ten "script on this page" dialogs
+
+`An error has occurred in the script on this page ... Unable to set property
+'rbReady' of undefined or null reference`, one dialog per name — `rbInfo`,
+`rbBlocks`, `rbCode`, `rbParse`, `rbPlay`, `rbRemote` and the rest. Those are
+the bridge's callback names, and the cause is that **`ExternalInterface.available`
+is not the same question as "is there a page"**. A film hosted as a document of
+its own reports the bridge as available and has nothing behind it, so every
+`addCallback` throws inside the host and the player has to dismiss a dialog for a
+bridge nobody asked for.
+
+A page now opts in with `flashvars="bridge=1"`, which `index.html` sets. The
+launcher does not, so the game installs no callbacks, makes no calls into the
+page, and writes one line to the diary instead: `bridge: no page asked`. The
+LocalConnection listener stays, because that is how a standalone copy is handed
+levels.
 
 ## If a downloaded file will not run
 

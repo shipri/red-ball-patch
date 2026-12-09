@@ -40,13 +40,24 @@ Edge -- no Adobe Flash needed at all.  Everything else in this folder is there
 for one of those two routes:
 
   Play Red Ball.cmd              the two routes above
-  Play Red Ball.hta              the window the first route opens; it reports
-                                 what the Flash control says about itself
+  Play Red Ball.hta              the window the first route opens: maximised,
+                                 the film filling it, with a report bar that
+                                 steps aside after four seconds
   Play Red Ball (Ruffle).html    the emulator page (needs player\\ruffle)
   player\\ruffle                 Ruffle itself, MIT OR Apache-2.0
   Red Ball - Tournament Edition.swf
                                  the game
   index.html                     the web editor page
+
+The window (Play Red Ball.cmd)
+------------------------------
+It opens maximised and hands the film the whole window.  MSHTML hosts a .swf
+as a document of its own -- the way Internet Explorer played one when you
+double-clicked it -- which is the route that works here; the <object> tag does
+not attach in an HTML Application on this machine.  A bar at the top shows the
+Flash version, the file and the route for four seconds, then steps aside.
+"report" in the top-left corner brings it back.  Its buttons reload the film,
+switch between a maximised and a small window, and hand over to Ruffle.
 
 In the game
 -----------

@@ -327,6 +327,15 @@ package
          // still being built re-enters a player that is not ready for it.
          try
          {
+            WebBridge.params = this.loaderInfo.parameters;
+            WebBridge.baseUrl = this.loaderInfo.loaderURL;
+         }
+         catch(eParams:Error)
+         {
+            Diag.fail("bridge/params",eParams);
+         }
+         try
+         {
             WebBridge.install();
          }
          catch(eBridge:Error)

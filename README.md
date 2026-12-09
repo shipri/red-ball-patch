@@ -374,9 +374,9 @@ class no longer exists), no launcher can restore it.  Two routes ship here:
 
 * **`Play Red Ball.cmd`** -- `mshta.exe`, the Windows HTML Application Host, with
   `Play Red Ball.hta`.  Same MSHTML engine as IE, no IE process.  The window
-  prints a report of what the Flash control says about itself: whether the tag
-  attached, how much of the film it has, which frames it sees, which URL it was
-  given.
+  opens maximised and hosts the film **as a document of its own** (the way IE
+  played a `.swf`); the `<object>` tag does not attach in an HTA on such a
+machine, which is what the report now says instead of pretending.
 * **`Play Red Ball.cmd ruffle`** -- **Ruffle 0.8.0**, a Flash player written in
   WebAssembly, vendored in `player/ruffle/` and run in Edge.  No Flash, no IE,
   no CDN: `tools/fetch_ruffle.py` re-fetches it from npm if it needs replacing.
