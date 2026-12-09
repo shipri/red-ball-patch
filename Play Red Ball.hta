@@ -31,6 +31,7 @@ html,body{margin:0;padding:0;height:100%;width:100%;background:#06080a;overflow:
    <div style="margin-top:4px">
       <a href="#" onclick="reloadFilm();return false">RELOAD THE FILM</a>
       <a href="#" onclick="toggleBig();return false">WINDOW SIZE</a>
+      <a href="#" onclick="toggleScale();return false">FILL / FIT</a>
       <a href="#" onclick="playRuffle();return false">PLAY WITH RUFFLE (EDGE)</a>
       <a href="#" onclick="hideBar();return false">HIDE</a>
    </div>
@@ -43,6 +44,10 @@ var FSO = null;
 var swfPath = "";
 var swfUrl = "";
 var full = true;
+/* "exact" fills the window, aspect ratio be damned; "showall" keeps the film's
+   550x400 shape and leaves black bars where the window is a different shape.
+   The film reads this from ?scale= on its own URL. */
+var scaleMode = "exact";
 
 function hereFolder() {
    var p = "";
@@ -149,7 +154,8 @@ function facts() {
    html += field("flash", ver == "" ? "not installed" : ver);
    html += field("film", quote(swfPath));
    html += field("route", "hosted as a document of its own" +
-                 (full ? "" : " (windowed)") );
+                 (full ? "" : " (windowed)") + ", " +
+                 (scaleMode == "exact" ? "filling the window" : "fit to the window"));
    document.getElementById("facts").innerHTML = html;
 }
 
@@ -169,10 +175,16 @@ function showBar() {
    double-clicked one, so that is the route: an iframe the size of the window,
    which is also what makes the game fill the window instead of sitting in a
    small box in the corner of it. */
+function filmUrl() {
+   var base = swfUrl;
+   if (base == "") { return ""; }
+   return base + (base.indexOf("?") < 0 ? "?" : "&") + "scale=" + scaleMode;
+}
+
 function putFilm() {
    if (swfUrl == "") { return; }
    document.getElementById("stage").innerHTML =
-      '<iframe id="frame" src="' + quote(swfUrl) + '" frameborder="0" scrolling="no"></iframe>';
+      '<iframe id="frame" src="' + quote(filmUrl()) + '" frameborder="0" scrolling="no"></iframe>';
    try {
       var f = document.getElementById("frame");
       if (f != null) { f.focus(); }
@@ -200,6 +212,15 @@ function fitWindow() {
 function toggleBig() {
    full = !full;
    fitWindow();
+}
+
+function toggleScale() {
+   scaleMode = (scaleMode == "exact") ? "showall" : "exact";
+   putFilm();
+   facts();
+   message(scaleMode == "exact"
+      ? "The film now fills the window; a window of a different shape stretches it."
+      : "The film keeps its 550x400 shape and the spare window is left black.");
 }
 
 function edgePath() {

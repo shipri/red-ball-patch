@@ -58,6 +58,37 @@ package
          note("!! " + failure);
       }
 
+      /** The first few frames of a stack trace, on one line. */
+      public static function stack(param1:Error) : void
+      {
+         try
+         {
+            var t:String = param1 == null ? null : param1.getStackTrace();
+            if(t == null || t.length == 0)
+            {
+               note("no stack");
+               return;
+            }
+            var parts:Array = t.split("\n");
+            var i:int = 0;
+            var line:String = "";
+            while(i < parts.length && i < 3)
+            {
+               var bit:String = String(parts[i]).replace(/^\s*at\s+/,"");
+               if(bit.length > 0)
+               {
+                  line += (line.length == 0 ? "" : " <- ") + bit;
+               }
+               i++;
+            }
+            note(line);
+         }
+         catch(e:Error)
+         {
+            note("stack failed: " + e.message);
+         }
+      }
+
       public static function init(param1:DisplayObject) : void
       {
          root = param1;

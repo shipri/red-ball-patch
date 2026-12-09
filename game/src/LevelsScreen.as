@@ -51,6 +51,7 @@ package
             // a row that cannot be drawn is a row, not a screen: say so in
             // the strip at the bottom and leave the buttons where they are
             Diag.fail("levels/fill",e);
+            Diag.stack(e);
             this.setStatus("COULD NOT READ THE LIST: " + e.message);
          }
       }
@@ -137,6 +138,8 @@ package
             this.rows.removeChildAt(0);
          }
          this.list = this.byName ? Levels.byName() : Levels.all();
+         Diag.note("levels: " + this.list.length + " kept");
+         this.probe();
          var sort:Sprite = this.getChildByName("sort") as Sprite;
          if(sort != null)
          {
@@ -152,13 +155,101 @@ package
             return;
          }
          var i:int = 0;
+         var broken:int = 0;
          while(i < this.list.length && i < ROWS)
          {
-            this.row(i,this.list[i]);
+            try
+            {
+               this.row(i,this.list[i]);
+            }
+            catch(rowErr:Error)
+            {
+               // A row that will not draw is a row, not a screen: the list
+               // still has to open, because that is how the editor is reached.
+               broken++;
+               if(broken == 1)
+               {
+                  Diag.fail("levels/row",rowErr);
+                  Diag.stack(rowErr);
+               }
+               try
+               {
+                  this.plainRow(i,this.list[i]);
+               }
+               catch(e2:Error)
+               {
+                  Diag.fail("levels/plainrow",e2);
+               }
+            }
             i++;
+         }
+         if(broken > 0)
+         {
+            this.setStatus(broken + " OF THESE COULD NOT SHOW ITS TIME -- THE LIST STILL WORKS");
          }
          var more:int = this.list.length - ROWS;
          this.setStatus(String(this.list.length) + " LEVEL" + (this.list.length == 1 ? "" : "S") + (more > 0 ? " -- " + more + " MORE, THE " + (this.byName ? "SORT" : "OLDEST") + " ONES ARE NOT SHOWN" : ""));
+      }
+
+      /**
+       * Ask each helper a question before trusting it.
+       *
+       * `levels/fill: Error #1006` says a call hit something that is not a
+       * function, and the row is made of four helpers that could be it.  One
+       * line each in the diary names the guilty one instead of another round
+       * of guessing.
+       */
+      private function probe() : void
+      {
+         try
+         {
+            var t0:Number = Records.bestLevel({"id":"probe","code":"probe","pub":""});
+            Diag.note("probe: records " + t0);
+         }
+         catch(e0:Error)
+         {
+            Diag.fail("probe/records",e0);
+         }
+         try
+         {
+            var t1:String = Replay.clock(1234);
+            Diag.note("probe: replay " + t1);
+         }
+         catch(e1:Error)
+         {
+            Diag.fail("probe/replay",e1);
+         }
+         try
+         {
+            var t2:String = Levels.whenText(new Date().getTime());
+            Diag.note("probe: when " + t2);
+         }
+         catch(e2:Error)
+         {
+            Diag.fail("probe/when",e2);
+         }
+      }
+
+      /** A row with no dates and no times: what the list needs, nothing more. */
+      private function plainRow(param1:int, param2:Object) : void
+      {
+         var id:String = String(param2.id);
+         var y:Number = PLATE_Y + 10 + param1 * ROW_H;
+         var bg:Shape = new Shape();
+         Skin.rect(bg.graphics,14,y,W - 28,ROW_H - 4,param1 % 2 == 0 ? Skin.PAPER : Skin.ROW_ALT);
+         this.rows.addChild(bg);
+         var name:PixLabel = new PixLabel(PixelText.fit(String(param2.name).toUpperCase(),260,1),1,Skin.INK);
+         name.x = 22;
+         name.y = y + 9;
+         this.rows.addChild(name);
+         var pub:String = String(param2.pub);
+         var tag:PixLabel = new PixLabel(pub.length > 0 ? "ID " + pub : "LOCAL",1,Skin.MUTED);
+         tag.x = 148;
+         tag.y = y + 9;
+         this.rows.addChild(tag);
+         this.chip("edit:" + id,308,y + 6,62,"EDIT",0x1B6B36);
+         this.chip("del:" + id,376,y + 6,74,this.armed == id ? "SURE?" : "DELETE",0x3A1E1E);
+         this.chip("code:" + id,456,y + 6,70,"CODE",0x24313C);
       }
 
       private function row(param1:int, param2:Object) : void

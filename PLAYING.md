@@ -31,6 +31,12 @@ the route for four seconds and then steps aside (`report`, top-left, brings it
 back); its buttons reload the film, switch between a maximised and a small
 window, and hand over to Ruffle.
 
+**Filling the window.** The film is given `?scale=exact` by default, which fills
+the window and stretches a window of a different shape; `FILL / FIT` in the
+report bar switches it to `showall`, which keeps the 550×400 shape and leaves the
+spare window black. The film reads that from `loaderInfo.parameters.scale`, and
+the diary records which one it used (`scale: exact fit`).
+
 `REGDB_E_CLASSNOTREG` from `New-Object -ComObject InternetExplorer.Application`
 is worth keeping in mind while reading all this: it means the *class* is not
 registered, so IE is absent rather than switched off, and no shell trick can

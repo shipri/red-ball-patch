@@ -321,7 +321,38 @@ package
          mochi = "193158d9";
          _mochiads_game_id = "8836e503bdb21d70";
          stage.quality = StageQuality.HIGH;
-         stage.scaleMode = StageScaleMode.SHOW_ALL;
+         // How the film fills the window it was given.  SHOW_ALL letterboxes --
+         // the stage keeps its 550x400 shape and the window's spare width is
+         // black -- which is right for a game and wrong for a player who has
+         // asked for the window to be filled.  The launcher can ask for exact,
+         // by putting ?scale=exact on the film's URL.
+         var wantedScale:String = "showall";
+         try
+         {
+            if(this.loaderInfo.parameters.scale != null)
+            {
+               wantedScale = String(this.loaderInfo.parameters.scale).toLowerCase();
+            }
+         }
+         catch(eScale:Error)
+         {
+            wantedScale = "showall";
+         }
+         if(wantedScale == "exact" || wantedScale == "stretch" || wantedScale == "fill")
+         {
+            stage.scaleMode = StageScaleMode.EXACT_FIT;
+            Diag.note("scale: exact fit");
+         }
+         else if(wantedScale == "none")
+         {
+            stage.scaleMode = StageScaleMode.NO_SCALE;
+            Diag.note("scale: no scale");
+         }
+         else
+         {
+            stage.scaleMode = StageScaleMode.SHOW_ALL;
+            Diag.note("scale: show all");
+         }
          // The bridge goes up here, never in the constructor.  It talks to a
          // page, a page answers, and an answer arriving while the preloader is
          // still being built re-enters a player that is not ready for it.
@@ -943,6 +974,7 @@ package
             // a list that will not build says so on the menu, in words,
             // rather than leaving the player with a chip that does nothing
             Diag.fail("levels",err);
+            Diag.stack(err);
             this.showEditorError(err);
          }
       }
