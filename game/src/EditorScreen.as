@@ -193,7 +193,7 @@ package
          {
             return;
          }
-         var line:String = "THIS IS THE IN-GAME EDITOR -- A BIGGER ONE IS IN index.html, IN THE GAME'S FOLDER";
+         var line:String = "THE BIGGER EDITOR IS index.html -- FILE, THEN THE WEB EDITOR OPENS IT";
          this.statusHint.text = PixelText.fit(line,W - 8,1);
       }
 
@@ -529,6 +529,7 @@ package
                ["load","PASTE A MAP CODE",0x1E2A33],
                ["publish","PUBLISH IT FOR OTHERS",0x2E5B75],
                ["ranks","THE LEADERBOARDS",0x24313C],
+               ["site","THE WEB EDITOR IN index.html",0x2E5B75],
                ["exit","BACK TO THE MENU",0x5A2A2A]
             ];
          }
@@ -1443,6 +1444,11 @@ package
          else if(id == "publish")
          {
             this.showPublish();
+         }
+         else if(id == "site")
+         {
+            WebBridge.openSite();
+            this.updateStatus("index.html opens in your browser -- it hands its playtests to this game");
          }
          else if(id == "levels")
          {

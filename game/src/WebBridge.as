@@ -9,6 +9,9 @@ package
    import flash.external.ExternalInterface;
    import flash.geom.Matrix;
    import flash.geom.Rectangle;
+   import flash.net.LocalConnection;
+   import flash.net.URLRequest;
+   import flash.net.navigateToURL;
    import flash.system.ApplicationDomain;
    import flash.utils.ByteArray;
    import flash.utils.getDefinitionByName;
@@ -62,9 +65,12 @@ package
          }
          if(!there)
          {
-            // a projector, or a page that did not allow script access: the
-            // game is on its own and nothing here is needed
+            // A projector, or a page that did not allow script access.  There
+            // is no Other page to talk to, so this copy is the one a browser
+            // can hand its levels to: it listens on a local connection and
+            // starts what the web editor sends.
             Diag.note("bridge: no ExternalInterface");
+            listen();
             return;
          }
          try
@@ -78,6 +84,7 @@ package
             ExternalInterface.addCallback("rbParse",parse);
             ExternalInterface.addCallback("rbPlay",play);
             ExternalInterface.addCallback("rbReady",ready);
+            ExternalInterface.addCallback("rbRemote",remote);
             Diag.note("bridge: installed");
             try
             {
@@ -93,6 +100,184 @@ package
          {
             Diag.note("bridge: " + e.message);
             Diag.fail("bridge",e);
+         }
+      }
+
+      /**
+       * Open the web editor (index.html) at the player's request.
+       *
+       * In a page it is a tab of the same page, so the page is asked to switch
+       * to it; on its own -- the projector, which is how the game is usually
+       * played -- there is no page yet, and `navigateToURL` opens the default
+       * browser on the file that sits beside the SWF.
+       */
+      public static function openSite() : void
+      {
+         try
+         {
+            if(ExternalInterface.available)
+            {
+               var handled:* = ExternalInterface.call("rbOpenSite","index.html");
+               if(handled == true)
+               {
+                  return;
+               }
+            }
+         }
+         catch(e:Error)
+         {
+         }
+         try
+         {
+            navigateToURL(new URLRequest("index.html"),"_blank");
+            Diag.note("bridge: opened index.html");
+         }
+         catch(inner:Error)
+         {
+            Diag.note("bridge: could not open a browser");
+         }
+      }
+
+      // ---- the game the page is handed to ------------------------------------
+
+      /**
+       * One page, one running game.
+       *
+       * The editor lives in the browser and the game lives in its own window,
+       * so the two have to be introduced.  Flash Player cannot listen on a
+       * socket, but two copies of the same player on one machine can talk over
+       * `LocalConnection`, and that is what this is: a copy running on its own
+       * (no `ExternalInterface`, which is exactly the projector) waits under a
+       * name; a copy inside the page -- which has that name cached -- asks
+       * whether anybody is there and, if so, sends the level to it instead of
+       * playing it in its little box in the corner.
+       */
+      private static const LOCAL_NAME:String = "redball_web_editor";
+
+      private static var listener:LocalConnection = null;
+      private static var sender:LocalConnection = null;
+      private static var senderName:String = "";
+      private static var heard:Boolean = false;
+
+      /** Standalone: wait for a page to hand a level over. */
+      private static function listen() : void
+      {
+         try
+         {
+            listener = new LocalConnection();
+            listener.allowDomain("*");
+            listener.client = {
+               "ping":function(param1:String):void
+               {
+                  try
+                  {
+                     listener.send(String(param1),"pong");
+                  }
+                  catch(e:Error)
+                  {
+                  }
+               },
+               "play":function(param1:String, param2:String):void
+               {
+                  Diag.note("bridge: level arrived from the web editor");
+                  remotePlay(param1,param2);
+               }
+            };
+            listener.connect(LOCAL_NAME);
+            Diag.note("bridge: listening for the web editor");
+         }
+         catch(e:Error)
+         {
+            Diag.note("bridge: cannot listen (" + e.message + ")");
+            listener = null;
+         }
+      }
+
+      /** In a page: the connection that asks the running game if it is there. */
+      private static function link() : LocalConnection
+      {
+         if(sender == null)
+         {
+            try
+            {
+               sender = new LocalConnection();
+               senderName = "redball_web_page_" + Math.floor(Math.random() * 100000000);
+               sender.client = {
+                  "pong":function():void
+                  {
+                     heard = true;
+                  }
+               };
+               sender.connect(senderName);
+            }
+            catch(e:Error)
+            {
+               Diag.note("bridge: cannot open a local connection (" + e.message + ")");
+            }
+         }
+         return sender;
+      }
+
+      /** Ask once whether a game is running beside this page. */
+      private static function ping() : void
+      {
+         heard = false;
+         try
+         {
+            link().send(LOCAL_NAME,"ping",senderName);
+         }
+         catch(e:Error)
+         {
+         }
+      }
+
+      /** Whether the page has a running game to hand levels to. */
+      private static function remote() : String
+      {
+         ping();
+         return Json.stringify({"ok":true,"remote":heard});
+      }
+
+      /** A level arriving over the local connection, played in this copy. */
+      private static function remotePlay(param1:String, param2:String) : void
+      {
+         try
+         {
+            var why:String = apply(param1);
+            if(why != null)
+            {
+               Diag.note("bridge: bad level from the page -- " + why);
+               return;
+            }
+            if(!EditorState.startSet)
+            {
+               EditorState.suggestStart();
+            }
+            Published.playingId = "";
+            Published.playingName = param2 == null ? "FROM THE WEB EDITOR" : String(param2);
+            Published.playingMaker = Profile.getName();
+            Published.playingLocalId = "";
+            Preloader.startLevelNum = EditorState.LEVEL_ID;
+            var root:DisplayObject = Preloader.stageLink.getChildAt(0);
+            var pre:Preloader = root as Preloader;
+            if(pre == null)
+            {
+               return;
+            }
+            var i:int = pre.numChildren - 1;
+            while(i >= 0)
+            {
+               if(pre.getChildAt(i) is EditorScreen)
+               {
+                  pre.removeChildAt(i);
+               }
+               i--;
+            }
+            pre.gotoAndStop("game");
+         }
+         catch(e:Error)
+         {
+            Diag.fail("bridge/remote",e);
          }
       }
 
@@ -273,6 +458,21 @@ package
       {
          try
          {
+            // a game is open beside the page: the level belongs there, in the
+            // window the player is actually looking at
+            ping();
+            if(heard)
+            {
+               try
+               {
+                  link().send(LOCAL_NAME,"play",param1,param2 == null ? "FROM THE WEB EDITOR" : String(param2));
+                  return Json.stringify({"ok":true,"remote":true});
+               }
+               catch(sendError:Error)
+               {
+                  Diag.note("bridge: sending to the game failed (" + sendError.message + ")");
+               }
+            }
             var why:String = apply(param1);
             if(why != null)
             {

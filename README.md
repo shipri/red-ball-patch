@@ -329,6 +329,24 @@ time keyed by the code alone would vanish the moment the level was edited.  A
 run is filed under both, and the list reads the best of the number, the
 published ID and the code, so times recorded by older versions still show.
 
+## Running the web editor
+
+1. Start the game and go to the level editor, then **FILE → THE WEB EDITOR IN index.html**.
+   The game opens `index.html` in your browser (in a page it simply switches that page to the
+   editor).  If it cannot open a browser, open `index.html` yourself from the game's folder.
+2. The page puts the game in its own little window while it loads — that copy is the source of
+   the blocks and their pictures.
+3. **PLAYTEST IN GAME** hands the level back.  If the game you started in step 1 is still
+   open, the level goes **there**, in the window you are playing in; the page says so
+   ("sent to the game you have open").  If nothing is listening, it plays in the page's own
+   window instead, and says that.
+
+How the two find one another: Flash Player cannot open a port, but two copies of it on one
+machine can talk over `LocalConnection`.  The copy running on its own — the projector, which
+has no `ExternalInterface` — waits under the name `redball_web_editor`; the copy inside the
+page asks whether anybody is there (`rbRemote`), and sends the level if so.  Both are local
+files, so no cross-domain permission is involved.
+
 ## Level editor
 
 The SWF's stage is 550x400 (4:3) and players show it scaled to whatever the

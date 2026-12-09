@@ -121,6 +121,11 @@
   }
   #gameBar b { color: var(--green); font-weight: normal; }
   #swfBox { width: 550px; height: 400px; background: #0e141a; }
+  #swfState {
+    font: 11px/1.4 Consolas, monospace; color: #b9c7d2; background: #0b131a;
+    padding: 3px 7px; border-top: 1px solid #22303c;
+  }
+  #gameWrap.collapsed #swfState { display: none; }
   #code {
     width: 100%; height: 62px; font: 11px/1.4 Consolas, monospace;
     border: 2px solid var(--ink); border-radius: 8px; padding: 6px; background: #fff; display: none;
@@ -255,8 +260,10 @@
 </main>
 
 <div id="gameWrap" class="collapsed">
-  <div id="gameBar"><span>the game</span><b id="gameState">off</b></div>
-  <div id="swfBox"></div>
+  <div id="gameBar"><span>the game</span><b id="gameState">loading…</b></div>
+  <div id="swfBox"><!-- the SWF is written here as real markup by mountSwf(); IE only
+       instantiates the ActiveX control from markup, never from createElement --></div>
+  <div id="swfState">the game: not loaded yet</div>
 </div>
 
 <script>
@@ -291,6 +298,31 @@
     notes.push(stamp + "  " + line);
     if (notes.length > 40) notes.shift();
     if (badge) badge.textContent = notes.join("\n");
+  }
+
+  var swfState = document.getElementById("swfState");
+
+  /** What the player knows about the SWF in the box, in one line. */
+  function showSwfState(text) {
+    if (swfState) swfState.textContent = "the game: " + text;
+  }
+
+  function describeSwf() {
+    var el = findControl();
+    if (!el) {
+      var box = document.getElementById("swfBox");
+      var any = box ? box.getElementsByTagName("object") : [];
+      if (any.length) {
+        showSwfState("the object tag is there, but the browser made no Flash control from it");
+      } else {
+        showSwfState("nothing in the box at all — the markup was never written");
+      }
+      return;
+    }
+    var pct = -1;
+    try { if (typeof el.PercentLoaded === "function") pct = el.PercentLoaded(); } catch (e) { pct = -1; }
+    if (pct >= 0 && pct < 100) showSwfState("the control is there, the film is " + pct + "% loaded");
+    else showSwfState("the control is there, the film is loaded — waiting for its answer");
   }
 
   function setStatus(text, state) {
@@ -328,43 +360,34 @@
    * The SWF in the corner
    * ---------------------------------------------------------------- */
 
+  /**
+   * Put the game on the page.
+   *
+   * The markup string is the whole trick: Internet Explorer only instantiates
+   * the Flash ActiveX control from real `<object classid=...>` markup handed to
+   * `innerHTML`, and does nothing at all with an element built by
+   * `createElement`.  Every other browser ignores the outer object and uses
+   * the `<embed>` inside it.  The path is percent-encoded, because the game's
+   * file name has spaces in it.
+   */
   function mountSwf(url) {
     control = null;
-    swfBox.innerHTML = "";
-    // ActiveX for IE: created through the DOM so the path can change
-    var ax = document.createElement("object");
-    ax.setAttribute("id", "swf");
-    ax.setAttribute("classid", "clsid:D27CDB6E-AE6D-11cf-96B8-444553540000");
-    ax.setAttribute("width", "550");
-    ax.setAttribute("height", "400");
-    ax.style.display = "block";
-    addParam(ax, "movie", url);
-    addParam(ax, "allowScriptAccess", "always");
-    addParam(ax, "allowFullScreen", "false");
-    addParam(ax, "quality", "high");
-    addParam(ax, "bgcolor", "#0e141a");
-    // the plugin, for everything that is not IE
-    var plugin = document.createElement("object");
-    plugin.setAttribute("id", "swfEmbed");
-    plugin.setAttribute("type", "application/x-shockwave-flash");
-    plugin.setAttribute("data", url);
-    plugin.setAttribute("width", "550");
-    plugin.setAttribute("height", "400");
-    plugin.style.display = "block";
-    addParam(plugin, "movie", url);
-    addParam(plugin, "allowScriptAccess", "always");
-    addParam(plugin, "quality", "high");
-    addParam(plugin, "bgcolor", "#0e141a");
-    ax.appendChild(plugin);
-    swfBox.appendChild(ax);
+    var src = String(url).replace(/ /g, "%20");
+    var html =
+      '<object id="swf" classid="clsid:D27CDB6E-AE6D-11cf-96B8-444553540000" ' +
+        'width="550" height="400" style="display:block">' +
+        '<param name="movie" value="' + src + '">' +
+        '<param name="allowScriptAccess" value="always">' +
+        '<param name="allowFullScreen" value="false">' +
+        '<param name="quality" value="high">' +
+        '<param name="bgcolor" value="#0e141a">' +
+        '<embed id="swfEmbed" name="swfEmbed" type="application/x-shockwave-flash" ' +
+          'src="' + src + '" width="550" height="400" ' +
+          'allowScriptAccess="always" quality="high" bgcolor="#0e141a">' +
+        '</embed>' +
+      '</object>';
+    swfBox.innerHTML = html;
     note("swf: " + url);
-  }
-
-  function addParam(parent, name, value) {
-    var p = document.createElement("param");
-    p.setAttribute("name", name);
-    p.setAttribute("value", value);
-    parent.appendChild(p);
   }
 
   /** The element that can CallFunction, or null. */
@@ -430,6 +453,14 @@
     onReady(info);
   };
 
+  /** The game asks for its editor: bring the tab forward, do not open a tab. */
+  window.rbOpenSite = function () {
+    showTab("editor");
+    expand(false);
+    setStatus("the editor is here — press PLAYTEST IN GAME to play it in the game you have open", "ok");
+    return true;
+  };
+
   window.rbFocusStage = function () {
     try { if (control) control.focus(); } catch (e) {}
     try { window.focus(); } catch (e2) {}
@@ -441,10 +472,19 @@
     gameState.textContent = "ready";
     var text = "connected";
     if (info) text += " — " + info.assets + " symbols, " + info.blocks + " blocks";
-    setStatus(text, "ok");
     bannerShow("");
     expand(true);
     loadBlocks();
+    var remote = false;
+    try {
+      var probeRemote = Game.call("rbRemote", []);
+      remote = !!(probeRemote && probeRemote.remote);
+    } catch (e) { remote = false; }
+    if (remote) {
+      setStatus("connected — a game is open beside this page, playtests go to it", "ok");
+    } else {
+      setStatus(text, "ok");
+    }
   }
 
   /**
@@ -458,6 +498,7 @@
     if (!control) {
       if (attempt === 0) {
         setStatus("waiting for the Flash control to appear…", "busy");
+        showSwfState("no Flash control in the page yet (the browser has not made one)");
       }
       setTimeout(probe, 500);
       return;
@@ -470,6 +511,7 @@
         setStatus("the Flash control is there, the game has not answered yet…", "busy");
       }
     }
+    describeSwf();
     setTimeout(probe, 700);
   }
 
@@ -508,16 +550,19 @@
     if (hasControl) {
       setStatus("the SWF loaded but the game is not answering — it is probably the original game", "");
       bannerShow(
-        "<b>The SWF loaded, but it has no bridge.</b> The file the page found is not the patched build " +
-        "(the patched one answers calls). Set the right path in HELP → <i>swf path</i>, or open the page with " +
-        "<code>?swf=release/Red%20Ball%20-%20Tournament%20Edition.swf</code>.");
+        "<b>The game loaded, but it is not the patched build.</b> It answers no calls, which means it " +
+        "is the original Red Ball — the patched one has the bridge inside. Point the page at the patched " +
+        "file in HELP → <i>swf path</i> (or <code>?swf=release/Red%20Ball%20-%20Tournament%20Edition.swf</code>).");
       gameState.textContent = "no bridge";
     } else {
       setStatus("no Flash control — this browser cannot run the game", "");
       bannerShow(
-        "<b>This browser cannot load Flash.</b> The page is written for Internet Explorer with the " +
-        "Flash ActiveX control (or any browser that still has the plugin). Modern Chrome, Edge and " +
-        "Firefox cannot show the game at all, so there is nothing to talk to.");
+        "<b>The browser did not make a Flash control from the game.</b> Either this browser cannot run " +
+        "Flash at all (modern Chrome, Edge and Firefox cannot), or the file is not where the page is " +
+        "looking. <a href=\"Red Ball - Tournament Edition.swf\" target=\"_blank\">Open the game file " +
+        "itself</a> — if that opens the game, this page just needs the right path (set it below, in HELP). " +
+        "If it does not open either, the file is not in this folder, or Flash is disabled in " +
+        "Internet Options → Security → ActiveX filtering.");
       gameState.textContent = "no flash";
     }
   }
@@ -1156,9 +1201,15 @@
     try {
       var res = Game.call("rbPlay", [JSON.stringify(levelForGame()), "WEB LEVEL"]);
       if (!res || !res.ok) { setStatus("the game said no: " + (res ? res.error : "?"), ""); return; }
-      expand(true);
-      setStatus("playing in the game — click it, then press a key", "ok");
-      hint.textContent = "the game is starting your level";
+      if (res.remote) {
+        // it went to the window the player already has open: leave this one be
+        setStatus("sent to the game you have open — switch to it and press a key", "ok");
+        hint.textContent = "the level is in your game window";
+      } else {
+        expand(true);
+        setStatus("playing in the box in the corner — click it, then press a key", "ok");
+        hint.textContent = "the game is starting your level";
+      }
     } catch (e) {
       setStatus("could not reach the game: " + e.message, "");
     }
