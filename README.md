@@ -313,6 +313,18 @@ with no logs" looks like. The constructor now also starts with `Diag.init`, so
 when something does go wrong the diary exists to say what -- **CTRL+ALT+D**
 in the game shows it.
 
+**A control that does nothing is now on the record.** Two more things in
+1.7.6 are there so that a dead button can be reported instead of guessed at.
+The preloader listens for `UncaughtErrorEvent` on its own `loaderInfo`, so an
+exception raised where no `try` was written -- inside a click handler, while a
+screen is being built -- brings the diary up with the message in it rather than
+being swallowed by the player. And a click listener on the *stage* records
+every click that lands in the right-hand button column (`click 470,310`), which
+opens the levels list itself when the click falls inside the LEVEL EDITOR chip:
+if a chip's own handler is ever prevented from running, the menu still answers,
+and if no `click` line appears at all the film is not receiving the mouse and
+the fault is in the host, not the button.
+
 ## The engine setting, and heavy levels
 
 Box2D settles every contact by iterating, and a level of a thousand blocks has

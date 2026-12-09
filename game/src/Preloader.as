@@ -6,6 +6,7 @@ package
    import flash.display.*;
    import flash.events.*;
    import flash.filters.*;
+   import flash.geom.Point;
    import flash.media.*;
    import flash.net.*;
    import flash.text.*;
@@ -21,6 +22,8 @@ package
       public static var stageLoaderInfo:LoaderInfo;
       
       public static var stageLink:Stage;
+
+      private var stageClickHooked:Boolean = false;
       
       public static var startLevelNum:int = 1;
       
@@ -330,9 +333,37 @@ package
          {
             Diag.fail("bridge/install",eBridge);
          }
+         try
+         {
+            // If anything below throws where nobody catches it -- a click
+            // handler, a screen being built -- the diary comes up and says
+            // what happened, instead of the player clicking a button that
+            // does nothing and having no way to report it.
+            loaderInfo.uncaughtErrorEvents.addEventListener(UncaughtErrorEvent.UNCAUGHT_ERROR,this.onUncaught);
+         }
+         catch(eHook:Error)
+         {
+            Diag.note("no uncaught hook: " + eHook.message);
+         }
          gotoAndStop(3);
       }
       
+      /** Something threw where nobody was catching it: show the diary. */
+      private function onUncaught(param1:UncaughtErrorEvent) : void
+      {
+         var why:Error = null;
+         try
+         {
+            why = param1.error is Error ? param1.error as Error : new Error(String(param1.error));
+         }
+         catch(e:Error)
+         {
+            why = new Error("unknown");
+         }
+         Diag.fail("uncaught",why);
+         Diag.show();
+      }
+
       public function isUrl(param1:Array) : Boolean
       {
          var _loc2_:String = this.stage.loaderInfo.loaderURL;
@@ -914,13 +945,26 @@ package
       /** The list first: a level is picked, or a new one is started. */
       public function openLevelsScreen(param1:MouseEvent = null) : void
       {
+         Diag.note("levels: click");
          if(this.getChildByName("levelsScreen") != null)
          {
             return;
          }
-         var screen:LevelsScreen = new LevelsScreen(this);
-         screen.name = "levelsScreen";
-         addChild(screen);
+         try
+         {
+            var screen:LevelsScreen = new LevelsScreen(this);
+            screen.name = "levelsScreen";
+            addChild(screen);
+            Diag.note("levels: open");
+         }
+         catch(err:Error)
+         {
+            // the list is a convenience; the editor is the thing that was
+            // asked for, so a list that will not build does not take it away
+            Diag.fail("levels",err);
+            Diag.show();
+            this.openEditorScreen();
+         }
       }
 
       /** The editor, on a level the list picked (or on a new one, for null). */
@@ -951,6 +995,7 @@ package
          catch(e:Error)
          {
          }
+         Diag.note("editor: open");
          try
          {
             addChild(new EditorScreen(this));
@@ -1056,6 +1101,90 @@ package
          addPlayedButton();
          addNameButton();
          addSearchButton();
+         this.hookStageClicks();
+      }
+
+      /**
+       * Watch clicks that reach the stage at all.
+       *
+       * A menu button whose handler never runs tells nobody anything: the
+       * player clicks, the screen does not change, and the diary stays empty.
+       * This listener sits on the stage, so it hears every click in the film;
+       * inside the LEVEL EDITOR chip it opens the list itself, and the diary
+       * gets a line either way, so a click that vanishes is on the record.
+       */
+      private function hookStageClicks() : void
+      {
+         if(this.stageClickHooked)
+         {
+            return;
+         }
+         try
+         {
+            if(stage != null)
+            {
+               stage.addEventListener(MouseEvent.CLICK,this.onStageClick);
+               this.stageClickHooked = true;
+            }
+         }
+         catch(e:Error)
+         {
+            Diag.fail("stage clicks",e);
+         }
+      }
+
+      /** Is one of our own screens under this point? Then it owns the click. */
+      private function screenIsOpen(param1:Point) : Boolean
+      {
+         var hits:Array = null;
+         try
+         {
+            hits = stage.getObjectsUnderPoint(param1);
+         }
+         catch(e:Error)
+         {
+            return false;
+         }
+         var i:int = 0;
+         while(i < hits.length)
+         {
+            var n:DisplayObject = hits[i] as DisplayObject;
+            while(n != null && n != this)
+            {
+               if(n is EditorScreen || n is LevelsScreen || n is PlayedScreen || n is LevelScreen)
+               {
+                  return true;
+               }
+               n = n.parent;
+            }
+            i++;
+         }
+         return false;
+      }
+
+      private function onStageClick(param1:MouseEvent) : void
+      {
+         try
+         {
+            var lx:Number = this.mouseX;
+            var ly:Number = this.mouseY;
+            if(lx < 380)
+            {
+               return;
+            }
+            var open:Boolean = this.screenIsOpen(new Point(param1.stageX,param1.stageY));
+            Diag.note("click " + Math.round(lx) + "," + Math.round(ly) + (open ? " (screen)" : ""));
+            if(open || lx < 404 || lx > 536 || ly < 298 || ly > 324)
+            {
+               return;
+            }
+            Diag.note("editor via stage");
+            this.openLevelsScreen();
+         }
+         catch(e:Error)
+         {
+            Diag.fail("stage click",e);
+         }
       }
       
       internal function frame4() : *

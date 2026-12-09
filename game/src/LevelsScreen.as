@@ -42,7 +42,17 @@ package
          this.preloader = param1;
          this.editor = param2;
          this.draw();
-         this.fill();
+         try
+         {
+            this.fill();
+         }
+         catch(e:Error)
+         {
+            // a row that cannot be drawn is a row, not a screen: say so in
+            // the strip at the bottom and leave the buttons where they are
+            Diag.fail("levels/fill",e);
+            this.setStatus("COULD NOT READ THE LIST: " + e.message);
+         }
       }
 
       private function draw() : void
