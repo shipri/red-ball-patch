@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Red Ball - Tournament Edition</title>
+<meta http-equiv="X-UA-Compatible" content="IE=edge">
+<hta:application id="app" applicationname="Red Ball" scroll="no" border="thin" caption="yes"
+   maximizebutton="yes" minimizebutton="yes" showintaskbar="yes" singleinstance="no"
+   sysmenu="yes" windowstate="normal"/>
+<style>
+html,body{margin:0;padding:0;height:100%;width:100%;background:#06080a;overflow:hidden;
+   font-family:Consolas,"Courier New",monospace;cursor:default}
+#stage{position:absolute;left:0;top:0;width:100%;height:100%}
+#stage object{display:block}
+#say{position:absolute;left:0;top:0;right:0;color:#ffd166;font-size:12px;line-height:1.7;
+   padding:16px 18px;display:none}
+#say b{color:#ffffff;font-size:13px}
+#say a{color:#8ecae6}
+#say .small{color:#8b98a5;font-size:11px;line-height:1.6}
+#foot{position:absolute;left:8px;bottom:5px;color:#4d5863;font-size:11px;pointer-events:none}
+</style>
+<script language="JScript" type="text/javascript">
+
+var FSO = null;
+var wanted = "Red Ball - Tournament Edition.swf";
+
+function unquote(s) {
+   if (s == null) { return ""; }
+   return String(s).replace(/^\s+|\s+$/g, "").replace(/^"|"$/g, "");
+}
+
+/* The folder this .hta is in, as a Windows path. */
+function hereFolder() {
+   var p = "";
+   try { p = unescape(window.location.pathname); } catch (e) { p = ""; }
+   if (p.charAt(0) == "/") { p = p.substring(1); }
+   p = p.replace(/\//g, "\\");
+   var i = p.lastIndexOf("\\");
+   return i > 0 ? p.substring(0, i) : p;
+}
+
+function exists(path) {
+   if (FSO == null || path == null || path == "") { return false; }
+   try { return FSO.FileExists(path); } catch (e) { return false; }
+}
+
+/* Every folder worth looking in, nearest first. */
+function folders() {
+   var out = [];
+   var here = hereFolder();
+   var up = "";
+   var i = here.lastIndexOf("\\");
+   if (i > 0) { up = here.substring(0, i); }
+   out.push(here);
+   out.push(here + "\\release");
+   if (up != "") {
+      out.push(up);
+      out.push(up + "\\release");
+   }
+   return out;
+}
+
+function swfByName(dir, name) {
+   var p = dir + "\\" + name;
+   return exists(p) ? p : "";
+}
+
+/* Any .swf in a folder, preferring the plain game over a "known good" copy. */
+function swfInFolder(dir) {
+   var best = "";
+   var spare = "";
+   try {
+      var folder = FSO.GetFolder(dir);
+      var files = new Enumerator(folder.Files);
+      for (; !files.atEnd(); files.moveNext()) {
+         var f = files.item();
+         if (/\.swf$/i.test(f.Name)) {
+            if (/known good|previous|old/i.test(f.Name)) {
+               if (spare == "") { spare = f.Path; }
+            } else if (best == "") {
+               best = f.Path;
+            }
+         }
+      }
+   } catch (e) { }
+   return best != "" ? best : spare;
+}
+
+function findSwf() {
+   var fromCmd = "";
+   try { fromCmd = unquote(app.commandLine); } catch (e) { fromCmd = ""; }
+   if (fromCmd != "" && exists(fromCmd)) { return fromCmd; }
+
+   var dirs = folders();
+   var i = 0;
+   for (i = 0; i < dirs.length; i++) {
+      var hit = swfByName(dirs[i], wanted);
+      if (hit != "") { return hit; }
+   }
+   for (i = 0; i < dirs.length; i++) {
+      var any = swfInFolder(dirs[i]);
+      if (any != "") { return any; }
+   }
+   return "";
+}
+
+function flashThere() {
+   try {
+      var f = new ActiveXObject("ShockwaveFlash.ShockwaveFlash");
+      var v = "?";
+      try { v = f.GetVariable("$version"); } catch (e2) { }
+      return v;
+   } catch (e) {
+      return "";
+   }
+}
+
+function say(html) {
+   var s = document.getElementById("say");
+   s.innerHTML = html;
+   s.style.display = "block";
+}
+
+function embed(src) {
+   var safe = src.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+   /* innerHTML, not createElement: an ActiveX control built from DOM nodes
+      never starts, which is the same lesson the web page already learned. */
+   var html =
+      '<object id="film" classid="clsid:D27CDB6E-AE6D-11cf-96B8-444553540000"' +
+      ' width="100%" height="100%" style="display:block">' +
+      '<param name="movie" value="' + safe + '">' +
+      '<param name="quality" value="high">' +
+      '<param name="bgcolor" value="#06080a">' +
+      '<param name="allowScriptAccess" value="always">' +
+      '<param name="allowFullScreen" value="true">' +
+      '<param name="scale" value="showAll">' +
+      '</object>';
+   document.getElementById("stage").innerHTML = html;
+}
+
+function grabKeys() {
+   try {
+      var f = document.getElementById("film");
+      if (f != null) { f.focus(); }
+   } catch (e) { }
+}
+
+function start() {
+   try { FSO = new ActiveXObject("Scripting.FileSystemObject"); } catch (e) { FSO = null; }
+
+   document.getElementById("foot").innerHTML =
+      "F2 or Ctrl+E: level editor&nbsp;&nbsp;Ctrl+Alt+D: diary";
+
+   try {
+      window.resizeTo(566, 432);
+      window.moveTo(Math.max(0, (screen.availWidth - 566) / 2), 40);
+   } catch (e2) { }
+
+   var version = flashThere();
+   if (version == "") {
+      say('<b>No Flash Player is installed on this computer.</b><br>' +
+          'This window uses the same Flash control as Internet Explorer, and it ' +
+          'is not registered here.<br><br>' +
+          '<span class="small">Install the Flash Player ActiveX control (Flash ' +
+          'Player 32 for Internet Explorer, or the content debugger), then run ' +
+          'this file again. If Flash is gone from this machine for good, a ' +
+          'standalone Flash projector or the Ruffle emulator can still open ' +
+          'the .swf.</span>');
+      return;
+   }
+
+   var swf = "";
+   try { swf = findSwf(); } catch (e3) { swf = ""; }
+
+   if (swf == "") {
+      var here = hereFolder();
+      say('<b>The game is not next to this file.</b><br>' +
+          'Put <b>' + wanted + '</b> in the same folder as <b>Play Red Ball.hta</b> ' +
+          '(or in a <b>release</b> folder beside it) and run it again.<br><br>' +
+          '<span class="small">Looked in:<br>' + here + '<br>' + here + '\\release</span>');
+      return;
+   }
+
+   embed(swf);
+
+   /* Flash only hears the keyboard while it holds focus, and this window has
+      nothing else to hold it. */
+   var tries = 0;
+   var tick = window.setInterval(function () {
+      grabKeys();
+      tries++;
+      if (tries > 20) { window.clearInterval(tick); }
+   }, 250);
+
+   document.onmousedown = grabKeys;
+
+   document.title = "Red Ball - " + (swf.substring(swf.lastIndexOf("\\") + 1));
+}
+
+</script>
+</head>
+<body onload="start()">
+<div id="stage"></div>
+<div id="say"></div>
+<div id="foot"></div>
+</body>
+</html>

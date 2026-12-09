@@ -365,6 +365,17 @@ time keyed by the code alone would vanish the moment the level was edited.  A
 run is filed under both, and the list reads the best of the number, the
 published ID and the code, so times recorded by older versions still show.
 
+## When Windows will not run Internet Explorer
+
+The game is a Flash film and Flash lives on Windows as the ActiveX control IE
+used to load.  On Windows 11 IE no longer starts -- it hands you Edge, which has
+no Flash, so the `.swf` opens as an empty window with no loading bar.  The
+`launcher/` folder opens the same film in hosts that still have the control:
+double-click **`Play Red Ball.cmd`** (Windows HTML Application Host), or
+**`Open in real IE.vbs`** (IE through COM, the mechanism IE mode itself uses).
+Keep the launcher files and the `.swf` in one folder.  See
+[`launcher/README.md`](launcher/README.md).
+
 ## Running the web editor
 
 1. Start the game and go to the level editor, then **FILE → THE WEB EDITOR IN index.html**.
