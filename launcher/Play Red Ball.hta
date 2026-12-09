@@ -14,8 +14,6 @@ html,body{margin:0;padding:0;height:100%;width:100%;background:#06080a;overflow:
    padding:16px 18px;display:none;z-index:5}
 #say b{color:#fff;font-size:13px}
 #say .small{color:#8b98a5;font-size:11px;line-height:1.6}
-#foot{position:absolute;left:8px;bottom:5px;color:#4d5863;font-size:11px;z-index:6;
-   pointer-events:none}
 </style>
 <script language="JScript" type="text/javascript">
 
@@ -230,7 +228,8 @@ function boot() {
    }
 
    swfUrl = urlFor(swfPath);
-   document.title = "Red Ball - " + swfPath.substring(swfPath.lastIndexOf("\\") + 1);
+   document.title = "Red Ball - " + swfPath.substring(swfPath.lastIndexOf("\\") + 1) +
+      "   (F2: editor, Ctrl+Alt+D: diary)";
 
    var cw = document.body.clientWidth;
    var ch = document.body.clientHeight;
@@ -243,7 +242,6 @@ function boot() {
 </head>
 <body>
 <script language="JScript" type="text/javascript">boot();</script>
-<div id="foot">F2 or Ctrl+E: level editor &nbsp;&nbsp; Ctrl+Alt+D: diary</div>
 <div id="say"></div>
 <script language="JScript" type="text/javascript">
 film = document.getElementById("film");
