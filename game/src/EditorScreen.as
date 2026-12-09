@@ -181,17 +181,17 @@ package
        */
       private function phase(param1:String, param2:Function) : void
       {
-         if(this.failedPhase != null)
-         {
-            return;
-         }
+         Diag.note("editor: " + param1);
          try
          {
             param2();
          }
          catch(e:Error)
          {
-            this.failedPhase = param1;
+            if(this.failedPhase == null)
+            {
+               this.failedPhase = param1;
+            }
             Diag.fail("editor/" + param1,e);
          }
       }
@@ -282,6 +282,16 @@ package
 
       private function drawChrome() : void
       {
+         this.phase("chrome/plate", this.chromePlate);
+         this.phase("chrome/lines", this.chromeLines);
+         this.phase("chrome/bar", this.chromeBar);
+         this.phase("chrome/status", this.chromeStatus);
+         this.phase("chrome/parts", this.buildPartPanel);
+      }
+
+      /** The flat colours the editor is drawn on. */
+      private function chromePlate() : void
+      {
          this.chrome = new Shape();
          this.chrome.graphics.beginFill(Skin.of(0x0A0E12));
          this.chrome.graphics.drawRect(0,0,W,H);
@@ -295,20 +305,30 @@ package
          this.chrome.graphics.drawRect(0,STATUS_Y,W,H - STATUS_Y);
          this.chrome.graphics.endFill();
          this.mount(this.chrome);
+      }
 
+      /** The hairlines between the strip, the canvas and the palette. */
+      private function chromeLines() : void
+      {
          var line:Shape = new Shape();
          line.graphics.beginFill(Skin.of(0x22303C));
          line.graphics.drawRect(0,BAR - 1,W,1);
          line.graphics.drawRect(0,STATUS_Y,W,1);
          line.graphics.drawRect(PAL_W,BAR,1,STATUS_Y - BAR);
          this.mount(line);
+      }
 
+      /** The bar and its buttons. */
+      private function chromeBar() : void
+      {
          this.barLayer = new Sprite();
          this.mount(this.barLayer);
          this.buildBar();
+      }
 
-         // the line that says what is under the ball, in the middle of the
-         // strip where it can be read at a glance
+      /** The two lines along the bottom: what is under the ball, and where. */
+      private function chromeStatus() : void
+      {
          this.statusLeft = new PixLabel("",1,Skin.ink(0xE0E6EC),PixLabel.CENTER);
          this.statusLeft.x = W / 2;
          this.statusLeft.y = STATUS_Y + 3;
@@ -320,8 +340,6 @@ package
          this.statusRight.y = STATUS_Y + 3;
          this.statusRight.name = "statusR";
          this.mount(this.statusRight);
-
-         this.buildPartPanel();
       }
 
       /** How wide the whole bar would be at a given lettering size. */
@@ -344,6 +362,7 @@ package
        */
       private function buildBar() : void
       {
+         Diag.note("bar: start");
          while(this.barLayer.numChildren > 0)
          {
             this.barLayer.removeChildAt(0);
@@ -378,6 +397,7 @@ package
             i++;
          }
 
+         Diag.note("bar: order");
          var scale:Number = 0.85;
          var pad:Number = 12;
          var gap:Number = 3;
@@ -393,6 +413,7 @@ package
             pad = 9;
             gap = 2;
          }
+         Diag.note("bar: size " + scale);
          var at:Number = 4;
          var k:int = 0;
          while(k < ordered.length)
@@ -410,8 +431,9 @@ package
                this.barLayer.addChild(rule);
                at += 4;
             }
+            Diag.note("bar: " + String(spec[0]));
             var b:Sprite = this.button(String(spec[0]),at,2,wide,16,word,spec[2],scale);
-            b.addEventListener(MouseEvent.RIGHT_CLICK,this.onPinButton);
+            b.addEventListener("rightClick",this.onPinButton);
             this.barLayer.addChild(b);
             if(spec[0] == "tool")
             {
@@ -542,6 +564,7 @@ package
          {
             // wide enough for the longest word the chip can ever say
             var wide:Number = Math.ceil(PixLabel.widthOf(String(chips[i][1]),1)) + 16;
+            Diag.note("part: " + String(chips[i][0]));
             var b:Sprite = this.button("p:" + chips[i][0],x,CHIP_Y,wide,CHIP_H,"",0x1E2A33);
             this.partLayer.addChild(b);
             this.partChips[String(chips[i][0])] = b;

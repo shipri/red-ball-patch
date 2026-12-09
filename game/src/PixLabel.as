@@ -38,7 +38,7 @@ package
       {
          super();
          this.label = param1 == null ? "" : param1;
-         this.pixelScale = param2 <= 0 ? 1 : param2;
+         this.pixelScale = param2 > 0 && !isNaN(param2) ? param2 : 1;
          this.colour = param3;
          this.align = param4;
          this.field = new TextField();
@@ -84,9 +84,17 @@ package
       public function get lineWidth() : Number
       {
          var w:Number = this.field.textWidth;
-         if(isNaN(w) || w <= 0)
+         if(!(w > 0) || isNaN(w))
          {
             w = PixelText.measure(this.label,this.pixelScale);
+         }
+         // whatever the player says a line measures, it has to be a number a
+         // box can be drawn around: a NaN here reaches the drawing calls and
+         // a player stops dead on it
+         if(!(w > 0) || isNaN(w))
+         {
+            var scale:Number = this.pixelScale > 0 && !isNaN(this.pixelScale) ? this.pixelScale : 1;
+            w = Math.max(1,this.label.length * Math.round(CAPTION * scale * 0.62));
          }
          return w;
       }

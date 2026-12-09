@@ -279,8 +279,12 @@ in the saved `SharedObject`; right-click again to let one go.
 The editor is put together in phases -- the store, the catalogue, the chrome,
 the board, the palette, the view, the layout -- and each is wrapped: if one
 throws, it is named in a red strip under the bar (`PART OF THE EDITOR IS
-MISSING: BOARD`) and noted to Diag, and the rest still runs, so a missing
-piece can be reported instead of taking the whole screen down.
+MISSING: CHROME/BAR`) and noted to Diag as `!! editor/chrome/bar`, and the
+rest still runs, so a missing piece can be reported instead of taking the
+whole screen down.  The bar and the part chips are named one at a time in
+Diag (`bar: play`, `part: kill`), and `Skin.chip` catches its own drawing
+calls and writes down the size and colour it was given, because a player that
+refuses one number in a `drawRoundRect` throws #2007 and stops the frame.
 
 **LEVELS** opens the levels kept on this computer, one tab each, with the name
 and the day it last changed.  A tab shows its code and its size, and the row

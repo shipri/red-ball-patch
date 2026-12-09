@@ -176,8 +176,30 @@ package
        */
       public static function chip(param1:Graphics, param2:Number, param3:Number, param4:uint, param5:Number = 3) : void
       {
-         var w:Number = param2;
-         var h:Number = param3;
+         // the drawing itself is guarded: a player that refuses one of these
+         // numbers must not take the screen with it, and what it refused is
+         // written down where a report can be read
+         try
+         {
+            chipDraw(param1,param2,param3,param4,param5);
+         }
+         catch(e:Error)
+         {
+            Diag.note("chip " + Math.round(param2) + "x" + Math.round(param3) + " " + param4.toString(16));
+            Diag.fail("chip",e);
+         }
+      }
+
+      private static function chipDraw(param1:Graphics, param2:Number, param3:Number, param4:uint, param5:Number = 3) : void
+      {
+         // a chip is drawn from numbers, and a player throws on a NaN in one:
+         // a caller that hands over nothing sensible gets a chip anyway
+         var w:Number = param2 > 0 && !isNaN(param2) ? param2 : 12;
+         var h:Number = param3 > 0 && !isNaN(param3) ? param3 : 12;
+         if(param5 < 0 || isNaN(param5))
+         {
+            param5 = 3;
+         }
          var light:Boolean = brightness(param4) > 0.72;
          param1.lineStyle(2,INK,1);
          param1.beginFill(light ? shade(param4,0.9) : param4,1);
