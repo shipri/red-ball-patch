@@ -103,6 +103,7 @@ package
       public function Preloader()
       {
          super();
+         Skin.applyTheme(Settings.theme());
          Diag.init(this);
          ClockDisp.getInstance();
          try
@@ -461,10 +462,32 @@ package
 
       private function nameButtonText() : String
       {
-         return Profile.hasName() ? "NAME: " + Profile.getName().toUpperCase() : "SET NAME";
+         return "SETTINGS";
       }
 
-      /** A small box to type the name in, with the name it will replace. */
+      /** Put the three menu buttons back, after the look has changed. */
+      private function redrawMenuButtons() : void
+      {
+         var names:Array = ["editorButton","playedButton","nameButton"];
+         var i:int = 0;
+         while(i < names.length)
+         {
+            var old:Sprite = this.getChildByName(String(names[i])) as Sprite;
+            if(old != null)
+            {
+               removeChild(old);
+            }
+            i++;
+         }
+         this.addPlayedButton();
+         this.addNameButton();
+         this.addEditorButton();
+      }
+
+      /**
+       * Settings: the name every run is filed under, and which look the game
+       * is drawn in.  Both are kept, so it is set once.
+       */
       public function openNameBox(param1:MouseEvent = null) : void
       {
          if(this.getChildByName("nameBox") != null)
@@ -474,24 +497,24 @@ package
          var box:Sprite = new Sprite();
          box.name = "nameBox";
          var shade:Shape = new Shape();
-         shade.graphics.beginFill(0x000000,0.72);
+         shade.graphics.beginFill(0x000000,0.55);
          shade.graphics.drawRect(0,0,550,400);
          shade.graphics.endFill();
          box.addChild(shade);
 
          var panel:Shape = new Shape();
-         Skin.plate(panel.graphics,60,120,430,150,16);
+         Skin.plate(panel.graphics,60,96,430,208,16);
          box.addChild(panel);
 
-         var title:PixLabel = new PixLabel("YOUR NAME",2,Skin.ink(0xF2F6F8));
-         title.x = 72;
-         title.y = 128;
+         var title:PixLabel = new PixLabel("SETTINGS",2,Skin.INK);
+         title.x = 78;
+         title.y = 102;
          box.addChild(title);
 
-         var hint:PixLabel = new PixLabel("LETTERS, DIGITS, SPACE, _ - .  UP TO 16",1,Skin.ink(0x7F8F9C));
-         hint.x = 72;
-         hint.y = 146;
-         box.addChild(hint);
+         var nameTitle:PixLabel = new PixLabel("YOUR NAME",1,Skin.MUTED);
+         nameTitle.x = 78;
+         nameTitle.y = 136;
+         box.addChild(nameTitle);
 
          var field:TextField = new TextField();
          try
@@ -513,24 +536,31 @@ package
          catch(e:Error)
          {
          }
-         field.x = 72;
-         field.y = 164;
-         field.width = 406;
+         field.x = 78;
+         field.y = 150;
+         field.width = 394;
          field.height = 24;
          field.text = Profile.getName();
          field.name = "nameField";
          box.addChild(field);
 
-         var note:PixLabel = new PixLabel("",1,Skin.ink(0xFFC24A));
-         note.x = 72;
-         note.y = 196;
+         var themeTitle:PixLabel = new PixLabel("THEME",1,Skin.MUTED);
+         themeTitle.x = 78;
+         themeTitle.y = 182;
+         box.addChild(themeTitle);
+
+         var dark:Boolean = Settings.theme() == Settings.DARK;
+         box.addChild(this.nameBoxButton("themeLight",150,180,86,24,"LIGHT",dark ? 0x141B21 : 0x1B6B36));
+         box.addChild(this.nameBoxButton("themeDark",240,180,86,24,"DARK",dark ? 0x1B6B36 : 0x141B21));
+
+         var note:PixLabel = new PixLabel("",1,Skin.MUTED);
+         note.x = 78;
+         note.y = 212;
          note.name = "nameNote";
          box.addChild(note);
 
-         var ok:Sprite = this.nameBoxButton("nameOk",72,234,80,20,"SAVE",0x1B6B36);
-         var cancel:Sprite = this.nameBoxButton("nameCancel",160,234,80,20,"CANCEL",0x1E2A33);
-         box.addChild(ok);
-         box.addChild(cancel);
+         box.addChild(this.nameBoxButton("nameOk",292,222,90,26,"SAVE",0x1B6B36));
+         box.addChild(this.nameBoxButton("nameCancel",390,222,90,26,"CANCEL",0x1E2A33));
 
          addChild(box);
          try
@@ -542,17 +572,17 @@ package
          }
       }
 
+      /** A button inside the settings box, made the way the menu's are. */
       private function nameBoxButton(param1:String, param2:Number, param3:Number, param4:Number, param5:Number, param6:String, param7:uint) : Sprite
       {
          var s:Sprite = new Sprite();
          var g:Shape = new Shape();
-         g.graphics.beginFill(param7);
-         g.graphics.drawRect(0,0,param4,param5);
-         g.graphics.endFill();
+         Skin.chip(g.graphics,param4,param5,Skin.of(param7),4);
          s.addChild(g);
-         var l:PixLabel = new PixLabel(param6,1,Skin.ink(0xE8EEF2),PixLabel.CENTER);
+         var l:PixLabel = new PixLabel(param6,1,Skin.INK,PixLabel.CENTER);
          l.x = Math.round(param4 / 2);
          l.centreIn(param5);
+         l.name = "label";
          s.addChild(l);
          s.x = param2;
          s.y = param3;
@@ -577,6 +607,15 @@ package
             this.closeNameBox();
             return;
          }
+         if(id == "themeLight" || id == "themeDark")
+         {
+            Settings.setTheme(id == "themeDark" ? Settings.DARK : Settings.LIGHT);
+            Skin.applyTheme(Settings.theme());
+            this.removeChild(box);
+            this.redrawMenuButtons();
+            this.openNameBox();
+            return;
+         }
          if(id != "nameOk")
          {
             return;
@@ -590,43 +629,13 @@ package
             {
                try
                {
-                  note.text = PixelText.fit(why.toUpperCase(),406,1);
+                  note.text = PixelText.fit(why.toUpperCase(),394,1);
                }
                catch(e:Error)
                {
                }
             }
             return;
-         }
-         var btn:Sprite = this.getChildByName("nameButton") as Sprite;
-         if(btn != null)
-         {
-            var label:PixLabel = btn.getChildByName("label") as PixLabel;
-            if(label != null)
-            {
-               // a pixel label is drawn once, so re-lettering it is not always
-               // possible: when it fails, the button is built again instead
-               try
-               {
-                  label.text = PixelText.fit(this.nameButtonText(),124,1);
-                  if(label.text != this.nameButtonText())
-                  {
-                     btn.removeChild(label);
-                  }
-               }
-               catch(e:Error)
-               {
-                  btn.removeChild(label);
-               }
-               if(btn.numChildren < 2)
-               {
-                  var fresh:PixLabel = new PixLabel(PixelText.fit(this.nameButtonText(),124,1),1,Skin.ink(0xE8EEF2),PixLabel.CENTER);
-                  fresh.x = 68;
-                  fresh.y = 9;
-                  fresh.name = "label";
-                  btn.addChild(fresh);
-               }
-            }
          }
          this.closeNameBox();
       }

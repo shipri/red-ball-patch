@@ -245,31 +245,33 @@ package
             ["save","SAVE",0x1E2A33],["load","LOAD",0x1E2A33],["clear","CLR",0x5A2A2A],
             ["exit","EXIT",0x1E2A33],["ranks","RANKS",0x24313C]
          ];
-         var at:Number = 58;
+         var at:Number = 52;
          var k:int = 0;
          while(k < specs.length)
          {
             var spec:Array = specs[k];
             var word:String = String(spec[1]);
-            var wide:Number = 12 + Math.ceil(word.length * 5.2);
+            var wide:Number = 10 + Math.ceil(word.length * 5.9);
             if(spec[0] == "tool")
             {
-               this.toolButton = this.addButton(spec[0],at,2,wide,16,word,spec[2]);
+               this.toolButton = this.addButton(spec[0],at,2,wide,16,word,spec[2],0.85);
             }
             else if(spec[0] == "snap")
             {
-               this.snapButton = this.addButton(spec[0],at,2,wide,16,word,spec[2]);
+               this.snapButton = this.addButton(spec[0],at,2,wide,16,word,spec[2],0.85);
             }
             else
             {
-               this.addButton(spec[0],at,2,wide,16,word,spec[2]);
+               this.addButton(spec[0],at,2,wide,16,word,spec[2],0.85);
             }
             at += wide + 3;
             k++;
          }
 
-         this.statusLeft = new PixLabel("",1,Skin.ink(0xE0E6EC));
-         this.statusLeft.x = 4;
+         // the line that says what is under the ball, in the middle of the
+         // strip where it can be read at a glance
+         this.statusLeft = new PixLabel("",1,Skin.ink(0xE0E6EC),PixLabel.CENTER);
+         this.statusLeft.x = W / 2;
          this.statusLeft.y = STATUS_Y + 3;
          this.statusLeft.name = "statusL";
          addChild(this.statusLeft);
@@ -291,8 +293,8 @@ package
        */
       private function buildPartPanel() : void
       {
-         this.statusHint = new PixLabel("",1,Skin.ink(0x62808F));
-         this.statusHint.x = 4;
+         this.statusHint = new PixLabel("",1,Skin.ink(0x62808F),PixLabel.CENTER);
+         this.statusHint.x = W / 2;
          this.statusHint.y = STATUS_Y + 18;
          this.statusHint.name = "statusHint";
          addChild(this.statusHint);
@@ -301,15 +303,17 @@ package
          this.partLayer.name = "partLayer";
          addChild(this.partLayer);
 
-         var chips:Array = [["kill",34],["anchor",46],["side",32],["up",24],["speed",36],["less",14],["dist",56],["more",14],["close",14]];
+         // sized by the longest word each chip can carry, not the one it starts with
+         var chips:Array = [["kill","KILL"],["anchor","ANCHOR"],["side","SIDE"],["up","UP"],["speed","FAST"],["less","-"],["dist","999 PX"],["more","+"],["close","X"]];
          var x:Number = 4;
          var i:int = 0;
          while(i < chips.length)
          {
-            var b:Sprite = this.button("p:" + chips[i][0],x,CHIP_Y,Number(chips[i][1]),CHIP_H,"",0x1E2A33);
+            var wide:Number = 12 + Math.ceil(String(chips[i][1]).length * 6.6);
+            var b:Sprite = this.button("p:" + chips[i][0],x,CHIP_Y,wide,CHIP_H,"",0x1E2A33);
             this.partLayer.addChild(b);
             this.partChips[String(chips[i][0])] = b;
-            x += Number(chips[i][1]) + 4;
+            x += wide + 4;
             i++;
          }
       }
@@ -815,20 +819,20 @@ package
 
       // ---- buttons ----------------------------------------------------------
 
-      private function addButton(param1:String, param2:Number, param3:Number, param4:Number, param5:Number, param6:String, param7:uint) : Sprite
+      private function addButton(param1:String, param2:Number, param3:Number, param4:Number, param5:Number, param6:String, param7:uint, param8:Number = 1) : Sprite
       {
-         var s:Sprite = this.button(param1,param2,param3,param4,param5,param6,param7);
+         var s:Sprite = this.button(param1,param2,param3,param4,param5,param6,param7,param8);
          addChild(s);
          return s;
       }
 
-      private function button(param1:String, param2:Number, param3:Number, param4:Number, param5:Number, param6:String, param7:uint) : Sprite
+      private function button(param1:String, param2:Number, param3:Number, param4:Number, param5:Number, param6:String, param7:uint, param8:Number = 1) : Sprite
       {
          var s:Sprite = new Sprite();
          var g:Shape = new Shape();
          Skin.chip(g.graphics,param4,param5,Skin.of(param7),3);
          s.addChild(g);
-         var l:PixLabel = new PixLabel(param6,1,Skin.ink(0xE8EEF2),PixLabel.CENTER);
+         var l:PixLabel = new PixLabel(param6,param8,Skin.ink(0xE8EEF2),PixLabel.CENTER);
          l.x = Math.round(param4 / 2);
          l.centreIn(param5);
          l.name = "label";
@@ -1069,9 +1073,7 @@ package
          var row:Sprite = new Sprite();
          var e:Object = this.view[param1];
          var bg:Shape = new Shape();
-         bg.graphics.beginFill(param1 % 2 == 0 ? 0x121A21 : 0x0E151B);
-         bg.graphics.drawRect(2,param2,PAL_W - 4,ROW_H);
-         bg.graphics.endFill();
+         Skin.rect(bg.graphics,2,param2,PAL_W - 4,ROW_H,param1 % 2 == 0 ? Skin.PAPER : Skin.ROW_ALT);
          row.addChild(bg);
 
          var cat:int = e.special != null ? CAT_ALL : int(e.cat);
@@ -2018,39 +2020,34 @@ package
          this.modal.addChild(shade);
 
          var panel:Shape = new Shape();
-         panel.graphics.beginFill(Skin.of(0x121A21));
-         panel.graphics.drawRect(24,80,W - 48,240);
-         panel.graphics.endFill();
-         panel.graphics.beginFill(Skin.of(0x2E4453));
-         panel.graphics.drawRect(24,80,W - 48,2);
-         panel.graphics.endFill();
+         Skin.plate(panel.graphics,24,80,W - 48,240,16);
          this.modal.addChild(panel);
 
-         var title:PixLabel = new PixLabel(param1,1,Skin.ink(0xF2F6F8));
-         title.x = 34;
+         var title:PixLabel = new PixLabel(param1,2,Skin.INK);
+         title.x = 38;
          title.y = 92;
          this.modal.addChild(title);
 
-         var hint:PixLabel = new PixLabel(param2,1,Skin.ink(0x7F8F9C));
-         hint.x = 34;
-         hint.y = 104;
+         var hint:PixLabel = new PixLabel(PixelText.fit(param2,470,1),1,Skin.MUTED);
+         hint.x = 38;
+         hint.y = 118;
          this.modal.addChild(hint);
 
          var fmt:TextFormat = new TextFormat();
          fmt.font = "Consolas";
          fmt.size = 10;
-         fmt.color = 0xFFFFFF;
+         fmt.color = Skin.INK;
          var tf:TextField = new TextField();
          tf.defaultTextFormat = fmt;
          tf.background = true;
-         tf.backgroundColor = 0x05080B;
+         tf.backgroundColor = Skin.PAPER;
          tf.border = true;
-         tf.borderColor = 0x2E4453;
+         tf.borderColor = Skin.INK;
          tf.multiline = true;
          tf.wordWrap = true;
-         tf.x = 34;
-         tf.y = 120;
-         tf.width = W - 68;
+         tf.x = 38;
+         tf.y = 136;
+         tf.width = W - 76;
          tf.height = 110;
          tf.selectable = true;
          if(param4)

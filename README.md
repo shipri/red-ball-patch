@@ -97,8 +97,11 @@ text code -- share a level by its code and nothing else needs to be said: the
 code *is* the key.  Runs carry a name, a time and the ball's path, so any row
 can be watched back.
 
-On the main menu, **NAME** sets the one name every run is filed under (kept in
-a `SharedObject`, so it is asked for once), and **PLAYED LEVELS** lists the
+On the main menu, **SETTINGS** holds the one name every run is filed under
+(kept in a `SharedObject`, so it is asked for once) and the game's theme --
+**LIGHT**, the paper-and-ink look, or **DARK**, the tool board it started as --
+kept in a `SharedObject` of its own and applied before anything is drawn, so a
+copy of the game opens the way it was left.  **PLAYED LEVELS** lists the
 levels this machine has played -- newest first, twenty-four of them, kept in a
 `SharedObject` of their own.  Each row plays its level again, opens its board,
 or drops it from the list; **DELETE** asks twice (it turns into `SURE?`) before
@@ -221,12 +224,19 @@ fills it; PAL folds the palette away when you want the whole of it.
 **LEVEL EDITOR** at the bottom right of the main menu opens it; it takes the
 whole screen, and **PLAY** in it plays what you built.  It is drawn in the
 game's own style: white panels with rounded corners and thick black ink,
-grass-green buttons, red for anything that bites, yellow for a heading, and
-every word in **Kronika**, the hand-drawn face the game itself is written in
-(the one on "Select level" and the pause menu) -- embedded in the SWF, so it
-looks the same on every machine.  `Skin` holds those colours and the panel,
-button and rule drawing; a button says what it *means* where it is made, and
-the look comes from there.
+grass-green buttons with a fat shine across the top, red for anything that
+bites, yellow for a heading, and every word in **Kronika**, the hand-drawn face
+the game itself is written in (the one on "Select level" and the pause menu) --
+embedded in the SWF, so it looks the same on every machine.  `Skin` holds those
+colours and the panel, button and rule drawing; a button says what it *means*
+where it is made, and the look comes from there.  `Skin.applyTheme` turns the
+same names towards paper or towards ink, so every screen is drawn in whichever
+theme SETTINGS picked without a second set of drawing code.
+
+Labels measure the line they carry and centre it in the box they are put in,
+and the editor's bars are laid out from the words on their buttons rather than
+from numbers guessed for an older, narrower face -- which is what keeps text
+inside its button as the words change.
 
 The palette down the left is every distinct clip the seventeen levels place,
 211 of them, each with the block's *own art* for a picture: the art is copied

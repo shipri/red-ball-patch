@@ -136,7 +136,7 @@ package
          var y:Number = PLATE_Y + 12 + param1 * ROW_H;
          var tall:Number = ROW_H - 4;
          var bg:Shape = new Shape();
-         Skin.rect(bg.graphics,14,y,W - 28,tall,param1 % 2 == 0 ? Skin.PAPER : 0xF3EFE3);
+         Skin.rect(bg.graphics,14,y,W - 28,tall,param1 % 2 == 0 ? Skin.PAPER : Skin.ROW_ALT);
          this.rows.addChild(bg);
 
          var pb:int = Records.best(param2);

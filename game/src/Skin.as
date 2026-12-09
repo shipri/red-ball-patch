@@ -14,20 +14,66 @@ package
    public class Skin
    {
       /** Near-black, the colour the game outlines everything in. */
-      public static const INK:uint = 0x241F1B;
+      public static var INK:uint = 0x241F1B;
 
       /** White panels, and the bone of a button at rest. */
-      public static const PAPER:uint = 0xFFFFFF;
-      public static const BONE:uint = 0xEDE7D8;
-      public static const PICK:uint = 0xFFF0B8;
-      public static const MINE:uint = 0xDCF3C4;
+      public static var PAPER:uint = 0xFFFFFF;
+      public static var BONE:uint = 0xEDE7D8;
+      public static var PICK:uint = 0xFFF0B8;
+      public static var MINE:uint = 0xDCF3C4;
+      public static var ROW_ALT:uint = 0xF3EFE3;
 
       /** The game's own greens and reds. */
-      public static const GREEN:uint = 0x9BE04F;
-      public static const RED:uint = 0xF4796B;
-      public static const YELLOW:uint = 0xFFD34E;
-      public static const SKY:uint = 0x8FD3FF;
-      public static const MUTED:uint = 0x6E6A5E;
+      public static var GREEN:uint = 0x9BE04F;
+      public static var RED:uint = 0xF4796B;
+      public static var YELLOW:uint = 0xFFD34E;
+      public static var SKY:uint = 0x8FD3FF;
+      public static var MUTED:uint = 0x6E6A5E;
+
+      /**
+       * Which way round the colours go.
+       *
+       * The same names everywhere -- panel, ink, muted -- so a screen drawn
+       * once is drawn in either look without knowing which it is: light is
+       * paper and ink, dark is the dark tool board the patch started on, with
+       * the ink turned pale.  A screen built after this changes gets the new
+       * look; the screens that are open are rebuilt by whoever asked.
+       */
+      public static function applyTheme(param1:String) : void
+      {
+         if(param1 == "dark")
+         {
+            INK = 0xE9EEF2;
+            PAPER = 0x1B2731;
+            BONE = 0x111A21;
+            ROW_ALT = 0x16212A;
+            PICK = 0x3C4A22;
+            MINE = 0x24351C;
+            MUTED = 0x8FA3B0;
+            GREEN = 0x6FB63C;
+            RED = 0xB8453A;
+            YELLOW = 0xD3A62F;
+            SKY = 0x0E141A;
+            return;
+         }
+         INK = 0x241F1B;
+         PAPER = 0xFFFFFF;
+         BONE = 0xEDE7D8;
+         ROW_ALT = 0xF3EFE3;
+         PICK = 0xFFF0B8;
+         MINE = 0xDCF3C4;
+         MUTED = 0x6E6A5E;
+         GREEN = 0x9BE04F;
+         RED = 0xF4796B;
+         YELLOW = 0xFFD34E;
+         SKY = 0x8FD3FF;
+      }
+
+      /** Whether the dark look is on, for anything that has to know. */
+      public static function dark() : Boolean
+      {
+         return PAPER != 0xFFFFFF;
+      }
 
       /**
        * The fill a button asks for, in the game's colours.
@@ -77,9 +123,9 @@ package
             case 0x101820:
                return PAPER;
             case 0x0E151B:
-               return 0xF6F2E7;
+               return ROW_ALT;
             case 0x141C24:
-               return 0xE9E3D4;
+               return BONE;
             case 0x22303C:
             case 0x2E4453:
                return INK;
@@ -130,21 +176,33 @@ package
        */
       public static function chip(param1:Graphics, param2:Number, param3:Number, param4:uint, param5:Number = 3) : void
       {
-         var h:Number = param3;
          var w:Number = param2;
+         var h:Number = param3;
          param1.lineStyle(2,INK,1);
          param1.beginFill(param4,1);
          param1.drawRoundRect(1,1,w - 2,h - 2,param5,param5);
          param1.endFill();
+
+         // the shine: a fat band of light across the top and a softer one on
+         // the left, so a button looks like a painted sticker rather than a
+         // flat rectangle
          param1.lineStyle(0,0,0);
-         param1.beginFill(0xFFFFFF,0.45);
-         param1.drawRoundRect(3,2.5,w - 6,Math.max(1,h * 0.28),param5 * 0.6,param5 * 0.6);
+         param1.beginFill(0xFFFFFF,0.55);
+         param1.drawRoundRect(3,2,w - 6,Math.max(3,(h - 4) * 0.42),param5 * 0.8,param5 * 0.8);
+         param1.endFill();
+         param1.beginFill(0xFFFFFF,0.3);
+         param1.drawRoundRect(4,2.5,Math.max(3,(w - 10) * 0.5),Math.max(2,(h - 5) * 0.24),param5 * 0.6,param5 * 0.6);
          param1.endFill();
       }
 
       /** A panel: white, rounded, and outlined in ink like the pause screen. */
-      public static function plate(param1:Graphics, param2:Number, param3:Number, param4:Number, param5:Number, param6:Number = 12, param7:uint = PAPER, param8:Number = 4) : void
+      public static function plate(param1:Graphics, param2:Number, param3:Number, param4:Number, param5:Number, param6:Number = 12, param7:uint = 0, param8:Number = 4) : void
       {
+         if(param7 == 0)
+         {
+            // the panel colour, whatever the theme has made it
+            param7 = PAPER;
+         }
          param1.lineStyle(param8,INK,1);
          param1.beginFill(param7,1);
          param1.drawRoundRect(param2 + param8 / 2,param3 + param8 / 2,param4 - param8,param5 - param8,param6,param6);

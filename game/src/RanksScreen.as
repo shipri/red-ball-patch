@@ -236,7 +236,7 @@ package
          var on:Boolean = Boolean(this.picked[param2]);
 
          var bg:Shape = new Shape();
-         Skin.rect(bg.graphics,14,y,W - 28,tall,on ? Skin.PICK : (param5 ? Skin.MINE : (param1 % 2 == 0 ? Skin.PAPER : 0xF3EFE3)));
+         Skin.rect(bg.graphics,14,y,W - 28,tall,on ? Skin.PICK : (param5 ? Skin.MINE : (param1 % 2 == 0 ? Skin.PAPER : Skin.ROW_ALT)));
          this.rows.addChild(bg);
 
          // the row itself is the picker: click anywhere on it to add the run
