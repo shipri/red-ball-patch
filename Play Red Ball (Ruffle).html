@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Red Ball - Tournament Edition</title>
+<style>
+html, body { margin: 0; padding: 0; height: 100%; background: #06080a; overflow: hidden; }
+#stage { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+#stage ruffle-player { display: block; width: 100%; height: 100%; }
+#say { position: absolute; left: 0; top: 0; right: 0; color: #ffd166; padding: 16px 18px;
+  font: 13px/1.7 Consolas, "Courier New", monospace; display: none; z-index: 5; }
+#say b { color: #fff; }
+#say .small { color: #8b98a5; font-size: 11px; line-height: 1.6; }
+</style>
+<script>
+/* Ruffle reads this before it initialises, so it is set before the script tag
+   that loads it.  autoplay:none would put a click-to-play cover in the way;
+   the film has its own menu and its own keys. */
+window.RufflePlayer = window.RufflePlayer || {};
+window.RufflePlayer.config = {
+   autoplay: "on",
+   unmuteOverlay: "hidden",
+   letterbox: "on",
+   splashScreen: false,
+   logLevel: "error",
+   scale: "showAll",
+   forceScale: true,
+   menu: false,
+   contextMenu: "rightClickOnly",
+   warnOnUnsupportedContent: false,
+   openUrlMode: "deny",
+   playerRuntime: "air"
+};
+</script>
+<script src="player/ruffle/ruffle.js"></script>
+</head>
+<body>
+<div id="stage"></div>
+<div id="say"></div>
+<script>
+/* release\ first: the .swf in the root of the repository is the original game,
+   and playing that instead of the built one would look like the patch did
+   nothing.  The second name is what the zip has, where there is no release
+   folder. */
+var CANDIDATES = [
+   "release/Red Ball - Tournament Edition.swf",
+   "Red Ball - Tournament Edition.swf"
+];
+
+function say(html) {
+   var s = document.getElementById("say");
+   s.innerHTML = html;
+   s.style.display = "block";
+}
+
+function boot() {
+   if (!window.RufflePlayer || !window.RufflePlayer.newest) {
+      say("<b>Ruffle did not load.</b><br>Keep the <b>player</b> folder next to this page: " +
+          "this page needs <b>player/ruffle/ruffle.js</b> and " +
+          "<b>player/ruffle/ruffle_web_bg.QDRSAAAZ.wasm</b>.");
+      return;
+   }
+   var ruffle = window.RufflePlayer.newest();
+   var player = ruffle.createPlayer();
+   player.style.width = "100%";
+   player.style.height = "100%";
+   document.getElementById("stage").appendChild(player);
+
+   var r = player.ruffle();
+
+   function failed(why) {
+      say("<b>The film could not be read.</b><br>" +
+          "<span class='small'>" + String(why && why.message ? why.message : why) + "<br><br>" +
+          "A browser will not let a page read files from disk by default. Start this with " +
+          "<b>Play Red Ball.cmd ruffle</b>: it opens Edge with that permission switched on. " +
+          "Double-clicking this page starts a browser without it.</span>");
+   }
+
+   function attempt(i) {
+      if (i >= CANDIDATES.length) {
+         failed("tried " + CANDIDATES.join(" and "));
+         return;
+      }
+      var p = null;
+      try { p = r.load(CANDIDATES[i]); } catch (e) { attempt(i + 1); return; }
+      if (p && p.catch) {
+         p.catch(function (e) { attempt(i + 1); });
+      }
+   }
+
+   attempt(0);
+
+   /* Keyboard: the player only hears keys when it has focus. */
+   function grab() { try { player.focus(); } catch (e) { } }
+   var tries = 0;
+   var tick = window.setInterval(function () {
+      grab();
+      if (++tries > 40) { window.clearInterval(tick); }
+   }, 250);
+   window.addEventListener("load", grab);
+   window.addEventListener("click", grab);
+}
+
+if (document.readyState === "complete" || document.readyState === "interactive") {
+   window.setTimeout(boot, 0);
+} else {
+   window.addEventListener("DOMContentLoaded", boot);
+}
+</script>
+</body>
+</html>

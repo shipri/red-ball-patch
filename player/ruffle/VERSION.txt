@@ -1,0 +1,15 @@
+Ruffle 0.8.0 -- the web player, built for sites that host it themselves.
+
+Taken from the npm package @ruffle-rs/ruffle 0.8.0 (registry.npmjs.org),
+which is the same build as the ruffle-rs GitHub release marked "web
+self-hosted".  Redistributed under MIT OR Apache-2.0; both licences are in
+this folder.
+
+  ruffle.js                      the player and the <ruffle-player> element
+  ruffle_web_bg.QDRSAAAZ.wasm    the emulator itself (SIMD build)
+
+ruffle.js falls back to a "wasm_mvp" build on browsers without SIMD, which is
+not shipped here: any Chromium from 2021 onwards, Edge included, has SIMD, so
+the fallback would be 15 MB of dead weight for one message nobody should see.
+
+tools/fetch_ruffle.py downloads this again from npm if it ever needs replacing.

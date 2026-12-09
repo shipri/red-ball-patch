@@ -365,17 +365,24 @@ time keyed by the code alone would vanish the moment the level was edited.  A
 run is filed under both, and the list reads the best of the number, the
 published ID and the code, so times recorded by older versions still show.
 
-## When Windows will not run Internet Explorer
+## When the computer has no Flash any more
 
-The game is a Flash film and Flash lives on Windows as the ActiveX control IE
-used to load.  On Windows 11 IE no longer starts -- it hands you Edge, which has
-no Flash, so the `.swf` opens as an empty window with no loading bar.  The
-`launcher/` folder opens the same film in a host that still has the control:
-download **`release/red-ball-launcher.zip`**, extract it, double-click
-**`Play Red Ball.cmd`** (Internet Explorer started through COM -- which Windows
-still allows, unlike starting IE from the shell -- falling back to the Windows
-HTML Application Host, mshta).  `tools/make_launcher_zip.py`
-rebuilds the zip after a new SWF.  See [`launcher/README.md`](launcher/README.md).
+The game is a Flash film, and on Windows the only thing that can play real Flash
+is the ActiveX control Internet Explorer used to host.  On a machine where IE has
+been removed (creating its COM object fails with `REGDB_E_CLASSNOTREG`, so the
+class no longer exists), no launcher can restore it.  Two routes ship here:
+
+* **`Play Red Ball.cmd`** -- `mshta.exe`, the Windows HTML Application Host, with
+  `Play Red Ball.hta`.  Same MSHTML engine as IE, no IE process.  The window
+  prints a report of what the Flash control says about itself: whether the tag
+  attached, how much of the film it has, which frames it sees, which URL it was
+  given.
+* **`Play Red Ball.cmd ruffle`** -- **Ruffle 0.8.0**, a Flash player written in
+  WebAssembly, vendored in `player/ruffle/` and run in Edge.  No Flash, no IE,
+  no CDN: `tools/fetch_ruffle.py` re-fetches it from npm if it needs replacing.
+
+The download is built by `tools/make_launcher_zip.py`:
+`release/red-ball-launcher.zip`.  Details in [`PLAYING.md`](PLAYING.md).
 
 ## Running the web editor
 
