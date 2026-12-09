@@ -65,10 +65,32 @@ package
          idLabel.centreIn(26);
          addChild(idLabel);
 
-         var codeLine:PixLabel = new PixLabel(PixelText.fit("LEVEL " + String(this.data.code == null ? "" : this.data.code).toUpperCase(),430,1),1,Skin.MUTED,PixLabel.CENTER);
-         codeLine.x = W / 2;
-         codeLine.y = 162;
-         addChild(codeLine);
+         // the code -- the whole level, as one long line of text -- in a box
+         // of its own that scrolls: it is too long to be a caption, and it is
+         // what somebody copies when they want a copy of the level
+         var fmt:TextFormat = new TextFormat();
+         fmt.font = "Consolas";
+         fmt.size = 11;
+         fmt.color = Skin.INK;
+         var box:TextField = new TextField();
+         box.defaultTextFormat = fmt;
+         box.background = true;
+         box.backgroundColor = Skin.PAPER;
+         box.border = true;
+         box.borderColor = Skin.INK;
+         box.multiline = true;
+         box.wordWrap = true;
+         box.selectable = true;
+         box.x = 74;
+         box.y = 158;
+         box.width = 402;
+         box.height = 40;
+         box.text = String(this.data.code == null ? "" : this.data.code);
+         box.name = "levelCode";
+         addChild(box);
+
+         var up:Sprite = this.scroller("codeUp",480,156,"^");
+         var down:Sprite = this.scroller("codeDown",480,176,"v");
 
          this.status = new PixLabel("",1,Skin.MUTED,PixLabel.CENTER);
          this.status.name = "levelStatus";
@@ -79,6 +101,27 @@ package
          this.button("levelPlay",96,268,110,30,"PLAY",0x1B6B36);
          this.button("levelBoard",220,268,110,30,"BOARD",0x24313C);
          this.button("levelClose",344,268,110,30,"CLOSE",0x1E2A33);
+      }
+
+      /** A small chip that scrolls the code box a line. */
+      private function scroller(param1:String, param2:Number, param3:Number, param4:String) : Sprite
+      {
+         var s:Sprite = new Sprite();
+         var g:Shape = new Shape();
+         Skin.chip(g.graphics,22,18,Skin.BONE,4);
+         s.addChild(g);
+         var l:PixLabel = new PixLabel(param4,1,Skin.INK,PixLabel.CENTER);
+         l.x = 11;
+         l.centreIn(18);
+         s.addChild(l);
+         s.x = param2;
+         s.y = param3;
+         s.name = param1;
+         s.buttonMode = true;
+         s.mouseChildren = false;
+         s.addEventListener(MouseEvent.CLICK,this.onButton);
+         addChild(s);
+         return s;
       }
 
       private function button(param1:String, param2:Number, param3:Number, param4:Number, param5:Number, param6:String, param7:uint) : Sprite
@@ -107,6 +150,24 @@ package
          var s:Sprite = param1.currentTarget as Sprite;
          if(s == null)
          {
+            return;
+         }
+         if(s.name == "codeUp" || s.name == "codeDown")
+         {
+            var box:TextField = this.getChildByName("levelCode") as TextField;
+            if(box != null)
+            {
+               var at:int = box.scrollV + (s.name == "codeUp" ? -1 : 1);
+               if(at < 1)
+               {
+                  at = 1;
+               }
+               if(at > box.maxScrollV)
+               {
+                  at = box.maxScrollV;
+               }
+               box.scrollV = at;
+            }
             return;
          }
          if(s.name == "levelClose")
@@ -148,7 +209,7 @@ package
             {
                screen.parent.removeChild(screen);
             }
-         },"LEVEL " + String(data.id).toUpperCase(),function(param1:Object):void
+         },String(data.name == null ? "" : String(data.name)).toUpperCase(),function(param1:Object):void
          {
             this.startPlayed();
             Replay.stopWatching();
@@ -170,7 +231,7 @@ package
          Published.playingName = String(this.data.name);
          Published.playingMaker = String(this.data.creator);
          EditorState.save();
-         PlayedLevels.note(Published.playingId);
+         PlayedLevels.note(String(this.data.code),String(this.data.name),String(this.data.id));
       }
 
       /** Start a run of it: its code becomes the level being played. */
@@ -187,7 +248,7 @@ package
          Published.playingMaker = String(this.data.creator);
          EditorState.save();
          Replay.stopWatching();
-         PlayedLevels.note(Published.playingId);
+         PlayedLevels.note(String(this.data.code),String(this.data.name),String(this.data.id));
          Preloader.startLevelNum = EditorState.LEVEL_ID;
          this.close();
          try

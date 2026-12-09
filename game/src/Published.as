@@ -66,9 +66,10 @@ package
          {
             return;
          }
+         // once a level has a number, its runs belong to that number: editing
+         // it afterwards does not quietly move its board somewhere else
          var id:String = String(param1.pub);
-         var published:String = param1.pubCode == null ? "" : String(param1.pubCode);
-         if(id.length == 0 || published != EditorState.toCode())
+         if(id.length == 0)
          {
             return;
          }

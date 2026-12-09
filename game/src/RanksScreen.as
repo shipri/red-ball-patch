@@ -31,6 +31,7 @@ package
       private var runsNow:Array = [];
       private var picked:Object = {};
       private var noteText:String = "";
+      private var levelName:String = "";
       private var code:String = "";
       private var rows:Sprite;
       private var status:PixLabel;
@@ -46,10 +47,11 @@ package
        * screen itself knows nothing about where it was opened from, which is
        * what lets the editor and a paused run share it.
        */
-      public function RanksScreen(param1:String, param2:Function, param3:Function, param4:String = "", param5:Function = null)
+      public function RanksScreen(param1:String, param2:Function, param3:Function, param4:String = "", param5:Function = null, param6:String = "")
       {
          super();
          this.code = param1;
+         this.levelName = param6 == null ? "" : param6;
          this.hostWatch = param2;
          this.hostClose = param3;
          this.hostRace = param5;
@@ -84,7 +86,21 @@ package
          who.centreIn(TITLE_H - 2);
          addChild(who);
 
-         var codeLine:PixLabel = new PixLabel(PixelText.fit("LEVEL " + this.code.toUpperCase(),480,1),1,Skin.MUTED);
+         // the line says which level this is in the words people use: its name
+         // and, if it has been published, its number -- not its code, which is
+         // a wall of letters nobody reads
+         var named:String = this.levelName.toUpperCase();
+         var line:String;
+         if(/^[0-9]+$/.test(this.code))
+         {
+            line = (named.length > 0 ? named + "   " : "") + "ID " + this.code;
+         }
+         else
+         {
+            line = (named.length > 0 ? named : "THIS LEVEL") + "   NOT PUBLISHED YET";
+         }
+         var codeLine:PixLabel = new PixLabel(PixelText.fit(line,480,1),1,Skin.MUTED);
+         codeLine.name = "rankLevel";
          codeLine.x = 18;
          codeLine.y = PLATE_Y + 5;
          addChild(codeLine);

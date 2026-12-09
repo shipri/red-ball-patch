@@ -402,7 +402,7 @@ package
          btn.name = "editorButton";
          btn.buttonMode = true;
          btn.mouseChildren = false;
-         btn.addEventListener(MouseEvent.CLICK,openEditor);
+         btn.addEventListener(MouseEvent.CLICK,this.openLevelsScreen);
          btn.addEventListener(MouseEvent.MOUSE_OVER,boxCheckMoveHandler);
          addChild(btn);
       }
@@ -852,6 +852,37 @@ package
       }
 
       /** Open the editor: from the menu button, or back out of a playtest. */
+      /** The list first: a level is picked, or a new one is started. */
+      public function openLevelsScreen(param1:MouseEvent = null) : void
+      {
+         if(this.getChildByName("levelsScreen") != null)
+         {
+            return;
+         }
+         var screen:LevelsScreen = new LevelsScreen(this);
+         screen.name = "levelsScreen";
+         addChild(screen);
+      }
+
+      /** The editor, on a level the list picked (or on a new one, for null). */
+      public function openEditorLevel(param1:String) : void
+      {
+         var old:Sprite = this.getChildByName("levelsScreen") as Sprite;
+         if(old != null)
+         {
+            removeChild(old);
+         }
+         try
+         {
+            addChild(new EditorScreen(this,param1));
+         }
+         catch(err:Error)
+         {
+            Diag.fail("editor",err);
+            this.showEditorError(err);
+         }
+      }
+
       public function openEditorScreen() : void
       {
          try

@@ -107,6 +107,7 @@ package
       private var barLayer:Sprite;
       private var levelId:String;
       private var failedPhase:String;
+      private var wantedId:String;
       private var modalCode:TextField;
       private var modalIsInput:Boolean = false;
       private var modalNote:PixLabel;
@@ -149,10 +150,11 @@ package
       private var pending:int = -1;
       private var fileRef:FileReference;
 
-      public function EditorScreen(param1:Preloader)
+      public function EditorScreen(param1:Preloader, param2:String = null)
       {
          super();
          this.preloader = param1;
+         this.wantedId = param2;
          Diag.note("editor: open");
          // the editor is built phase by phase, and a phase that throws is
          // named on the screen rather than left to take the whole screen with
@@ -223,10 +225,26 @@ package
       private function openStoredLevel() : void
       {
          EditorState.load();
-         var rec:Object = Levels.current();
+         // the level picked in YOUR LEVELS, or the one this computer was last
+         // on: the editor never invents a level of its own, and never writes
+         // one into the list behind the player's back
+         var rec:Object = null;
+         if(this.wantedId != null)
+         {
+            rec = Levels.get(this.wantedId);
+            if(rec == null)
+            {
+               this.wantedId = null;
+            }
+         }
+         if(rec == null && this.wantedId == null)
+         {
+            rec = Levels.current();
+         }
          if(rec == null)
          {
-            this.levelId = Levels.put("MY LEVEL",EditorState.toCode());
+            this.levelId = null;
+            EditorState.clear();
             return;
          }
          this.levelId = String(rec.id);
@@ -601,6 +619,30 @@ package
             return null;
          }
          return EditorState.layout[this.partIndex];
+      }
+
+      /** Move the selected part one step through the drawing order. */
+      private function layerSelected(param1:int) : void
+      {
+         var from:int = this.partIndex;
+         if(from < 0 || from >= EditorState.layout.length)
+         {
+            this.updateStatus("pick a part first -- then PAGE UP / PAGE DOWN moves it through the layers");
+            return;
+         }
+         var to:int = from + param1;
+         if(to < 0 || to >= EditorState.layout.length)
+         {
+            this.updateStatus(param1 > 0 ? "that part is already in front" : "that part is already behind");
+            return;
+         }
+         this.pushUndo();
+         var it:Object = EditorState.layout[from];
+         EditorState.layout[from] = EditorState.layout[to];
+         EditorState.layout[to] = it;
+         this.rebuild();
+         this.selectPart(to);
+         this.updateStatus("layer " + (to + 1) + " of " + EditorState.layout.length);
       }
 
       private function selectPart(param1:int) : void
@@ -1163,7 +1205,7 @@ package
          }
          else if(id == "save")
          {
-            this.showExport();
+            this.showSave();
          }
          else if(id == "load")
          {
@@ -1176,8 +1218,8 @@ package
          else if(id == "levels")
          {
             this.saveCurrent();
-            var lib:EditorLibrary = new EditorLibrary(this);
-            lib.name = "editorLibrary";
+            var lib:LevelsScreen = new LevelsScreen(this.preloader,this);
+            lib.name = "levelsScreen";
             addChild(lib);
          }
          else if(id == "clear")
@@ -1524,10 +1566,13 @@ package
        */
       private function clipUnder(param1:Number, param2:Number) : MovieClip
       {
-         var i:int = this.placedClips.length - 1;
+         // what is drawn last is what the eye sees on top, so that is what the
+         // pointer picks -- which is also what makes a part inside another one
+         // reachable, once it has been brought to the front
+         var i:int = this.board.numChildren - 1;
          while(i >= 0)
          {
-            var c:MovieClip = this.placedClips[i].clip as MovieClip;
+            var c:MovieClip = this.board.getChildAt(i) as MovieClip;
             if(c != null && c.parent == this.board)
             {
                try
@@ -1543,10 +1588,10 @@ package
             }
             i--;
          }
-         i = this.placedClips.length - 1;
+         i = this.board.numChildren - 1;
          while(i >= 0)
          {
-            var d:MovieClip = this.placedClips[i].clip as MovieClip;
+            var d:MovieClip = this.board.getChildAt(i) as MovieClip;
             if(d != null && d.parent == this.board)
             {
                var b:Rectangle = this.boundsIn(this.visibleBounds(d),d);
@@ -2102,6 +2147,16 @@ package
             case 82:
                this.rotateHovered(param1.shiftKey ? 90 : STEP);
                break;
+            case Keyboard.PAGE_UP:
+            case 221:
+               this.layerSelected(1);
+               this.swallow(param1);
+               break;
+            case Keyboard.PAGE_DOWN:
+            case 219:
+               this.layerSelected(-1);
+               this.swallow(param1);
+               break;
             case Keyboard.DELETE:
             case Keyboard.BACKSPACE:
                this.deleteHovered();
@@ -2294,6 +2349,78 @@ package
          this.openModal("PASTE A LEVEL CODE","click the box, paste the code, then LOAD",EditorState.toCode(),true);
       }
 
+      /** The long text of the level, in a box that can be copied. */
+      public function showCodeBox() : void
+      {
+         this.showExport();
+      }
+
+      /** SAVE: put the level in the list, asking for a name the first time. */
+      private function showSave() : void
+      {
+         if(this.levelId != null)
+         {
+            this.saveCurrent();
+            var rec:Object = Levels.get(this.levelId);
+            this.updateStatus("saved" + (rec == null ? "" : " as " + String(rec.name).toLowerCase()));
+            return;
+         }
+         EditorState.save();
+         this.closeModal();
+         this.modalIsInput = false;
+         this.modal = new Sprite();
+         var shade:Shape = new Shape();
+         shade.graphics.beginFill(0x000000,0.55);
+         shade.graphics.drawRect(0,0,W,H);
+         shade.graphics.endFill();
+         this.modal.addChild(shade);
+
+         var panel:Shape = new Shape();
+         Skin.plate(panel.graphics,60,110,W - 120,170,16);
+         this.modal.addChild(panel);
+
+         var title:PixLabel = new PixLabel("SAVE THIS LEVEL",2,Skin.INK);
+         title.x = 78;
+         title.y = 122;
+         this.modal.addChild(title);
+
+         var hint:PixLabel = new PixLabel("A NAME FOR IT -- IT SITS IN YOUR LEVELS FROM NOW ON",1,Skin.MUTED);
+         hint.x = 78;
+         hint.y = 150;
+         this.modal.addChild(hint);
+
+         var fmt:TextFormat = new TextFormat();
+         fmt.font = "Consolas";
+         fmt.size = 14;
+         fmt.color = Skin.INK;
+         var field:TextField = new TextField();
+         field.defaultTextFormat = fmt;
+         field.background = true;
+         field.backgroundColor = Skin.PAPER;
+         field.border = true;
+         field.borderColor = Skin.INK;
+         field.type = TextFieldType.INPUT;
+         field.maxChars = 24;
+         field.x = 78;
+         field.y = 168;
+         field.width = W - 156;
+         field.height = 24;
+         field.text = "MY LEVEL";
+         field.name = "saveName";
+         this.modal.addChild(field);
+
+         this.modalButton("saveGo",78,216,120,26,"SAVE",0x1B6B36);
+         this.modalButton("saveClose",206,216,110,26,"CANCEL",0x1E2A33);
+         addChild(this.modal);
+         try
+         {
+            stage.focus = field;
+         }
+         catch(e:Error)
+         {
+         }
+      }
+
       /** Put what the editor holds back into the level it belongs to. */
       private function saveCurrent() : void
       {
@@ -2308,9 +2435,20 @@ package
       /** Open another of the kept levels: its code becomes the editor's. */
       public function reloadFromLibrary(param1:String) : void
       {
-         var rec:Object = Levels.get(param1);
+         var rec:Object = param1 == null ? null : Levels.get(param1);
          if(rec == null)
          {
+            // a level that is not saved yet: the editor holds it, the list
+            // does not know it, and nothing is written until SAVE
+            this.saveCurrent();
+            this.levelId = null;
+            EditorState.clear();
+            EditorState.save();
+            Published.none();
+            this.rebuild();
+            this.updateCamera();
+            this.fit();
+            this.updateStatus("a new level -- SAVE names it and keeps it");
             return;
          }
          this.saveCurrent();
@@ -2440,9 +2578,22 @@ package
       {
          var s:DisplayObject = param1.currentTarget as DisplayObject;
          var id:String = s == null ? "" : s.name;
-         if(id == "publishClose")
+         if(id == "publishClose" || id == "saveClose")
          {
             this.closeModal();
+            return;
+         }
+         if(id == "saveGo")
+         {
+            var nameField2:TextField = this.modal.getChildByName("saveName") as TextField;
+            var mine:String = nameField2 == null ? "" : nameField2.text;
+            if(mine.length == 0)
+            {
+               mine = "MY LEVEL";
+            }
+            this.levelId = Levels.put(mine,EditorState.toCode());
+            this.closeModal();
+            this.updateStatus("saved as " + mine.toLowerCase());
             return;
          }
          if(id != "publishGo")
@@ -2466,8 +2617,19 @@ package
             if(param1 && param2 != null && param2.id != null)
             {
                var liveId:String = String(param2.id);
-               Levels.markPublished(self.levelId,liveId);
-               Published.useLevel(Levels.get(self.levelId));
+               // a level that was already saved keeps its number; one that was
+               // never saved stays unsaved -- publishing is not a save
+               if(self.levelId != null)
+               {
+                  Levels.markPublished(self.levelId,liveId);
+                  Published.useLevel(Levels.get(self.levelId));
+               }
+               else
+               {
+                  Published.playingId = liveId;
+                  Published.playingName = name;
+                  Published.playingMaker = Profile.getName();
+               }
                answer.text = PixelText.fit("PUBLISHED -- LEVEL ID " + liveId, W - 116,1);
                answer.colourOf = Skin.ink(0x9BE86A);
                self.statusLeft.text = PixelText.fit("LEVEL IS LIVE AS " + liveId + " -- ANYONE TYPES THAT IN FIND A LEVEL",W - 16,1);
@@ -2843,7 +3005,7 @@ package
        *  keys and the mouse belong to it, not to the level underneath. */
       private function overlayOpen() : Boolean
       {
-         return this.getChildByName("editorRanks") != null || this.getChildByName("editorLibrary") != null;
+         return this.getChildByName("editorRanks") != null || this.getChildByName("levelsScreen") != null;
       }
 
       private function unhook() : void
@@ -2928,7 +3090,8 @@ package
          Replay.stopWatching();
          var pre:Preloader = this.preloader;
          var code:String = EditorState.toCode();
-         var screen:RanksScreen = new RanksScreen(code,function(param1:Array):void
+         var rec:Object = this.levelId == null ? null : Levels.get(this.levelId);
+         var screen:RanksScreen = new RanksScreen(Published.levelKey(),function(param1:Array):void
          {
             // watching is a playtest: the level rebuilds from the code the run
             // carries, and every ball picked runs its recorded path
@@ -2956,7 +3119,7 @@ package
             Replay.racing = true;
             Preloader.startLevelNum = EditorState.LEVEL_ID;
             pre.gotoAndStop("game");
-         });
+         },rec == null ? "" : String(rec.name));
          screen.name = "editorRanks";
          addChild(screen);
       }

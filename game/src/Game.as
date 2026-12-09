@@ -152,64 +152,42 @@ package
          {
             return;
          }
+         // the way back to the level, and its board: the same glossy chips the
+         // menu is made of, sized by the words they carry
+         var wide:Number = Math.ceil(PixLabel.widthOf("BACK TO EDITOR",1)) + 26;
+         var x:Number = Math.round((550 - wide) / 2);
+         this.editorButton = this.pauseChip("backToEditor",x,322,wide,"BACK TO EDITOR",0x1B6B36);
+         this.boardButton = this.pauseChip("boardButton",x,290,wide,"LEADERBOARD  L",0x24313C);
+      }
+
+      /** One of the pause screen's buttons: a chip, a word, a click. */
+      private function pauseChip(param1:String, param2:Number, param3:Number, param4:Number, param5:String, param6:uint) : Sprite
+      {
          var s:Sprite = new Sprite();
          var g:Shape = new Shape();
-         g.graphics.beginFill(Skin.of(0x0E1A22));
-         g.graphics.drawRect(0,0,160,26);
-         g.graphics.endFill();
-         g.graphics.beginFill(Skin.of(0x2E4453));
-         g.graphics.drawRect(0,0,160,1);
-         g.graphics.drawRect(0,25,160,1);
-         g.graphics.drawRect(0,0,1,26);
-         g.graphics.drawRect(159,0,1,26);
-         g.graphics.endFill();
-         g.graphics.beginFill(Skin.of(0x4FC3F7));
-         g.graphics.drawRect(0,0,3,26);
-         g.graphics.endFill();
+         Skin.chip(g.graphics,param4,26,Skin.of(param6),5);
          s.addChild(g);
-         var l:PixLabel = new PixLabel("BACK TO EDITOR",1,Skin.ink(0xE8EEF2),PixLabel.CENTER);
-         l.x = 82;
-         l.y = 10;
+         var l:PixLabel = new PixLabel(param5,1,Skin.PAPER,PixLabel.CENTER);
+         l.x = Math.round(param4 / 2);
+         l.centreIn(26);
+         l.name = "label";
          s.addChild(l);
-         s.x = Math.round((550 - 160) / 2);
-         s.y = 322;
-         s.name = "backToEditor";
+         s.x = param2;
+         s.y = param3;
+         s.name = param1;
          s.buttonMode = true;
          s.mouseChildren = false;
          s.visible = false;
-         s.addEventListener(MouseEvent.CLICK,this.backToEditorHandler);
-         this.editorButton = s;
+         if(param1 == "backToEditor")
+         {
+            s.addEventListener(MouseEvent.CLICK,this.backToEditorHandler);
+         }
+         else
+         {
+            s.addEventListener(MouseEvent.CLICK,this.boardButtonHandler);
+         }
          addChild(s);
-
-         // and the board, a keypress or a click away from any run
-         var b:Sprite = new Sprite();
-         var bg:Shape = new Shape();
-         bg.graphics.beginFill(Skin.of(0x0E1A22));
-         bg.graphics.drawRect(0,0,160,26);
-         bg.graphics.endFill();
-         bg.graphics.beginFill(Skin.of(0x2E4453));
-         bg.graphics.drawRect(0,0,160,1);
-         bg.graphics.drawRect(0,25,160,1);
-         bg.graphics.drawRect(0,0,1,26);
-         bg.graphics.drawRect(159,0,1,26);
-         bg.graphics.endFill();
-         bg.graphics.beginFill(Skin.of(0x9BE86A));
-         bg.graphics.drawRect(0,0,3,26);
-         bg.graphics.endFill();
-         b.addChild(bg);
-         var bl:PixLabel = new PixLabel("LEADERBOARD  L",1,Skin.ink(0xE8EEF2),PixLabel.CENTER);
-         bl.x = 82;
-         bl.y = 10;
-         b.addChild(bl);
-         b.x = Math.round((550 - 160) / 2);
-         b.y = 290;
-         b.name = "boardButton";
-         b.buttonMode = true;
-         b.mouseChildren = false;
-         b.visible = false;
-         b.addEventListener(MouseEvent.CLICK,this.boardButtonHandler);
-         this.boardButton = b;
-         addChild(b);
+         return s;
       }
 
       /**
@@ -281,7 +259,9 @@ package
             this.SetPause(true);
          }
          var self:Game = this;
-         var screen:Sprite = new RanksScreen(EditorState.toCode(),function(param1:Array):void
+         // a published level's runs are filed under its number, so that is
+         // the board to ask for -- the code would ask for a different one
+         var screen:Sprite = new RanksScreen(Published.levelKey(),function(param1:Array):void
          {
             self.startReplay(param1);
          },function():void
@@ -290,7 +270,7 @@ package
          },"LEADERBOARD  ESC BACK TO THE RUN",function(param1:Object):void
          {
             self.startRace(param1);
-         });
+         },Published.playingName);
          this.boardScreen = screen;
          addChild(screen);
          setChildIndex(screen,this.numChildren - 1);

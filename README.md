@@ -255,8 +255,14 @@ fills it; PAL folds the palette away when you want the whole of it.
 
 **LEVEL EDITOR** in the bottom-right stack of the main menu -- beside **PLAYED
 LEVELS** and **FIND A LEVEL**, with **SETTINGS** up in the top right corner --
-opens it; it takes the
-whole screen, and **PLAY** in it plays what you built.  It is drawn in the
+opens **YOUR LEVELS** first: one row per level kept on this computer, with what
+it is called, the number it was published as (or `LOCAL`), the day it last
+changed, and **EDIT**, **DELETE** and **CODE**.  **NEW LEVEL** starts one that
+is not on the list until it is saved, and **CLOSE** goes back.  **DELETE** asks
+three times -- `SURE?` and then `REALLY?` -- because there is nothing behind
+it, and the game's own seventeen levels are not this list's business.
+
+The editor takes the whole screen, and **PLAY** in it plays what you built.  It is drawn in the
 game's own style: white panels with rounded corners and thick black ink,
 grass-green buttons with a fat shine across the top, red for anything that
 bites, yellow for a heading, and every word in **Kronika**, the hand-drawn face
@@ -286,14 +292,20 @@ Diag (`bar: play`, `part: kill`), and `Skin.chip` catches its own drawing
 calls and writes down the size and colour it was given, because a player that
 refuses one number in a `drawRoundRect` throws #2007 and stops the frame.
 
-**LEVELS** opens the levels kept on this computer, one tab each, with the name
-and the day it last changed.  A tab shows its code and its size, and the row
-under the tabs holds the name field, **EDIT** (open it in the editor), **NEW**
-(start another), **DELETE** and **CLOSE**, plus the sort that toggles the tabs
-between newest-change and A-Z "for fun".  **DELETE** asks three times -- it
-turns into `SURE?` and then `REALLY?` -- because there is nothing behind it.
-The editor saves into the level it is on: **SAVE**, **PLAY**, **LEVELS**, EXIT
-and publishing all write the code back to its record first.
+**The editor does not save by itself.**  It holds one level at a time and knows
+whether that level is a saved one or a new one; **SAVE** is the only thing that
+writes it to the list, and the first save asks for a name.  Publishing is not a
+save either: a level published before it was saved stays unsaved, and a saved
+level keeps its number once it has one -- editing it afterwards does not move
+its board, because its runs belong to that number from then on.  **LEVELS** in
+the editor's bar opens the same list over the level, and picking one swaps the
+editor onto it; **CODE** in a row opens that level with its long code in a box.
+
+**Layers.**  A part is picked by what is drawn on top, not by what was placed
+last, so a part laid inside another one is reached by the pointer as soon as it
+is in front.  With a part selected, **PAGE UP** (or `]`) brings it forward
+through the drawing order and **PAGE DOWN** (or `[`) sends it back; the status
+line says which layer it is on.
 
 The palette down the left is every distinct clip the seventeen levels place,
 211 of them, each with the block's *own art* for a picture: the art is copied

@@ -8,9 +8,12 @@ package
     * The levels this player has opened: play one again, look at its board, or
     * take it off the list.
     *
-    * A level is its code, so this list is only codes: PLAY rebuilds the level
-    * from the code, BOARD opens the same board the editor opens, and DELETE
-    * takes two clicks -- the first arms the button, the second does it.
+    * A row is a level -- its name, its number when it has been published, and
+    * the best time kept for it.  PLAY rebuilds the level from the code it was
+    * remembered with, BOARD opens the board its runs are filed on, and DELETE
+    * takes two clicks: the first arms the button, the second does it.  The
+    * game's own seventeen levels are not this list's business and cannot be
+    * deleted from it.
     */
    public class PlayedScreen extends Sprite
    {
@@ -94,7 +97,7 @@ package
          var g:Shape = new Shape();
          Skin.chip(g.graphics,param4,param5,Skin.of(param7),3);
          s.addChild(g);
-         var l:PixLabel = new PixLabel(PixelText.fit(param6,param4 - 6,1),1,Skin.ink(0xE8EEF2),PixLabel.CENTER);
+         var l:PixLabel = new PixLabel(PixelText.fit(param6,param4 - 6,1),1,Skin.INK,PixLabel.CENTER);
          l.x = Math.round(param4 / 2);
          l.centreIn(param5);
          l.name = "label";
@@ -115,46 +118,57 @@ package
          {
             this.rows.removeChildAt(0);
          }
-         var codes:Array = PlayedLevels.list();
-         if(codes.length == 0)
+         var list:Array = PlayedLevels.list();
+         if(list.length == 0)
          {
             this.setStatus("NOTHING YET -- MAKE A LEVEL IN THE EDITOR AND PLAY IT");
             return;
          }
          var i:int = 0;
-         while(i < codes.length && i < ROWS)
+         while(i < list.length && i < ROWS)
          {
-            this.row(i,String(codes[i]));
+            this.row(i,list[i]);
             i++;
          }
-         var more:int = codes.length - ROWS;
-         this.setStatus(String(codes.length) + " LEVEL" + (codes.length == 1 ? "" : "S") + (more > 0 ? " -- THE " + more + " OLDEST ARE NOT SHOWN" : ""));
+         var more:int = list.length - ROWS;
+         this.setStatus(String(list.length) + " LEVEL" + (list.length == 1 ? "" : "S") + (more > 0 ? " -- THE " + more + " OLDEST ARE NOT SHOWN" : ""));
       }
 
-      private function row(param1:int, param2:String) : void
+      private function row(param1:int, param2:Object) : void
       {
+         var code:String = String(param2.code);
          var y:Number = PLATE_Y + 12 + param1 * ROW_H;
          var tall:Number = ROW_H - 4;
          var bg:Shape = new Shape();
          Skin.rect(bg.graphics,14,y,W - 28,tall,param1 % 2 == 0 ? Skin.PAPER : Skin.ROW_ALT);
          this.rows.addChild(bg);
 
-         var pb:int = Records.best(param2);
-         var name:PixLabel = new PixLabel(PixelText.fit(param2.toUpperCase(),190,1),1,Skin.INK);
+         var name:PixLabel = new PixLabel(PixelText.fit(PlayedLevels.labelOf(param2),150,1),1,Skin.INK);
          name.x = 22;
          name.y = y;
          name.centreIn(tall);
          this.rows.addChild(name);
 
+         // the number it was published as, if it has one: that is what people
+         // pass around, so it is what the row says
+         var id:String = String(param2.id);
+         var tag:String = id.length > 0 ? "ID " + id : "LOCAL";
+         var idLabel:PixLabel = new PixLabel(tag,1,Skin.MUTED);
+         idLabel.x = 178;
+         idLabel.y = y;
+         idLabel.centreIn(tall);
+         this.rows.addChild(idLabel);
+
+         var pb:int = Records.best(code);
          var time:PixLabel = new PixLabel(pb > 0 ? Replay.clock(pb) : "--:--.---",1,pb > 0 ? Skin.INK : Skin.MUTED,PixLabel.RIGHT);
-         time.x = 268;
+         time.x = 322;
          time.y = y;
          time.centreIn(tall);
          this.rows.addChild(time);
 
-         this.chip("play:" + param2,280,y + 5,56,"PLAY",0x1B5B7A);
-         this.chip("board:" + param2,344,y + 5,66,"BOARD",0x24313C);
-         this.chip("del:" + param2,418,y + 5,86,this.isArmed(param2) ? "SURE?" : "DELETE",this.isArmed(param2) ? 0x7A2B25 : 0x3A1E1E);
+         this.chip("play:" + code,332,y + 5,52,"PLAY",0x1B5B7A);
+         this.chip("board:" + code,390,y + 5,62,"BOARD",0x24313C);
+         this.chip("del:" + code,458,y + 5,74,this.isArmed(code) ? "SURE?" : "DELETE",this.isArmed(code) ? 0x7A2B25 : 0x3A1E1E);
       }
 
       private function isArmed(param1:String) : Boolean
@@ -217,18 +231,33 @@ package
             if(!this.isArmed(code))
             {
                this.armed = code;
-               this.setStatus(PixelText.fit("DELETE " + code.toUpperCase() + " FROM THIS LIST? CLICK AGAIN TO DO IT",W - 16,1));
+               this.setStatus(PixelText.fit("TAKE " + PlayedLevels.labelOf(this.entryOf(code)) + " OFF THIS LIST? CLICK AGAIN TO DO IT",W - 16,1));
                this.fill();
                return;
             }
             PlayedLevels.forget(code);
             this.armed = "";
             this.fill();
-            this.setStatus(PixelText.fit(code.toUpperCase() + " IS OFF THE LIST -- THE LEVEL IS ITS CODE, SO NOTHING ELSE WENT",W - 16,1));
+            this.setStatus(PixelText.fit("TAKEN OFF THE LIST -- THE LEVEL IS ITS CODE, SO NOTHING ELSE WENT",W - 16,1));
          }
       }
 
-      /** Play it: the code is the level. */
+      private function entryOf(param1:String) : Object
+      {
+         var list:Array = PlayedLevels.list();
+         var i:int = 0;
+         while(i < list.length)
+         {
+            if(String(list[i].code) == param1)
+            {
+               return list[i];
+            }
+            i++;
+         }
+         return null;
+      }
+
+      /** Play it: the code is the level, and its number comes with it. */
       private function play(param1:String) : void
       {
          var why:String = EditorState.fromCode(param1);
@@ -238,6 +267,8 @@ package
             return;
          }
          EditorState.save();
+         var e:Object = this.entryOf(param1);
+         this.remember(e);
          Replay.stopWatching();
          Preloader.startLevelNum = EditorState.LEVEL_ID;
          this.close();
@@ -245,7 +276,7 @@ package
          {
             this.preloader.gotoAndStop("game");
          }
-         catch(e:Error)
+         catch(e2:Error)
          {
          }
       }
@@ -254,12 +285,22 @@ package
       private function board(param1:String) : void
       {
          var pre:Preloader = this.preloader;
-         var screen:RanksScreen = new RanksScreen(param1,function(param2:Array):void
+         var e:Object = this.entryOf(param1);
+         var label:String = PlayedLevels.labelOf(e);
+         // a published level's runs are filed under its number, so that is
+         // the board to ask for; the code is only how the level is rebuilt
+         var key:String = e != null && String(e.id).length > 0 ? String(e.id) : param1;
+         var screen:RanksScreen = new RanksScreen(key,function(param2:Array):void
          {
             if(param2 == null || param2.length == 0)
             {
                return;
             }
+            if(EditorState.fromCode(param1) != null)
+            {
+               return;
+            }
+            this.remember(e);
             Replay.watchEntry(param2[0]);
             Replay.startGhosts(param2);
             Preloader.startLevelNum = EditorState.LEVEL_ID;
@@ -269,6 +310,11 @@ package
             pre.openPlayedScreen();
          },"PLAYED LEVELS",function(param2:Object):void
          {
+            if(EditorState.fromCode(param1) != null)
+            {
+               return;
+            }
+            this.remember(e);
             Replay.stopWatching();
             Replay.stopGhosts();
             Replay.setLevelCode(String(param2.code));
@@ -276,9 +322,22 @@ package
             Replay.racing = true;
             Preloader.startLevelNum = EditorState.LEVEL_ID;
             pre.gotoAndStop("game");
-         });
+         },label);
          this.close();
          pre.addChild(screen);
+      }
+
+      /** Say which level is loaded, and whether it has a board of its own. */
+      private function remember(param1:Object) : void
+      {
+         if(param1 == null)
+         {
+            Published.none();
+            return;
+         }
+         Published.playingId = String(param1.id == null ? "" : param1.id);
+         Published.playingName = String(param1.name == null ? "" : param1.name);
+         Published.playingMaker = "";
       }
 
       private function close() : void

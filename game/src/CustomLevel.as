@@ -119,7 +119,7 @@ package
          // a fresh run reads 00:00.000 until the first key is pressed, and a
          // replay is not a run at all: its time is on the bar
          this.clock.reset();
-         PlayedLevels.note(EditorState.toCode());
+         PlayedLevels.note(EditorState.toCode(),Published.playingName,Published.playingId);
          this.addEventListener(Event.REMOVED_FROM_STAGE,this.dispose);
 
          if(this.watching)

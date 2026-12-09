@@ -3,11 +3,13 @@ package
    import flash.net.SharedObject;
 
    /**
-    * The level codes this player has opened, newest first.
+    * The levels this player has opened, newest first.
     *
-    * A level is its code, so remembering that a level was played is one string:
-    * the list can rebuild any of them, play it, or open its board, without
-    * keeping a copy of the level.
+    * A level is remembered by what it is: its code (the whole level, so it can
+    * be rebuilt and played again), the name it was given, and the number it was
+    * published as, when it has one.  The key a level is remembered *by* is its
+    * code, because a code is what a level is; the number is only how people
+    * talk about it.
     */
    public class PlayedLevels
    {
@@ -16,13 +18,20 @@ package
 
       private static var so:SharedObject;
       private static var loaded:Boolean = false;
-      private static var codes:Array = [];
+      private static var entries:Array = [];
 
-      /** Level codes, most recently played first. */
+      /** Levels played, most recent first: { code, name, id }. */
       public static function list() : Array
       {
          load();
-         return codes;
+         var out:Array = [];
+         var i:int = 0;
+         while(i < entries.length)
+         {
+            out.push(copy(entries[i]));
+            i++;
+         }
+         return out;
       }
 
       public static function count() : int
@@ -31,26 +40,40 @@ package
       }
 
       /** Note that a level is being played: it goes to the front, once. */
-      public static function note(param1:String) : void
+      public static function note(param1:String, param2:String = "", param3:String = "") : void
       {
-         if(param1 == null || param1.length == 0)
+         if(param1 == null || param1.length < 6)
          {
+            // a code is a level; anything shorter is an ID that lost its code
             return;
          }
          load();
          var code:String = param1.toLowerCase();
-         var kept:Array = [];
-         kept.push(param1);
+         var kept:Array = [{
+            "code": param1,
+            "name": param2 == null ? "" : param2,
+            "id": param3 == null ? "" : param3
+         }];
          var i:int = 0;
-         while(i < codes.length && kept.length < MAX)
+         while(i < entries.length && kept.length < MAX)
          {
-            if(String(codes[i]).toLowerCase() != code)
+            var e:Object = entries[i];
+            if(String(e.code).toLowerCase() != code)
             {
-               kept.push(codes[i]);
+               // a name or a number learned later is kept with the level
+               if(String(e.code).toLowerCase() == code)
+               {
+                  kept[0].name = e.name;
+               }
+               kept.push(copy(e));
             }
             i++;
          }
-         codes = kept;
+         if(kept.length > 0 && (kept[0].name == null || kept[0].name == "") && kept.length > 1)
+         {
+            kept[0].name = kept[1].name;
+         }
+         entries = kept;
          save();
       }
 
@@ -62,34 +85,43 @@ package
             return;
          }
          load();
+         var code:String = param1.toLowerCase();
          var kept:Array = [];
          var i:int = 0;
-         while(i < codes.length)
+         while(i < entries.length)
          {
-            if(String(codes[i]) != param1)
+            if(String(entries[i].code).toLowerCase() != code)
             {
-               kept.push(codes[i]);
+               kept.push(entries[i]);
             }
             i++;
          }
-         codes = kept;
+         entries = kept;
          save();
       }
 
-      private static function save() : void
+      /** What to call a level: its name, its number, or the start of its code. */
+      public static function labelOf(param1:Object) : String
       {
-         if(so == null)
+         if(param1 == null)
          {
-            return;
+            return "LEVEL";
          }
-         try
+         var name:String = param1.name == null ? "" : String(param1.name);
+         if(name.length > 0)
          {
-            so.data.codes = codes;
-            so.flush();
+            return name.toUpperCase();
          }
-         catch(e:Error)
-         {
-         }
+         return String(param1.code).toUpperCase().substr(0,10);
+      }
+
+      private static function copy(param1:Object) : Object
+      {
+         return {
+            "code": String(param1.code == null ? "" : param1.code),
+            "name": String(param1.name == null ? "" : param1.name),
+            "id": String(param1.id == null ? "" : param1.id)
+         };
       }
 
       private static function load() : void
@@ -106,25 +138,50 @@ package
          catch(e:Error)
          {
             so = null;
-            return;
          }
-         var saved:* = so.data.codes;
-         if(!(saved is Array))
+         if(so == null)
          {
             return;
          }
-         var kept:Array = [];
+         var raw:Array = so.data.list as Array;
+         if(raw == null)
+         {
+            return;
+         }
          var i:int = 0;
-         while(i < saved.length && kept.length < MAX)
+         while(i < raw.length)
          {
-            var code:* = saved[i];
-            i++;
-            if(code is String && String(code).length > 0)
+            var it:* = raw[i];
+            if(it is String)
             {
-               kept.push(String(code));
+               // what an older build kept: codes and nothing else
+               if(String(it).length >= 6)
+               {
+                  entries.push({"code":String(it),"name":"","id":""});
+               }
             }
+            else if(it != null && it.code != null)
+            {
+               entries.push(copy(it));
+            }
+            i++;
          }
-         codes = kept;
+      }
+
+      private static function save() : void
+      {
+         if(so == null)
+         {
+            return;
+         }
+         so.data.list = entries;
+         try
+         {
+            so.flush();
+         }
+         catch(e:Error)
+         {
+         }
       }
    }
 }
