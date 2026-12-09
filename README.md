@@ -370,11 +370,11 @@ published ID and the code, so times recorded by older versions still show.
 The game is a Flash film and Flash lives on Windows as the ActiveX control IE
 used to load.  On Windows 11 IE no longer starts -- it hands you Edge, which has
 no Flash, so the `.swf` opens as an empty window with no loading bar.  The
-`launcher/` folder opens the same film in hosts that still have the control:
-double-click **`Play Red Ball.cmd`** (Windows HTML Application Host), or
-**`Open in real IE.vbs`** (IE through COM, the mechanism IE mode itself uses).
-Keep the launcher files and the `.swf` in one folder.  See
-[`launcher/README.md`](launcher/README.md).
+`launcher/` folder opens the same film in a host that still has the control:
+download **`release/red-ball-launcher.zip`**, extract it, double-click
+**`Play Red Ball.cmd`** (Windows HTML Application Host -- mshta, the same
+MSHTML engine, with no IE process involved).  `tools/make_launcher_zip.py`
+rebuilds the zip after a new SWF.  See [`launcher/README.md`](launcher/README.md).
 
 ## Running the web editor
 

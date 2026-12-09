@@ -1,64 +1,55 @@
 # Playing the game when Windows will not run Internet Explorer
 
-The game is a Flash film, and Flash only exists on a Windows computer as the
-**ActiveX control** that Internet Explorer used to load. When Windows 11 says
-*"IE11 is not supported"*, it has not removed that control -- it has stopped you
-from **starting IE**. Double-clicking the `.swf` now lands in Edge, Edge has no
-Flash, and an empty white window with no loading bar is exactly what that looks
-like. Nothing is wrong with the game file.
+The game is a Flash film, and on Windows Flash exists as the **ActiveX control**
+Internet Explorer used to load. When Windows says *"IE11 is not supported"* it
+has not removed that control — it has stopped you **starting IE**. Double-clicking
+the `.swf` now hands it to Edge, Edge has no Flash, and an empty page with no
+loading bar is what that looks like. The game file is fine.
 
-Two ways in, both in this folder. Keep the launcher and the game in **one
-folder**:
+## The short way
 
-```
-Play Red Ball.cmd
-Play Red Ball.hta
-Open in real IE.vbs
-Red Ball - Tournament Edition.swf
-```
+Download **`release/red-ball-launcher.zip`**, extract it, double-click
+**`Play Red Ball.cmd`**. That is everything: the game, the launcher, the page.
 
-## 1. `Play Red Ball.cmd` -- use this first
+## What the pieces are
 
-Double-click it. It starts `mshta.exe`, the Windows HTML Application Host,
-which is the same MSHTML engine as IE and can load the same Flash control
-**without starting Internet Explorer at all** -- so nothing has to be
-"supported" or reinstated. The window is the game, scaled to fit; resize it
-and the film scales with it (`showAll`).
+| File | What it does |
+| --- | --- |
+| `Play Red Ball.cmd` | Starts `mshta.exe`, the Windows HTML Application Host. Same MSHTML engine as IE, same Flash control, **no Internet Explorer involved**, so nothing has to be reinstated or "supported". You can also drag a `.swf` onto it. |
+| `Play Red Ball.hta` | The game window. Finds the film next to itself (or in a `release` folder beside it), writes the `<object>` **into the document while it is still being parsed** — an ActiveX control written in afterwards does not always start — gives it **explicit pixels** (a percentage-sized control can land as a zero-size rectangle: a dark window with nothing in it) and hands Flash a **URL**, not a Windows path. If the film has not started after 2.5 s it loads it a second way, then says in words which URL the control was given instead of leaving a dark rectangle. |
+| `index.html` | The web editor page. It needs a browser with Flash, so on a machine with no such browser it is documentation rather than a tool. |
 
-* `F2` or `Ctrl+E` opens the level editor from the menu.
-* `Ctrl+Alt+D` shows the diary.
-* You can also drag the `.swf` onto `Play Red Ball.cmd`.
+Keys: **F2** or **Ctrl+E** opens the level editor from the menu, **Ctrl+Alt+D**
+shows the diary.
 
-If Windows shows *"mshta.exe is not recognized"* or your machine blocks
-`.hta`, use the second route.
+## If the window opens dark and empty
 
-## 2. `Open in real IE.vbs` -- the IE that still works
+The message in the window now says what the Flash control was handed. In order
+of likelihood:
 
-Double-click it. It creates the Internet Explorer **process through COM**
-(`CreateObject("InternetExplorer.Application")`), which Windows still allows --
-this is the mechanism Edge's IE mode and every legacy program use -- and points
-it at the `.swf` in this folder. If your policy blocks VBScript, this will not
-run; the `.cmd` above does not care.
-
-## If a file will not run at all
-
-Files downloaded from the internet carry a mark that can make Windows refuse
-HTA and script files. Right-click the file, **Properties**, then tick
-**Unblock** at the bottom, and try again. Firefox and Chrome do not add that
-mark; Edge does.
+1. **The film never loaded.** It is named relatively when it sits beside the
+   `.hta`; if it sits elsewhere it becomes a `file:///` URL with escaped spaces.
+   The second attempt uses the absolute URL. If both fail, the window prints the
+   URL — that is the thing to send on.
+2. **A path the old player cannot read.** Flash Player 11.5 is what runs here.
+   Move the whole folder to `C:\redball` and try again; that removes spaces,
+   long paths and unusual characters from the question.
+3. **Windows blocked the download.** Right-click `Play Red Ball.cmd`,
+   **Properties**, tick **Unblock**, OK. Edge adds that mark to downloads;
+   Firefox and Chrome do not.
+4. **No Flash control at all.** The window says so in a sentence, and no
+   swearing at the game will help. A standalone Flash projector or the Ruffle
+   emulator can still open the `.swf`.
 
 ## What is *not* going to work
 
-* Edge, Chrome and Firefox do not run SWF films. Opening the game in them gives
-  a blank page, a download prompt or a black rectangle, and no diary.
-* `flashplayer_32_sa.exe` (the standalone Flash projector) runs the film
-  directly if you still have it, and the *Ruffle* emulator can run it if Flash
-  is gone from the machine entirely -- both are outside this repository.
+Edge, Chrome and Firefox do not run SWF films: opening the game in one of them
+gives a blank page, a download prompt or a black rectangle, and no diary.
 
 ## Why this is in the repository at all
 
-Because "the game does not start" and "the film is broken" are different
-failures and only one of them is the game's. If a launcher here shows the
-loading bar and the menu, the file is fine and the player is the thing that
-needs fixing; if the launcher shows the same blank window, the film is what to
-look at. The diary (`Ctrl+Alt+D`) is the same test from inside.
+"the game does not start" and "the film is broken" are different failures and
+only one of them is the game's. A launcher that shows the loading bar and the
+menu proves the file is fine and the host was at fault; a launcher that shows a
+dark window prints *which* control problem it hit. The diary (`Ctrl+Alt+D`) is
+the same test from inside the film.

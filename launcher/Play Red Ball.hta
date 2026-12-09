@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html>
 <head>
-<title>Red Ball - Tournament Edition</title>
+<title>Red Ball</title>
 <meta http-equiv="X-UA-Compatible" content="IE=edge">
 <hta:application id="app" applicationname="Red Ball" scroll="no" border="thin" caption="yes"
    maximizebutton="yes" minimizebutton="yes" showintaskbar="yes" singleinstance="no"
@@ -9,26 +9,28 @@
 <style>
 html,body{margin:0;padding:0;height:100%;width:100%;background:#06080a;overflow:hidden;
    font-family:Consolas,"Courier New",monospace;cursor:default}
-#stage{position:absolute;left:0;top:0;width:100%;height:100%}
-#stage object{display:block}
+#film{position:absolute;left:0;top:0;border:0;background:#06080a}
 #say{position:absolute;left:0;top:0;right:0;color:#ffd166;font-size:12px;line-height:1.7;
-   padding:16px 18px;display:none}
-#say b{color:#ffffff;font-size:13px}
-#say a{color:#8ecae6}
+   padding:16px 18px;display:none;z-index:5}
+#say b{color:#fff;font-size:13px}
 #say .small{color:#8b98a5;font-size:11px;line-height:1.6}
-#foot{position:absolute;left:8px;bottom:5px;color:#4d5863;font-size:11px;pointer-events:none}
+#foot{position:absolute;left:8px;bottom:5px;color:#4d5863;font-size:11px;z-index:6;
+   pointer-events:none}
 </style>
 <script language="JScript" type="text/javascript">
 
+var WANTED = "Red Ball - Tournament Edition.swf";
 var FSO = null;
-var wanted = "Red Ball - Tournament Edition.swf";
+var film = null;
+var swfPath = "";
+var swfUrl = "";
+var triedAbsolute = false;
 
 function unquote(s) {
    if (s == null) { return ""; }
    return String(s).replace(/^\s+|\s+$/g, "").replace(/^"|"$/g, "");
 }
 
-/* The folder this .hta is in, as a Windows path. */
 function hereFolder() {
    var p = "";
    try { p = unescape(window.location.pathname); } catch (e) { p = ""; }
@@ -43,34 +45,22 @@ function exists(path) {
    try { return FSO.FileExists(path); } catch (e) { return false; }
 }
 
-/* Every folder worth looking in, nearest first. */
 function folders() {
-   var out = [];
    var here = hereFolder();
-   var up = "";
+   var out = [here, here + "\\release"];
    var i = here.lastIndexOf("\\");
-   if (i > 0) { up = here.substring(0, i); }
-   out.push(here);
-   out.push(here + "\\release");
-   if (up != "") {
-      out.push(up);
-      out.push(up + "\\release");
+   if (i > 0) {
+      out.push(here.substring(0, i));
+      out.push(here.substring(0, i) + "\\release");
    }
    return out;
 }
 
-function swfByName(dir, name) {
-   var p = dir + "\\" + name;
-   return exists(p) ? p : "";
-}
-
-/* Any .swf in a folder, preferring the plain game over a "known good" copy. */
 function swfInFolder(dir) {
    var best = "";
    var spare = "";
    try {
-      var folder = FSO.GetFolder(dir);
-      var files = new Enumerator(folder.Files);
+      var files = new Enumerator(FSO.GetFolder(dir).Files);
       for (; !files.atEnd(); files.moveNext()) {
          var f = files.item();
          if (/\.swf$/i.test(f.Name)) {
@@ -89,12 +79,11 @@ function findSwf() {
    var fromCmd = "";
    try { fromCmd = unquote(app.commandLine); } catch (e) { fromCmd = ""; }
    if (fromCmd != "" && exists(fromCmd)) { return fromCmd; }
-
    var dirs = folders();
-   var i = 0;
+   var i;
    for (i = 0; i < dirs.length; i++) {
-      var hit = swfByName(dirs[i], wanted);
-      if (hit != "") { return hit; }
+      var p = dirs[i] + "\\" + WANTED;
+      if (exists(p)) { return p; }
    }
    for (i = 0; i < dirs.length; i++) {
       var any = swfInFolder(dirs[i]);
@@ -104,103 +93,163 @@ function findSwf() {
 }
 
 function flashThere() {
-   try {
-      var f = new ActiveXObject("ShockwaveFlash.ShockwaveFlash");
-      var v = "?";
-      try { v = f.GetVariable("$version"); } catch (e2) { }
-      return v;
-   } catch (e) {
-      return "";
-   }
+   try { return new ActiveXObject("ShockwaveFlash.ShockwaveFlash") != null; }
+   catch (e) { return false; }
 }
 
-function say(html) {
+/* Flash wants a URL, not a Windows path.  A film in this folder is named
+   relatively -- the shortest thing that can go wrong is no path at all -- and
+   anything else becomes a file:// URL with its spaces escaped. */
+function urlFor(path) {
+   var here = hereFolder();
+   var name = path.substring(path.lastIndexOf("\\") + 1);
+   if (here.toLowerCase() == path.substring(0, path.lastIndexOf("\\")).toLowerCase()) {
+      return name;
+   }
+   return "file:///" + path.replace(/\\/g, "/").replace(/ /g, "%20").replace(/#/g, "%23");
+}
+
+function note(html) {
    var s = document.getElementById("say");
    s.innerHTML = html;
    s.style.display = "block";
 }
 
-function embed(src) {
-   var safe = src.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
-   /* innerHTML, not createElement: an ActiveX control built from DOM nodes
-      never starts, which is the same lesson the web page already learned. */
-   var html =
+/* One object tag, in the document, while the document is still being parsed:
+   an ActiveX control written in after the fact is the thing that does not
+   always start.  Explicit pixels, because a percentage-sized control can
+   land as a zero-size rectangle -- a dark window with nothing in it. */
+function writeFilm(url, w, h) {
+   var safe = String(url).replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+   document.write(
       '<object id="film" classid="clsid:D27CDB6E-AE6D-11cf-96B8-444553540000"' +
-      ' width="100%" height="100%" style="display:block">' +
+      ' width="' + w + '" height="' + h + '" style="position:absolute;left:0;top:0">' +
       '<param name="movie" value="' + safe + '">' +
+      '<param name="src" value="' + safe + '">' +
       '<param name="quality" value="high">' +
       '<param name="bgcolor" value="#06080a">' +
       '<param name="allowScriptAccess" value="always">' +
       '<param name="allowFullScreen" value="true">' +
       '<param name="scale" value="showAll">' +
-      '</object>';
-   document.getElementById("stage").innerHTML = html;
+      '<param name="wmode" value="opaque">' +
+      '</object>');
 }
 
-function grabKeys() {
+function fit() {
+   if (film == null) { return; }
+   var w = document.body.clientWidth;
+   var h = document.body.clientHeight;
+   if (w < 100) { w = 550; }
+   if (h < 100) { h = 400; }
    try {
-      var f = document.getElementById("film");
-      if (f != null) { f.focus(); }
+      film.style.pixelWidth = w;
+      film.style.pixelHeight = h;
+      film.width = w;
+      film.height = h;
    } catch (e) { }
 }
 
-function start() {
+function focusFilm() {
+   try { if (film != null) { film.focus(); } } catch (e) { }
+}
+
+function percent() {
+   try {
+      if (film != null && typeof film.PercentLoaded == "function") {
+         return film.PercentLoaded();
+      }
+   } catch (e) { }
+   return -1;
+}
+
+/* A dark rectangle is not a diagnosis.  If the film has not started, say
+   which URL was handed to the control and, if that was relative, try the
+   absolute one before giving up. */
+function watch() {
+   var waited = 0;
+   var t = window.setInterval(function () {
+      waited += 500;
+      fit();
+      focusFilm();
+      if (waited >= 2500) {
+         window.clearInterval(t);
+         var p = percent();
+         if (p == 0 || p == -1) {
+            if (!triedAbsolute) {
+               triedAbsolute = true;
+               swfUrl = "file:///" + swfPath.replace(/\\/g, "/").replace(/ /g, "%20");
+               try {
+                  film.LoadMovie(0, swfUrl);
+                  note('<b>Loading the film a second way...</b><br>' +
+                       '<span class="small">' + swfUrl + '</span>');
+                  return;
+               } catch (e2) { }
+            }
+            note('<b>The Flash control is here, but the film is not loading.</b><br>' +
+                 'It was given:<br><span class="small">' + swfUrl + '</span><br><br>' +
+                 '<span class="small">The file is on disk -- this window found it -- ' +
+                 'so this is the control refusing to play it. Flash Player 11.5 needs ' +
+                 'a film smaller than 4 GB and a plain path; if the game sits in a ' +
+                 'folder with unusual characters, move the whole folder to ' +
+                 'C:\\redball and run Play Red Ball.cmd again.</span>');
+         }
+      }
+   }, 500);
+}
+
+function boot() {
    try { FSO = new ActiveXObject("Scripting.FileSystemObject"); } catch (e) { FSO = null; }
 
-   document.getElementById("foot").innerHTML =
-      "F2 or Ctrl+E: level editor&nbsp;&nbsp;Ctrl+Alt+D: diary";
-
+   var w = 550;
+   var h = 400;
    try {
-      window.resizeTo(566, 432);
-      window.moveTo(Math.max(0, (screen.availWidth - 566) / 2), 40);
-   } catch (e2) { }
+      if (screen.availWidth > 700 && screen.availHeight > 560) { w = 566; h = 432; }
+      window.resizeTo(w, h);
+      window.moveTo(Math.max(0, Math.round((screen.availWidth - w) / 2)), 40);
+   } catch (e0) { }
 
-   var version = flashThere();
-   if (version == "") {
-      say('<b>No Flash Player is installed on this computer.</b><br>' +
-          'This window uses the same Flash control as Internet Explorer, and it ' +
-          'is not registered here.<br><br>' +
-          '<span class="small">Install the Flash Player ActiveX control (Flash ' +
-          'Player 32 for Internet Explorer, or the content debugger), then run ' +
-          'this file again. If Flash is gone from this machine for good, a ' +
-          'standalone Flash projector or the Ruffle emulator can still open ' +
-          'the .swf.</span>');
+   if (!flashThere()) {
+      document.write('<div id="say" style="display:block;color:#ffd166;font-family:Consolas,monospace;' +
+         'font-size:12px;line-height:1.7;padding:16px 18px"><b>No Flash Player on this computer.</b><br>' +
+         'This window uses the same Flash control Internet Explorer did, and it is not ' +
+         'registered here.<br><br><span style="color:#8b98a5;font-size:11px">Install the Flash ' +
+         'Player ActiveX control (Flash Player 32 for Internet Explorer, or the content ' +
+         'debugger), then run Play Red Ball.cmd again.</span></div>');
       return;
    }
 
-   var swf = "";
-   try { swf = findSwf(); } catch (e3) { swf = ""; }
-
-   if (swf == "") {
+   swfPath = findSwf();
+   if (swfPath == "") {
       var here = hereFolder();
-      say('<b>The game is not next to this file.</b><br>' +
-          'Put <b>' + wanted + '</b> in the same folder as <b>Play Red Ball.hta</b> ' +
-          '(or in a <b>release</b> folder beside it) and run it again.<br><br>' +
-          '<span class="small">Looked in:<br>' + here + '<br>' + here + '\\release</span>');
+      document.write('<div id="say" style="display:block;color:#ffd166;font-family:Consolas,monospace;' +
+         'font-size:12px;line-height:1.7;padding:16px 18px"><b>The game is not next to this file.</b><br>' +
+         'Put <b>' + WANTED + '</b> in the same folder as <b>Play Red Ball.hta</b> and run ' +
+         'Play Red Ball.cmd again.<br><br><span style="color:#8b98a5;font-size:11px">Looked in:<br>' +
+         here + '<br>' + here + '\\release</span></div>');
       return;
    }
 
-   embed(swf);
+   swfUrl = urlFor(swfPath);
+   document.title = "Red Ball - " + swfPath.substring(swfPath.lastIndexOf("\\") + 1);
 
-   /* Flash only hears the keyboard while it holds focus, and this window has
-      nothing else to hold it. */
-   var tries = 0;
-   var tick = window.setInterval(function () {
-      grabKeys();
-      tries++;
-      if (tries > 20) { window.clearInterval(tick); }
-   }, 250);
-
-   document.onmousedown = grabKeys;
-
-   document.title = "Red Ball - " + (swf.substring(swf.lastIndexOf("\\") + 1));
+   var cw = document.body.clientWidth;
+   var ch = document.body.clientHeight;
+   if (cw < 200) { cw = 550; }
+   if (ch < 200) { ch = 400; }
+   writeFilm(swfUrl, cw, ch);
 }
 
 </script>
 </head>
-<body onload="start()">
-<div id="stage"></div>
+<body>
+<script language="JScript" type="text/javascript">boot();</script>
+<div id="foot">F2 or Ctrl+E: level editor &nbsp;&nbsp; Ctrl+Alt+D: diary</div>
 <div id="say"></div>
-<div id="foot"></div>
+<script language="JScript" type="text/javascript">
+film = document.getElementById("film");
+document.onmousedown = focusFilm;
+window.onresize = fit;
+window.onload = function () { fit(); focusFilm(); watch(); };
+</script>
 </body>
 </html>
