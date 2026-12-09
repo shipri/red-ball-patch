@@ -61,7 +61,18 @@ package
       public static var samples:Array = [];
 
       /** Running time of the run being recorded, in milliseconds. */
+      /**
+       * How much *simulation* the run has moved through, in milliseconds.
+       *
+       * Not the wall clock: the physics steps once a frame, so a machine that
+       * is dropping frames is running the level slower in real time, and a
+       * run's time should measure the level, not the machine.  The
+       * microseconds are kept so a thousand steps of 33.3ms do not drift a
+       * whole millisecond.
+       */
       public static var runMs:int = 0;
+
+      private static var runUs:int = 0;
 
       /** The level it was run on, so it can be rebuilt from the run itself. */
       public static var code:String = "";
@@ -104,6 +115,7 @@ package
          code = param2 == null ? "" : String(param2);
          stepMs = STEP_MS;
          runMs = 0;
+         runUs = 0;
          // the first frame of the run is its first sample, so sample n sits at
          // n steps into the run and a raced run starts where the player does
          since = stepMs;
@@ -115,13 +127,14 @@ package
        * held, then each part's x, y and angle -- places in tenths of a pixel,
        * angles in tenths of a degree.  `delta` is how long that frame took.
        */
-      public static function tick(param1:Array, param2:int) : Boolean
+      public static function tick(param1:Array, param2:Number) : Boolean
       {
-         if(param2 < 0)
+         if(!(param2 > 0))
          {
             param2 = 0;
          }
-         runMs += param2;
+         runUs += Math.round(Number(param2) * 1000);
+         runMs = Math.round(runUs / 1000);
          since += FRAME_MS;
          if(since < stepMs)
          {

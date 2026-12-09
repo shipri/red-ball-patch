@@ -22,6 +22,17 @@ package
       
       public var frames:int = 0;
       
+      /**
+       * The run's time in milliseconds, counted in steps of the world rather
+       * than in wall clock: the physics steps once a frame, so a machine
+       * dropping frames runs the level slower and must not be charged for it.
+       */
+      public var ms:int = 0;
+      
+      private var msF:Number = 0;
+      
+      private static const STEP_MS:Number = 1000 / 30;
+      
       private var textTemplate:String = "Time: {time}";
       
       private var framerate:Number = 31;
@@ -61,10 +72,12 @@ package
          if(!this.m_pause)
          {
             ++this.frames;
+            this.msF += STEP_MS;
+            this.ms = Math.round(this.msF);
          }
          if(this.m_freeze == 0)
          {
-            this.text = this.textTemplate.replace(textRE,this.cvt(this.frames));
+            this.text = this.textTemplate.replace(textRE,this.cvt(this.ms));
          }
          else
          {
@@ -143,13 +156,27 @@ package
          this.m_deathDelay = frames;
       }
       
+      /** Set the clock's time from outside, for a run that is being timed.
+       */
+      public function setMs(param1:int) : void
+      {
+         if(param1 < 0)
+         {
+            param1 = 0;
+         }
+         this.ms = param1;
+         this.msF = param1;
+      }
+      
       public function reset() : void
       {
          this.frames = 0;
+         this.ms = 0;
+         this.msF = 0;
          this.m_freeze = 0;
          this.m_deathDelay = 0;
          this.m_pause = true;
-         this.text = this.textTemplate.replace(textRE,this.cvt(this.frames));
+         this.text = this.textTemplate.replace(textRE,this.cvt(this.ms));
       }
       
       public function setText(t:String) : *
@@ -157,22 +184,26 @@ package
          this.textTemplate = t;
       }
       
+      /** Milliseconds as mm:ss.mmm -- the time the board is given, to the ms. */
       private function cvt(f:int) : String
       {
          if(f <= 0)
          {
             return "00:00.000";
          }
-         var out:String = "";
-         out += f / (60 * this.framerate) < 10 ? "0" : "";
-         out += int(f / (60 * this.framerate));
-         out += ":";
-         f %= 60 * this.framerate;
-         out += f / this.framerate < 10 ? "0" : "";
-         out += int(f / this.framerate);
-         out += ".";
-         f %= this.framerate;
-         return out + (f / this.framerate).toFixed(3).substr(2);
+         var minutes:int = int(f / 60000);
+         var seconds:int = int(f / 1000) % 60;
+         var millis:int = f % 1000;
+         var out:String = (minutes < 10 ? "0" : "") + minutes + ":" + (seconds < 10 ? "0" : "") + seconds + ".";
+         if(millis < 100)
+         {
+            out += "0";
+         }
+         if(millis < 10)
+         {
+            out += "0";
+         }
+         return out + millis;
       }
    }
 }

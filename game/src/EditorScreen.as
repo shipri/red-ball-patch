@@ -131,6 +131,10 @@ package
       private var camX:Number = 0;
       private var camY:Number = 0;
       private var zoom:Number = 1;
+      /** The chip under the mouse, so the strip can say what it does. */
+      private var hoverChip:String = "";
+      /** The open dropdown, if the bar has one showing. */
+      private var menuSprite:Sprite = null;
       private var canvasX:Number = PAL_W + 2;
       private var canvasY:Number = BAR;
       private var canvasW:Number = W - PAL_W - 2;
@@ -201,7 +205,7 @@ package
       /** Say, at the top of the editor, that a part of it is missing. */
       private function warnFailed() : void
       {
-         var warn:PixLabel = new PixLabel(PixelText.fit("PART OF THE EDITOR IS MISSING: " + String(this.failedPhase).toUpperCase() + " -- CTRL+ALT+D",W - 16,1),1,0xFFFFFF,PixLabel.CENTER);
+         var warn:PixLabel = new PixLabel(PixelText.fit("PART OF THE EDITOR IS MISSING: " + String(this.failedPhase).toUpperCase() + " -- CTRL+ALT+D",W - 16,1),1,Skin.INK,PixLabel.CENTER);
          warn.x = W / 2;
          warn.y = BAR + 2;
          warn.name = "editorWarn";
@@ -317,9 +321,6 @@ package
          this.chrome.graphics.beginFill(Skin.of(0x121A21));
          this.chrome.graphics.drawRect(0,0,W,BAR);
          this.chrome.graphics.beginFill(Skin.of(0x0E141A));
-         this.chrome.graphics.drawRect(0,BAR,PAL_W,H - BAR);
-         this.chrome.graphics.endFill();
-         this.chrome.graphics.beginFill(Skin.of(0x0E141A));
          this.chrome.graphics.drawRect(0,STATUS_Y,W,H - STATUS_Y);
          this.chrome.graphics.endFill();
          this.mount(this.chrome);
@@ -332,7 +333,6 @@ package
          line.graphics.beginFill(Skin.of(0x22303C));
          line.graphics.drawRect(0,BAR - 1,W,1);
          line.graphics.drawRect(0,STATUS_Y,W,1);
-         line.graphics.drawRect(PAL_W,BAR,1,STATUS_Y - BAR);
          this.mount(line);
       }
 
@@ -385,19 +385,22 @@ package
          {
             this.barLayer.removeChildAt(0);
          }
+         // seven things on the bar: the zoom, the map, three drawers for
+         // everything else, and play.  A drawer is a line of words that opens
+         // under its button, the way a tool bar groups itself instead of
+         // growing a long row of buttons nobody can tell apart.
          var specs:Array = [
             ["zoomout","-",0x1E2A33],["fit","FIT",0x1E2A33],["zoomin","+",0x1E2A33],
-            ["pal","PAL",0x1E2A33],["snap","SNAP",0x1E2A33],
-            ["tool","PLACE",0x1E2A33],["undo","UNDO",0x1E2A33],["redo","REDO",0x1E2A33],["clear","CLR",0x5A2A2A],
-            ["play","PLAY",0x1B6B36],["save","SAVE",0x1E2A33],["levels","LEVELS",0x24313C],["publish","PUBLISH",0x2E5B75],
-            ["load","CODE",0x1E2A33],["exit","EXIT",0x1E2A33],["ranks","RANKS",0x24313C]
+            ["g:view","VIEW",0x24313C],["g:edit","EDIT",0x24313C],["g:file","FILE",0x2E5B75],
+            ["play","PLAY",0x1B6B36]
          ];
+         var all:Array = this.barSpecs();
          var ordered:Array = [];
          var pins:Array = this.pinnedList();
          var i:int = 0;
          while(i < pins.length)
          {
-            var p:Array = this.specOf(specs,String(pins[i]));
+            var p:Array = this.specOf(all,String(pins[i]));
             if(p != null)
             {
                ordered.push(p);
@@ -416,8 +419,8 @@ package
          }
 
          Diag.note("bar: order");
-         var scale:Number = 0.85;
-         var pad:Number = 12;
+         var scale:Number = 1;
+         var pad:Number = 14;
          var gap:Number = 3;
          if(this.barWidth(ordered,scale,pad,gap) > W - 6)
          {
@@ -468,6 +471,104 @@ package
          {
             this.setToolLabel();
          }
+      }
+
+      /** Every button the editor has, whether it shows on the bar or in a drawer. */
+      private function barSpecs() : Array
+      {
+         return [
+            ["tool","PLACE",0x1E2A33],["pal","PAL",0x1E2A33],["snap","SNAP",0x1E2A33],
+            ["undo","UNDO",0x1E2A33],["redo","REDO",0x1E2A33],["clear","CLEAR",0x5A2A2A],
+            ["save","SAVE",0x1B6B36],["load","CODE",0x1E2A33],["publish","PUBLISH",0x2E5B75],
+            ["levels","LEVELS",0x24313C],["ranks","RANKS",0x24313C],["exit","EXIT",0x5A2A2A]
+         ];
+      }
+
+      /** What each drawer holds, said as it stands right now. */
+      private function groupItems(param1:String) : Array
+      {
+         if(param1 == "g:view")
+         {
+            return [
+               ["pal",this.palette.visible ? "HIDE THE PARTS PANEL" : "SHOW THE PARTS PANEL",0x1E2A33],
+               ["snap",this.snap ? "GRID SNAP: ON" : "GRID SNAP: OFF",0x1E2A33],
+               ["tool",this.tool == TOOL_PAN ? "MODE: DRAG THE MAP" : "MODE: PLACE BLOCKS",0x1E2A33],
+               ["fit","FIT THE WHOLE MAP",0x1E2A33]
+            ];
+         }
+         if(param1 == "g:edit")
+         {
+            return [
+               ["undo","UNDO WHAT I JUST DID",0x1E2A33],
+               ["redo","PUT IT BACK AGAIN",0x1E2A33],
+               ["clear","ERASE EVERY BLOCK",0x5A2A2A]
+            ];
+         }
+         if(param1 == "g:file")
+         {
+            return [
+               ["levels","MY LEVELS",0x24313C],
+               ["save","SAVE THIS LEVEL",0x1B6B36],
+               ["load","PASTE A MAP CODE",0x1E2A33],
+               ["publish","PUBLISH IT FOR OTHERS",0x2E5B75],
+               ["ranks","THE LEADERBOARDS",0x24313C],
+               ["exit","BACK TO THE MENU",0x5A2A2A]
+            ];
+         }
+         return [];
+      }
+
+      /** Open a drawer under its button, or shut the one that is open. */
+      private function toggleMenu(param1:String) : void
+      {
+         var wasOpen:Boolean = this.menuSprite != null && this.menuSprite.name == param1;
+         this.closeMenu();
+         if(wasOpen)
+         {
+            return;
+         }
+         var items:Array = this.groupItems(param1);
+         if(items.length == 0)
+         {
+            return;
+         }
+         var wide:Number = 96;
+         var i:int = 0;
+         while(i < items.length)
+         {
+            wide = Math.max(wide,Math.ceil(PixLabel.widthOf(String(items[i][1]),0.85)) + 22);
+            i++;
+         }
+         var s:Sprite = new Sprite();
+         s.name = param1;
+         var back:Shape = new Shape();
+         Skin.plate(back.graphics,0,0,wide + 8,items.length * 20 + 12,6,Skin.BONE,2);
+         s.addChild(back);
+         i = 0;
+         while(i < items.length)
+         {
+            var b:Sprite = this.button(String(items[i][0]),4,6 + i * 20,wide,18,String(items[i][1]),uint(items[i][2]),0.85);
+            s.addChild(b);
+            i++;
+         }
+         var opener:DisplayObject = this.barLayer.getChildByName(param1);
+         s.x = opener == null ? 6 : Math.min(opener.x, W - wide - 12);
+         s.y = BAR + 2;
+         this.mount(s);
+         this.menuSprite = s;
+      }
+
+      private function closeMenu() : void
+      {
+         if(this.menuSprite == null)
+         {
+            return;
+         }
+         if(this.menuSprite.parent != null)
+         {
+            this.menuSprite.parent.removeChild(this.menuSprite);
+         }
+         this.menuSprite = null;
       }
 
       private function specOf(param1:Array, param2:String) : Array
@@ -575,18 +676,27 @@ package
          this.mount(this.partLayer);
 
          // sized by the longest word each chip can carry, not the one it starts with
-         var chips:Array = [["kill","KILL"],["anchor","ANCHOR"],["side","SIDE"],["up","UP"],["speed","FAST"],["less","-"],["dist","999 PX"],["more","+"],["close","X"]];
-         var x:Number = 4;
+         // id, what it starts as, and the longest word it can ever say -- the
+         // width comes from the last, so no chip grows when its value changes
+         var chips:Array = [
+            ["kill","KILL","ANCHOR"],["anchor","ANCHOR","ANCHOR"],
+            ["side","SIDE","SIDE"],["up","UP","UP"],
+            ["speed","FAST","NORM"],["less","-","-"],
+            ["dist","999 PX","999 PX"],["more","+","+"],
+            ["close","X","X"]];
+         var x:Number = 6;
          var i:int = 0;
          while(i < chips.length)
          {
-            // wide enough for the longest word the chip can ever say
-            var wide:Number = Math.ceil(PixLabel.widthOf(String(chips[i][1]),1)) + 16;
+            var wide:Number = Math.ceil(PixLabel.widthOf(String(chips[i][2]),1)) + 14;
             Diag.note("part: " + String(chips[i][0]));
             var b:Sprite = this.button("p:" + chips[i][0],x,CHIP_Y,wide,CHIP_H,"",0x1E2A33);
             this.partLayer.addChild(b);
             this.partChips[String(chips[i][0])] = b;
-            x += wide + 4;
+            // hovering one says what it does down in the strip
+            b.addEventListener(MouseEvent.MOUSE_OVER,this.onChipOver);
+            b.addEventListener(MouseEvent.MOUSE_OUT,this.onChipOut);
+            x += wide + 5;
             i++;
          }
       }
@@ -609,6 +719,92 @@ package
             g.graphics.clear();
             Skin.chip(g.graphics,s.width,CHIP_H,Skin.of(param3),3);
          }
+      }
+
+      private function onChipOver(param1:MouseEvent) : void
+      {
+         var s:DisplayObject = param1.currentTarget as DisplayObject;
+         this.hoverChip = s == null ? "" : s.name.substr(2);
+         this.refreshHint();
+      }
+
+      private function onChipOut(param1:MouseEvent) : void
+      {
+         this.hoverChip = "";
+         this.refreshHint();
+      }
+
+      /**
+       * The line under the map: what the thing under the mouse does, or what
+       * the selected block is set to, or -- with nothing picked -- how to
+       * start.  The bar is only words; this is where they are explained.
+       */
+      private function refreshHint() : void
+      {
+         if(this.statusHint == null)
+         {
+            return;
+         }
+         var line:String = "";
+         if(this.hoverChip.length > 0)
+         {
+            line = this.chipHelp(this.hoverChip);
+         }
+         var it:Object = this.partOf();
+         if(line.length == 0 && it != null)
+         {
+            var def:Object = EditorBlocks.ALL[int(it.k)];
+            line = PartSettings.describe(PartSettings.of(it,def));
+         }
+         if(line.length == 0)
+         {
+            line = this.tool == TOOL_PAN
+               ? "PAN: DRAG THE MAP AROUND. PICK PLACE ON THE BAR TO PUT BLOCKS DOWN"
+               : "PICK A BLOCK IN THE PANEL, THEN CLICK THE MAP. CLICK A BLOCK TO CHANGE IT";
+         }
+         this.statusHint.text = PixelText.fit(line,W - 8,1);
+      }
+
+      /** A sentence for each of the knobs along the bottom. */
+      private function chipHelp(param1:String) : String
+      {
+         if(param1 == "kill")
+         {
+            return "KILL: THE BALL DIES WHEN IT TOUCHES THIS BLOCK. CLICK FOR SAFE";
+         }
+         if(param1 == "anchor")
+         {
+            return "ANCHOR: THIS BLOCK IS PINNED DOWN. CLICK TO LET IT MOVE";
+         }
+         if(param1 == "side")
+         {
+            return "SIDE: THE BLOCK SLIDES LEFT AND RIGHT";
+         }
+         if(param1 == "up")
+         {
+            return "UP: THE BLOCK SLIDES UP AND DOWN";
+         }
+         if(param1 == "speed")
+         {
+            return "SPEED: HOW FAST IT SLIDES. CLICK FOR SLOW, NORMAL, FAST";
+         }
+         if(param1 == "less")
+         {
+            return "STEP: HOW FAR IT GOES -- ONE PIXEL LESS";
+         }
+         if(param1 == "more")
+         {
+            return "STEP: HOW FAR IT GOES -- ONE PIXEL MORE";
+         }
+         if(param1 == "dist")
+         {
+            return "STEP: HOW FAR THE BLOCK SLIDES, IN PIXELS. AUTO FOLLOWS THE MAP";
+         }
+         if(param1 == "close")
+         {
+            return "X: LET GO OF THE BLOCK. ITS SETTINGS STAY AS THEY ARE";
+         }
+         return "";
       }
 
       /** The block that is selected, or -1. */
@@ -684,10 +880,7 @@ package
          this.setChip("close","X",0x33202A);
          this.statusLeft.text = PixelText.fit("PART " + String(def.n).toUpperCase(),240,1);
          this.statusRight.text = this.sizeOf(int(it.k));
-         if(this.statusHint != null)
-         {
-            this.statusHint.text = PixelText.fit(PartSettings.describe(s),W - 8,1);
-         }
+         this.refreshHint();
       }
 
       /**
@@ -1050,6 +1243,16 @@ package
       {
          this.palette = new Sprite();
          this.palette.name = "palette";
+         // the panel carries its own background and its own edge: hiding it
+         // has to leave map behind, not a pale column of nothing
+         var back:Shape = new Shape();
+         back.graphics.beginFill(Skin.of(0x0E141A));
+         back.graphics.drawRect(0,BAR,PAL_W,STATUS_Y - BAR);
+         back.graphics.endFill();
+         back.graphics.beginFill(Skin.of(0x22303C));
+         back.graphics.drawRect(PAL_W,BAR,1,STATUS_Y - BAR);
+         back.graphics.endFill();
+         this.palette.addChild(back);
          this.mount(this.palette);
 
          this.chipLayer = new Sprite();
@@ -1072,7 +1275,7 @@ package
          var fmt:TextFormat = new TextFormat();
          fmt.font = "Consolas";
          fmt.size = 10;
-         fmt.color = 0xDDE6EC;
+         fmt.color = Skin.ink(0xDDE6EC);
          this.searchBox = new TextField();
          this.searchBox.defaultTextFormat = fmt;
          this.searchBox.background = true;
@@ -1158,6 +1361,15 @@ package
             return;
          }
          var id:String = s.name;
+         if(id == "g:view" || id == "g:edit" || id == "g:file")
+         {
+            this.toggleMenu(id);
+            return;
+         }
+         if(this.menuSprite != null)
+         {
+            this.closeMenu();
+         }
          if(id.indexOf("p:") == 0)
          {
             var what:String = id.substr(2);
@@ -1243,11 +1455,11 @@ package
          else if(id == "snap")
          {
             this.snap = !this.snap;
-            var l:PixLabel = this.snapButton.getChildByName("label") as PixLabel;
+            var l:PixLabel = this.snapButton == null ? null : this.snapButton.getChildByName("label") as PixLabel;
             if(l != null)
             {
                l.text = this.snap ? "SNAP" : "FREE";
-               l.colourOf = this.snap ? 0xE8EEF2 : 0xFFC24A;
+               l.colourOf = Skin.ink(this.snap ? 0xE8EEF2 : 0xFFC24A);
             }
          }
          else if(id == "undo")
@@ -1292,6 +1504,10 @@ package
 
       private function setToolLabel() : void
       {
+         if(this.toolButton == null)
+         {
+            return;
+         }
          var l:PixLabel = this.toolButton.getChildByName("label") as PixLabel;
          if(l != null)
          {
@@ -1828,7 +2044,9 @@ package
          var worldW:Number = this.canvasW / this.zoom;
          var worldH:Number = this.canvasH / this.zoom;
          var minor:Number = 1 / this.zoom;
-         this.grid.graphics.lineStyle(minor,0x1B2A35,1);
+         // the grid is drawn over whatever the canvas is this theme, so it
+         // gets a line that reads on that colour rather than a fixed navy
+         this.grid.graphics.lineStyle(minor,Skin.dark() ? 0x34464F : 0x1B2A35,1);
          var x:Number = Math.floor(this.camX / 50) * 50;
          while(x < this.camX + worldW)
          {
@@ -1843,7 +2061,7 @@ package
             this.grid.graphics.lineTo(this.camX + worldW,y);
             y += 50;
          }
-         this.grid.graphics.lineStyle(minor,0x2E4453,1);
+         this.grid.graphics.lineStyle(minor,Skin.dark() ? 0x4C6373 : 0x2E4453,1);
          var x2:Number = Math.floor(this.camX / 250) * 250;
          while(x2 < this.camX + worldW)
          {
@@ -1903,6 +2121,16 @@ package
          if(this.modal != null)
          {
             return;
+         }
+         // a click away from an open drawer shuts it -- but not one on the
+         // drawer itself, which has to live long enough to be clicked
+         if(this.menuSprite != null && this.mouseY > BAR)
+         {
+            var box:Rectangle = this.menuSprite.getRect(this);
+            if(box == null || !box.contains(this.mouseX,this.mouseY))
+            {
+               this.closeMenu();
+            }
          }
          // A click on the level takes the keyboard back from the search box.
          try
@@ -2019,8 +2247,10 @@ package
          if(this.dragIndex >= 0 && this.dragIndex < EditorState.layout.length)
          {
             var it:Object = EditorState.layout[this.dragIndex];
-            it.x = this.snapX(this.mouseX) + this.dragDX;
-            it.y = this.snapY(this.mouseY) + this.dragDY;
+            // while the finger is down the block sits exactly under it; the
+            // grid only takes hold when it is let go, so nothing jumps away
+            it.x = this.toWorldX(this.mouseX) + this.dragDX;
+            it.y = this.toWorldY(this.mouseY) + this.dragDY;
             var c:MovieClip = this.placedClips.length > this.dragIndex ? this.placedClips[this.dragIndex].clip as MovieClip : null;
             if(c != null)
             {
@@ -2070,6 +2300,14 @@ package
          }
          if(this.dragIndex >= 0)
          {
+            if(this.dragIndex < EditorState.layout.length)
+            {
+               var put:Object = EditorState.layout[this.dragIndex];
+               put.x = this.snap ? Math.round(Number(put.x) / GRID) * GRID : Math.round(Number(put.x));
+               put.y = this.snap ? Math.round(Number(put.y) / GRID) * GRID : Math.round(Number(put.y));
+               this.rebuild();
+               this.selectPart(this.dragIndex);
+            }
             this.dragIndex = -1;
             EditorState.save();
             this.updateStatus();
@@ -2132,6 +2370,12 @@ package
             return;
          }
          var code:int = param1.keyCode;
+         if(code == Keyboard.ESCAPE && this.menuSprite != null)
+         {
+            // escape shuts the open drawer rather than the whole editor
+            this.closeMenu();
+            return;
+         }
          switch(code)
          {
             case Keyboard.LEFT:
@@ -2911,10 +3155,7 @@ package
          if(this.statusHint != null)
          {
             this.statusLeft.y = STATUS_Y + 4;
-            if(this.partOf() == null)
-            {
-               this.statusHint.text = PixelText.fit("CLICK A BLOCK TO SET WHAT IT DOES   R TURN   C COPY   DEL ERASE   F FIT",W - 8,1);
-            }
+            this.refreshHint();
          }
       }
 

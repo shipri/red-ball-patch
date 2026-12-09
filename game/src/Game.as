@@ -200,7 +200,7 @@ package
          // a strip of paper across the foot of the level, ruled in ink along
          // its top edge and lettered the way the game letters everything
          var strip:Shape = new Shape();
-         strip.graphics.lineStyle(3,Skin.INK,1);
+         strip.graphics.lineStyle(3,Skin.EDGE,1);
          strip.graphics.beginFill(Skin.PAPER,1);
          strip.graphics.drawRect(-2,378,554,32);
          strip.graphics.endFill();

@@ -16,6 +16,16 @@ package
       /** Near-black, the colour the game outlines everything in. */
       public static var INK:uint = 0x241F1B;
 
+      /**
+       * The line round a panel or a button.
+       *
+       * The same as the ink in the light look, where a black edge on white
+       * paper is the whole style.  In the dark look a near-white edge on a
+       * dark board reads as a bright wire round every chip, so the edge drops
+       * to a slate that still separates a button from what is behind it.
+       */
+      public static var EDGE:uint = 0x241F1B;
+
       /** White panels, and the bone of a button at rest. */
       public static var PAPER:uint = 0xFFFFFF;
       public static var BONE:uint = 0xEDE7D8;
@@ -50,6 +60,7 @@ package
             PICK = 0x3C4A22;
             MINE = 0x24351C;
             MUTED = 0x8FA3B0;
+            EDGE = 0x51677A;
             GREEN = 0x6FB63C;
             RED = 0xB8453A;
             YELLOW = 0xD3A62F;
@@ -63,6 +74,7 @@ package
          PICK = 0xFFF0B8;
          MINE = 0xDCF3C4;
          MUTED = 0x6E6A5E;
+         EDGE = 0x241F1B;
          GREEN = 0x9BE04F;
          RED = 0xF4796B;
          YELLOW = 0xFFD34E;
@@ -155,17 +167,19 @@ package
             case 0x8FA3B0:
             case 0x9FC7D8:
                return MUTED;
+            // the accents were darkened so they would read on white paper;
+            // on the dark board the pale ink is what reads, so it stays
             case 0xFFC24A:
-               return 0xB86A00;
+               return dark() ? 0xFFC24A : 0xB86A00;
             case 0x9BE86A:
-               return 0x2E7D1B;
+               return dark() ? 0x9BE86A : 0x2E7D1B;
             case 0x7FD4FF:
-               return 0x1B5FA8;
+               return dark() ? 0x7FD4FF : 0x1B5FA8;
             case 0xFF7B72:
             case 0xFF6B6B:
-               return 0xB3261B;
+               return dark() ? 0xFF9A92 : 0xB3261B;
             case 0x4FC3F7:
-               return 0x1B5FA8;
+               return dark() ? 0x7FD4FF : 0x1B5FA8;
          }
          return param1;
       }
@@ -201,7 +215,10 @@ package
             param5 = 3;
          }
          var light:Boolean = brightness(param4) > 0.72;
-         param1.lineStyle(2,INK,1);
+         // on the dark board a full white grade is a bar of light; a third of
+         // it still rounds a button off but no longer shouts
+         var shine:Number = dark() ? 0.3 : 1;
+         param1.lineStyle(2,EDGE,1);
          param1.beginFill(light ? shade(param4,0.9) : param4,1);
          param1.drawRoundRect(1,1,w - 2,h - 2,param5,param5);
          param1.endFill();
@@ -215,10 +232,10 @@ package
             param1.beginFill(shade(param4,0.86),0.6);
             param1.drawRoundRect(2,Math.round((h - 2) * 0.52),w - 4,Math.max(3,(h - 4) * 0.46),param5,param5);
             param1.endFill();
-            param1.beginFill(0xFFFFFF,0.45);
+            param1.beginFill(0xFFFFFF,0.45 * shine);
             param1.drawRoundRect(3,2,w - 6,Math.max(3,(h - 4) * 0.4),param5 * 0.8,param5 * 0.8);
             param1.endFill();
-            param1.beginFill(0xFFFFFF,0.35);
+            param1.beginFill(0xFFFFFF,0.35 * shine);
             param1.drawRect(4,Math.round((h - 2) * 0.5),w - 8,1);
             param1.endFill();
          }
@@ -227,10 +244,10 @@ package
             // the shine: a fat band of light across the top and a softer one on
             // the left, so a button looks like a painted sticker rather than a
             // flat rectangle
-            param1.beginFill(0xFFFFFF,0.55);
+            param1.beginFill(0xFFFFFF,0.55 * shine);
             param1.drawRoundRect(3,2,w - 6,Math.max(3,(h - 4) * 0.42),param5 * 0.8,param5 * 0.8);
             param1.endFill();
-            param1.beginFill(0xFFFFFF,0.3);
+            param1.beginFill(0xFFFFFF,0.3 * shine);
             param1.drawRoundRect(4,2.5,Math.max(3,(w - 10) * 0.5),Math.max(2,(h - 5) * 0.24),param5 * 0.6,param5 * 0.6);
             param1.endFill();
          }
@@ -261,7 +278,7 @@ package
             // the panel colour, whatever the theme has made it
             param7 = PAPER;
          }
-         param1.lineStyle(param8,INK,1);
+         param1.lineStyle(param8,EDGE,1);
          param1.beginFill(param7,1);
          param1.drawRoundRect(param2 + param8 / 2,param3 + param8 / 2,param4 - param8,param5 - param8,param6,param6);
          param1.endFill();

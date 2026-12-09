@@ -301,6 +301,7 @@ package
          this.startedRun = true;
          this.lastTick = getTimer();
          this.clock.frames = 0;
+         this.clock.setMs(0);
          this.clock.unpause();
       }
 
@@ -764,7 +765,7 @@ package
          if(this.startedRun)
          {
             // the clock the player reads is the clock the board is given
-            this.clock.frames = Math.round(Replay.runMs * 31 / 1000);
+            this.clock.setMs(Replay.runMs);
             var sample:Array = [
                Math.round(this.playerBox.x * 10),
                Math.round(this.playerBox.y * 10),
@@ -780,7 +781,9 @@ package
                sample.push(this.DegreesOf(part.body as b2Body));
                i++;
             }
-            if(Replay.tick(sample,delta))
+            // one step of the world is one step of the run, whatever the
+            // machine managed in wall time: the level is what is timed
+            if(Replay.tick(sample,Replay.FRAME_MS))
             {
                // the jump bit belongs to the sample that took it
                this.jumped = false;

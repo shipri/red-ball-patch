@@ -227,11 +227,18 @@ was pushed, stacked or toppled is back where the run left it rather than where
 a fresh build would put it.  Positions are what happened, so a replay plays the
 same on any machine, whatever the physics does there.
 
-The run is timed by the clock, not counted in frames, and the spacing it was
-sampled at travels with it (`sample_ms` on `POST /submit`, handed back by
-`GET /replay`), so a run is played back at the speed it was run at whatever the
-frame rate is here: a slow machine records fewer, longer samples and a fast one
-more, and both come out the same length.
+The run is timed in the level's own steps, not by the wall clock and not by
+counting the frames the machine managed.  Box2D steps once a frame, so a heavy
+map of polygons makes the game fall behind real time -- and a timer that
+watched the wall clock, or one that assumed every frame was a thirty-first of a
+second, charged the player for their machine: a run that took 13.247 seconds of
+level came out on screen as 15.151.  `Replay.tick` is now handed the length of
+one world step (`FRAME_MS`, 1000/30) rather than how long the frame took, and
+adds it up in microseconds so a thousand steps do not drift a whole
+millisecond: the clock reads `mm:ss.mmm` from that total, the board is given
+the same number, and the step the run was sampled at goes with it
+(`sample_ms` on `POST /submit`, handed back by `GET /replay`), so a replay
+plays back at the speed the level was run at on any machine.
 
 The clock starts with the first key pressed, not when the level appears, and
 the one on screen is the one that is filed: the game's counter is set from the
@@ -276,11 +283,27 @@ theme SETTINGS picked without a second set of drawing code.
 Labels measure the line they carry and centre it in the box they are put in,
 and the editor's bars are laid out from the words on their buttons rather than
 from numbers guessed for an older, narrower face -- which is what keeps text
-inside its button as the words change.  The top bar measures its own width at
-three lettering sizes and takes the largest that still leaves every button on
-the strip.  **Right-click a button** to pin it: pinned buttons move to the head
-of the bar, in the order they were pinned, behind a thin rule, and stay there
-in the saved `SharedObject`; right-click again to let one go.
+inside its button as the words change.
+
+**The top bar is seven buttons, not sixteen.**  Zoom out, **FIT**, zoom in, and
+**PLAY** stand on their own; everything else lives in one of three drawers --
+**VIEW**, **EDIT**, **FILE** -- that open under their button, the way a tool
+bar groups itself.  VIEW holds the parts panel, the grid snap, whether the left
+button places or pans, and FIT; EDIT holds undo, redo and erase-everything;
+FILE holds **MY LEVELS**, **SAVE**, **PASTE A MAP CODE**, **PUBLISH**,
+**LEADERBOARDS** and **EXIT**.  A line of a drawer says what it will do as it
+stands now (`GRID SNAP: ON`, `HIDE THE PARTS PANEL`), clicking anywhere else or
+pressing Escape shuts it, and right-clicking a drawer line pins it to the head
+of the bar in the saved `SharedObject` if you would rather have it always out.
+
+The strip along the bottom says what things *do*: it names the block under the
+pointer, and the line beneath it explains whatever is under the mouse -- point
+at **KILL** and it reads `KILL: THE BALL DIES WHEN IT TOUCHES THIS BLOCK.
+CLICK FOR SAFE` -- with the selected block's own settings when nothing is being
+pointed at, and how to begin when nothing is selected either.  **PAL** folds
+the parts panel away, and the panel carries its own background and edge, so
+folding it leaves the map across the whole width instead of a pale column of
+nothing; the canvas mask widens to match.
 
 The editor is put together in phases -- the store, the catalogue, the chrome,
 the board, the palette, the view, the layout -- and each is wrapped: if one
@@ -324,11 +347,11 @@ says what the block you picked is and how big, and `<`/`>` page through.
 | `C` | copy the block under the pointer |
 | `Del` | erase it |
 | `Z` | undo (UNDO / REDO buttons too) |
-| SNAP / `G` | keep blocks on the 10 pixel grid, or place them freely |
+| SNAP / `G` (in VIEW) | keep blocks on the 10 pixel grid, or place them freely |
 | right-drag, arrows, WASD | move the view |
 | wheel, `+` / `-`, FIT | zoom |
 | PLACE / PAN | what the left button does |
-| PAL | fold the palette away for the whole screen |
+| PAL (in VIEW) | fold the palette away for the whole screen |
 | row 1 / row 2 | set where the ball starts, and the exit |
 | click a placed block | select it, to set what it does (see below) |
 | click a placed block | select it, to set what it does (see below) |
