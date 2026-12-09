@@ -17,9 +17,26 @@ package
        */
       public static var playingId:String = "";
 
+      /**
+       * The number a kept level is filed under on this machine, when one is
+       * being played.  Its map code changes whenever it is edited, so the
+       * number is what a personal best is kept against.
+       */
+      public static var playingLocalId:String = "";
+
       /** The name and maker of the level being played, for the screens. */
       public static var playingName:String = "";
       public static var playingMaker:String = "";
+
+      /** The key a kept level's own best time sits under, or empty. */
+      public static function localRecordKey() : String
+      {
+         if(playingLocalId == null || playingLocalId.length == 0)
+         {
+            return "";
+         }
+         return "lv:" + playingLocalId.toLowerCase();
+      }
 
       /** Where a run on what is being played belongs: the ID, or its code. */
       public static function levelKey() : String
@@ -62,6 +79,7 @@ package
          playingId = "";
          playingName = "";
          playingMaker = "";
+         playingLocalId = param1 == null || param1.id == null ? "" : String(param1.id);
          if(param1 == null || param1.pub == null)
          {
             return;

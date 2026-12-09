@@ -254,6 +254,69 @@ deploy as five steps.  Its address is in one place, `Board.URL` in
 `game/src/Board.as` (with one alternate host to fall back to if the first
 cannot be reached at all).
 
+## Web level editor (`index.html`)
+
+A whole level is easier to draw in a browser window than on the game's 550x400
+stage, so the folder carries `index.html`: an editor that runs beside the game
+and borrows everything from it.  Nothing is duplicated -- the blocks, their
+pictures, the map format and the playtest all come from the SWF, through
+`ExternalInterface` (`WebBridge`).
+
+Put `index.html` next to `Red Ball - Tournament Edition.swf` and open the page
+in something that still runs Flash -- Internet Explorer with the Flash ActiveX
+control, or any browser with the plugin -- straight from the folder or from a
+local server (`python3 -m http.server 8000`, then `http://localhost:8000/`;
+`?swf=path/to/game.swf` points the page at a SWF kept somewhere else).
+
+What the page asks for, and what the game answers:
+
+| call | answer |
+| --- | --- |
+| `rbInfo` | the version, the stage size, how many symbols and blocks there are |
+| `rbAssets` / `rbAsset(i)` | every library symbol by name, and one symbol as raw ARGB pixels, base64 |
+| `rbBlocks` / `rbBlockIcon(k)` | the editor's block catalogue, and each block drawn with `ArtFactory` |
+| `rbCode(level)` | a map code for a level the page built, made by `EditorState` itself |
+| `rbParse(code)` | that code back as blocks |
+| `rbPlay(level, name)` | hands the level to `EditorState`, takes the editor off the stage, jumps to the game's level frame and starts |
+
+The page paints the pixels on a canvas (`BitmapData.getPixels` folded into
+`ImageData`), so no PNG encoder is needed on either side.  **PLAYTEST IN GAME**
+is the same thing the in-game editor's PLAY does: a playtest, not a saved level
+-- the level is not written into the player's list, and the clock still starts
+on the first key.  After starting, the game calls back to the page
+(`rbFocusStage`) so the window can bring itself, and the keyboard, forward.
+
+If the SWF is run on its own -- a projector, or a page that does not allow
+script access -- `ExternalInterface` is not there, `WebBridge.install` writes
+one line to Diag and the rest of the game does not know it exists.
+
+## The engine setting, and heavy levels
+
+Box2D settles every contact by iterating, and a level of a thousand blocks has
+a thousand contacts: ten passes over all of them, every frame, is what makes a
+big map crawl.  **SETTINGS -> ENGINE** now chooses how many passes the solver
+takes -- `ACCURATE` is ten, exactly as the game shipped; `BALANCED` is six and
+`FAST` is four.  The step itself is the same length either way, so nothing
+moves further or faster, only less firmly: fewer passes means a tall stack can
+give a little under its own weight.
+
+Independently of that, the per-frame cost that grows with the *number of
+blocks* was the ball's 16-point hit test against every part, every frame --
+16 `hitTestPoint` calls per block, whether or not the block was anywhere near
+the ball.  `Level.Update` now takes the ball's own bounds once per frame and
+only tests the parts whose bounds overlap them, which is the same answer for
+every part that could have been touched and skips the rest.
+
+## Personal bests on the saved levels list
+
+The list of saved levels shows two lines a row: the level's name and the number
+it was published as, then **BEST** (its personal best) and the day it last
+changed.  A level's own record sits under its local number (`lv:<id>`), not
+only under its map code -- a code changes every time a block moves, so a best
+time keyed by the code alone would vanish the moment the level was edited.  A
+run is filed under both, and the list reads the best of the number, the
+published ID and the code, so times recorded by older versions still show.
+
 ## Level editor
 
 The SWF's stage is 550x400 (4:3) and players show it scaled to whatever the

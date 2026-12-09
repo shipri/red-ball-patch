@@ -337,6 +337,7 @@ package
          }
          Published.playingId = String(param1.id == null ? "" : param1.id);
          Published.playingName = String(param1.name == null ? "" : param1.name);
+         Published.playingLocalId = "";
          Published.playingMaker = "";
       }
 

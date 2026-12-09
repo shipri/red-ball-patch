@@ -1,0 +1,646 @@
+package
+{
+   import flash.display.BitmapData;
+   import flash.display.DisplayObject;
+   import flash.display.Graphics;
+   import flash.display.LoaderInfo;
+   import flash.display.MovieClip;
+   import flash.display.Sprite;
+   import flash.external.ExternalInterface;
+   import flash.geom.Matrix;
+   import flash.geom.Rectangle;
+   import flash.system.ApplicationDomain;
+   import flash.utils.ByteArray;
+   import flash.utils.getDefinitionByName;
+
+   /**
+    * The game, as a service for a page beside it.
+    *
+    * The level editor that ships in the game is drawn in the game's own
+    * language and lives on a 550x400 stage: it is quick to nudge a block and
+    * slow to build a whole level in.  So the folder also carries `index.html`,
+    * an editor that runs in the browser -- and this is what lets it work
+    * without a second copy of the art or a second copy of the map format:
+    *
+    * - the page asks the game for its library, and the game hands back each
+    *   symbol's picture and name as raw pixels (the page paints them on a
+    *   canvas, so nothing has to be able to encode a PNG here);
+    * - the page asks for the block catalogue (`EditorBlocks`), each block's
+    *   size and its artwork, drawn with `ArtFactory`, the same pool the
+    *   in-game editor places from;
+    * - the page hands back a level as a list of blocks, and the game turns it
+    *   into a map code with `EditorState` -- the format stays in one place --
+    *   or starts it as a playtest by pressing the same buttons the in-game
+    *   editor's PLAY does.
+    *
+    * None of this is on the path of the game: if the player runs the SWF on
+    * its own, or in a host that has no bridge, `ExternalInterface` is not
+    * there, `install` writes one line to Diag and stops.
+    */
+   public class WebBridge
+   {
+      private static var installed:Boolean = false;
+      private static var library:Array = null;
+      private static var catalogue:Array = null;
+
+      /** Called once, from `Preloader`, after the look and the store are up. */
+      public static function install() : void
+      {
+         if(installed)
+         {
+            return;
+         }
+         installed = true;
+         var there:Boolean = false;
+         try
+         {
+            there = ExternalInterface.available;
+         }
+         catch(e:Error)
+         {
+            there = false;
+         }
+         if(!there)
+         {
+            // a projector, or a page that did not allow script access: the
+            // game is on its own and nothing here is needed
+            Diag.note("bridge: no ExternalInterface");
+            return;
+         }
+         try
+         {
+            ExternalInterface.addCallback("rbInfo",info);
+            ExternalInterface.addCallback("rbAssets",assets);
+            ExternalInterface.addCallback("rbAsset",asset);
+            ExternalInterface.addCallback("rbBlocks",blocks);
+            ExternalInterface.addCallback("rbBlockIcon",blockIcon);
+            ExternalInterface.addCallback("rbCode",code);
+            ExternalInterface.addCallback("rbParse",parse);
+            ExternalInterface.addCallback("rbPlay",play);
+            ExternalInterface.addCallback("rbReady",ready);
+            Diag.note("bridge: installed");
+            try
+            {
+               // the page may be listening already; if it is not, this is a
+               // call nobody answers and nothing happens
+               ExternalInterface.call("rbGameReady",info());
+            }
+            catch(inner:Error)
+            {
+            }
+         }
+         catch(e:Error)
+         {
+            Diag.note("bridge: " + e.message);
+            Diag.fail("bridge",e);
+         }
+      }
+
+      /** Whether a page can talk to this copy of the game at all. */
+      public static function on() : Boolean
+      {
+         return installed;
+      }
+
+      // ---- what the page asks ------------------------------------------------
+
+      private static function ready() : String
+      {
+         return info();
+      }
+
+      /** One small object saying what this game is and how much it has. */
+      private static function info() : String
+      {
+         var out:Object = {
+            "ok":true,
+            "name":"Red Ball - Tournament Edition",
+            "version":"1.7.2",
+            "stage":{"w":550,"h":400},
+            "assets":names().length,
+            "blocks":catalogueOf().length
+         };
+         return Json.stringify(out);
+      }
+
+      /** Every symbol in the library, by name, that draws something. */
+      private static function assets() : String
+      {
+         var list:Array = names();
+         var out:Array = [];
+         var i:int = 0;
+         while(i < list.length)
+         {
+            if(artOf(String(list[i])) != null)
+            {
+               out.push(String(list[i]));
+            }
+            i++;
+         }
+         return Json.stringify(out);
+      }
+
+      /**
+       * One symbol as raw pixels: `{ name, w, h, data }`, the data base64 of
+       * the ARGB bytes `BitmapData.getPixels` hands over, so the page can put
+       * them straight into a canvas.
+       */
+      private static function asset(param1:Number) : String
+      {
+         var i:int = int(param1);
+         var list:Array = names();
+         if(i < 0 || i >= list.length)
+         {
+            return fail("no such asset");
+         }
+         var bmp:BitmapData = artOf(String(list[i]));
+         var at:Rectangle = origins[String(list[i])] as Rectangle;
+         return picture(String(list[i]),bmp,at == null ? 0 : at.x - 1,at == null ? 0 : at.y - 1);
+      }
+
+      /** The blocks the editor can place, with their names and their sizes. */
+      private static function blocks() : String
+      {
+         return Json.stringify(catalogueOf());
+      }
+
+      /** One block's own artwork, drawn the way the in-game editor draws it. */
+      private static function blockIcon(param1:Number) : String
+      {
+         var k:int = int(param1);
+         if(k < 0 || k >= EditorBlocks.ALL.length)
+         {
+            return fail("no such block");
+         }
+         var bmp:BitmapData = null;
+         var originX:Number = 0;
+         var originY:Number = 0;
+         var def:Object = EditorBlocks.ALL[k];
+         var clip:MovieClip = null;
+         try
+         {
+            clip = ArtFactory.take(int(def.l),String(def.n));
+            if(clip != null)
+            {
+               var b:Rectangle = clip.getBounds(clip);
+               if(b != null && b.width >= 1 && b.height >= 1)
+               {
+                  originX = b.x - 1;
+                  originY = b.y - 1;
+                  bmp = new BitmapData(Math.ceil(b.width) + 2,Math.ceil(b.height) + 2,true,0);
+                  var m:Matrix = new Matrix();
+                  m.translate(-b.x + 1,-b.y + 1);
+                  bmp.draw(clip,m);
+               }
+            }
+         }
+         catch(e:Error)
+         {
+         }
+         finally
+         {
+            if(clip != null)
+            {
+               try
+               {
+                  ArtFactory.put(int(def.l),String(def.n),clip);
+               }
+               catch(inner:Error)
+               {
+               }
+            }
+         }
+         if(bmp == null)
+         {
+            return fail("that block has no picture");
+         }
+         return picture(String(def.n),bmp,originX,originY);
+      }
+
+      /** A level from the page, as the game's own map code. */
+      private static function code(param1:String) : String
+      {
+         var was:Object = EditorState.snapshot();
+         try
+         {
+            var why:String = apply(param1);
+            if(why != null)
+            {
+               return fail(why);
+            }
+            var made:String = EditorState.toCode();
+            return Json.stringify({"ok":true,"code":made});
+         }
+         catch(e:Error)
+         {
+            return fail("could not build the level: " + e.message);
+         }
+         finally
+         {
+            EditorState.restore(was);
+         }
+      }
+
+      /** A map code from the page, as blocks it can draw. */
+      private static function parse(param1:String) : String
+      {
+         var was:Object = EditorState.snapshot();
+         try
+         {
+            var why:String = EditorState.fromCode(param1);
+            if(why != null)
+            {
+               return fail(why);
+            }
+            return Json.stringify({"ok":true,"level":levelOf()});
+         }
+         catch(e:Error)
+         {
+            return fail("could not read the code: " + e.message);
+         }
+         finally
+         {
+            EditorState.restore(was);
+         }
+      }
+
+      /**
+       * Start the level the page just built, the way the in-game editor's PLAY
+       * does -- the level is handed to `EditorState` and the game jumps to its
+       * own level frame, so what is played is a playtest and not a saved level.
+       */
+      private static function play(param1:String, param2:String) : String
+      {
+         try
+         {
+            var why:String = apply(param1);
+            if(why != null)
+            {
+               return fail(why);
+            }
+            if(EditorState.layout.length == 0)
+            {
+               return fail("the level is empty");
+            }
+            if(!EditorState.startSet)
+            {
+               EditorState.suggestStart();
+            }
+            Published.playingId = "";
+            Published.playingName = param2 == null ? "FROM THE WEB EDITOR" : String(param2);
+            Published.playingMaker = Profile.getName();
+            Published.playingLocalId = "";
+            Preloader.startLevelNum = EditorState.LEVEL_ID;
+            var root:DisplayObject = Preloader.stageLink.getChildAt(0);
+            var pre:Preloader = root as Preloader;
+            if(pre == null)
+            {
+               return fail("the game is not in a state to start a level");
+            }
+            // a screen the player left open would sit over the level: the
+            // in-game editor takes itself off before its own playtest, so the
+            // web one does the same for it
+            var k:int = pre.numChildren - 1;
+            while(k >= 0)
+            {
+               if(pre.getChildAt(k) is EditorScreen)
+               {
+                  pre.removeChildAt(k);
+               }
+               k--;
+            }
+            pre.gotoAndStop("game");
+            try
+            {
+               // let the page bring its own window forward, and take the
+               // keyboard, so the run starts on a key press as usual
+               ExternalInterface.call("rbFocusStage");
+            }
+            catch(e2:Error)
+            {
+            }
+            return Json.stringify({"ok":true,"code":EditorState.toCode()});
+         }
+         catch(e:Error)
+         {
+            Diag.fail("bridge/play",e);
+            return fail("could not start it: " + e.message);
+         }
+      }
+
+      // ---- the level in the page's hands -------------------------------------
+
+      /** Put the page's level into `EditorState`; null when it went in. */
+      private static function apply(param1:String) : String
+      {
+         var data:* = null;
+         try
+         {
+            data = Json.parse(param1);
+         }
+         catch(e:Error)
+         {
+            return "the level did not arrive in one piece";
+         }
+         if(data == null || data.layout == null)
+         {
+            return "the level has no blocks in it";
+         }
+         var layout:Array = [];
+         var list:Array = data.layout as Array;
+         var i:int = 0;
+         while(i < list.length)
+         {
+            var it:Object = list[i];
+            if(it != null)
+            {
+               var k:int = int(it.k);
+               if(k >= 0 && k < EditorBlocks.ALL.length)
+               {
+                  layout.push({
+                     "k":k,
+                     "x":Math.round(Number(it.x)),
+                     "y":Math.round(Number(it.y)),
+                     "rot":Math.round(Number(it.rot == null ? 0 : it.rot) / 15) * 15
+                  });
+               }
+            }
+            i++;
+         }
+         EditorState.layout = layout;
+         if(data.start != null)
+         {
+            EditorState.startX = Math.round(Number(data.start.x));
+            EditorState.startY = Math.round(Number(data.start.y));
+            EditorState.startSet = true;
+         }
+         else
+         {
+            EditorState.startSet = false;
+         }
+         if(data.goal != null)
+         {
+            EditorState.goalX = Math.round(Number(data.goal.x));
+            EditorState.goalY = Math.round(Number(data.goal.y));
+         }
+         return null;
+      }
+
+      /** The level in `EditorState`, the way the page draws one. */
+      private static function levelOf() : Object
+      {
+         var layout:Array = [];
+         var i:int = 0;
+         while(i < EditorState.layout.length)
+         {
+            var it:Object = EditorState.layout[i];
+            var part:Object = PartSettings.of(it,EditorBlocks.ALL[int(it.k)]);
+            var rec:Object = {
+               "k":int(it.k),
+               "x":Number(it.x),
+               "y":Number(it.y),
+               "rot":Number(it.rot),
+               "bits":PartSettings.toBits(part),
+               "dist":PartSettings.toDist(part)
+            };
+            layout.push(rec);
+            i++;
+         }
+         return {
+            "layout":layout,
+            "start":EditorState.startSet ? {"x":EditorState.startX,"y":EditorState.startY} : null,
+            "goal":{"x":EditorState.goalX,"y":EditorState.goalY},
+            "code":EditorState.toCode()
+         };
+      }
+
+      // ---- the library -------------------------------------------------------
+
+      /** Every exported symbol name, asked once and kept. */
+      private static function names() : Array
+      {
+         if(library != null)
+         {
+            return library;
+         }
+         var out:Array = [];
+         try
+         {
+            var root:DisplayObject = Preloader.stageLink.getChildAt(0);
+            var info:LoaderInfo = root == null ? null : root.loaderInfo;
+            var domain:ApplicationDomain = info == null ? null : info.applicationDomain;
+            if(domain != null)
+            {
+               var list:* = domain.getQualifiedDefinitionNames();
+               var i:int = 0;
+               while(i < list.length)
+               {
+                  out.push(String(list[i]));
+                  i++;
+               }
+            }
+         }
+         catch(e:Error)
+         {
+            Diag.note("bridge: no library list (" + e.message + ")");
+         }
+         out.sort();
+         library = out;
+         return out;
+      }
+
+      private static var art:Object = {};
+
+      /** A symbol drawn once into pixels, or null when it is not a picture. */
+      private static var origins:Object = {};
+
+      private static function artOf(param1:String) : BitmapData
+      {
+         var key:String = param1;
+         if(art.hasOwnProperty(key))
+         {
+            return art[key] as BitmapData;
+         }
+         var bmp:BitmapData = null;
+         try
+         {
+            var cls:Class = getDefinitionByName(param1) as Class;
+            if(cls != null)
+            {
+               var obj:Object = new cls();
+               if(obj is BitmapData)
+               {
+                  var src:BitmapData = obj as BitmapData;
+                  bmp = src.clone();
+               }
+               else if(obj is MovieClip)
+               {
+                  var mc:MovieClip = obj as MovieClip;
+                  try
+                  {
+                     mc.gotoAndStop(1);
+                  }
+                  catch(inner:Error)
+                  {
+                  }
+                  var b:Rectangle = mc.getBounds(mc);
+                  if(b != null && b.width >= 1 && b.height >= 1)
+                  {
+                     origins[key] = b;
+                     bmp = new BitmapData(Math.ceil(b.width) + 2,Math.ceil(b.height) + 2,true,0);
+                     var m:Matrix = new Matrix();
+                     m.translate(-b.x + 1,-b.y + 1);
+                     bmp.draw(mc,m);
+                  }
+               }
+            }
+         }
+         catch(e:Error)
+         {
+            bmp = null;
+         }
+         art[key] = bmp;
+         return bmp;
+      }
+
+      /** The block list, in the order the game keeps it. */
+      private static function catalogueOf() : Array
+      {
+         if(catalogue != null)
+         {
+            return catalogue;
+         }
+         var out:Array = [];
+         var i:int = 0;
+         while(i < EditorBlocks.ALL.length)
+         {
+            var def:Object = EditorBlocks.ALL[i];
+            var size:Object = sizeOf(def);
+            out.push({
+               "k":i,
+               "name":String(def.n),
+               "kind":String(def.t),
+               "level":int(def.l),
+               "w":Number(size.w),
+               "h":Number(size.h)
+            });
+            i++;
+         }
+         catalogue = out;
+         return out;
+      }
+
+      /** How much room a block takes, from its own shape. */
+      private static function sizeOf(param1:Object) : Object
+      {
+         var wide:Number = 0;
+         var tall:Number = 0;
+         var v:* = param1.v;
+         if(v == null)
+         {
+            return {"w":0,"h":0};
+         }
+         if(String(param1.t) == "Circle")
+         {
+            var r:Number = Number(v[0]);
+            return {"w":r * 2,"h":r * 2};
+         }
+         var i:int = 0;
+         while(i < v.length)
+         {
+            var poly:Array = v[i] as Array;
+            if(poly != null)
+            {
+               var j:int = 0;
+               while(j < poly.length)
+               {
+                  var pt:Array = poly[j] as Array;
+                  if(pt != null && pt.length >= 2)
+                  {
+                     wide = Math.max(wide,Math.abs(Number(pt[0])));
+                     tall = Math.max(tall,Math.abs(Number(pt[1])));
+                  }
+                  j++;
+               }
+            }
+            i++;
+         }
+         return {"w":wide * 2,"h":tall * 2};
+      }
+
+      // ---- talk ---------------------------------------------------------------
+
+      /** `{ ok, name, w, h, data }`, or a failure the page can show. */
+      private static function picture(param1:String, param2:BitmapData, param3:Number = 0, param4:Number = 0) : String
+      {
+         if(param2 == null)
+         {
+            return fail("no picture for " + param1);
+         }
+         var bytes:ByteArray = null;
+         try
+         {
+            bytes = param2.getPixels(param2.rect);
+         }
+         catch(e:Error)
+         {
+            return fail("could not read the pixels");
+         }
+         var out:Object = {
+            "ok":true,
+            "name":param1,
+            "w":param2.width,
+            "h":param2.height,
+            // where the symbol's own origin sits inside the picture, so the
+            // page can put the picture where the game would put the block
+            "bx":param3,
+            "by":param4,
+            "data":b64(bytes)
+         };
+         return Json.stringify(out);
+      }
+
+      private static function fail(param1:String) : String
+      {
+         return Json.stringify({"ok":false,"error":param1});
+      }
+
+      /** Base64 of a byte array, by hand: the player has no encoder of its own. */
+      private static function b64(param1:ByteArray) : String
+      {
+         var table:String = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+         var out:String = "";
+         var i:int = 0;
+         var n:int = param1.length;
+         param1.position = 0;
+         while(i + 2 < n)
+         {
+            var a:int = param1.readUnsignedByte();
+            var b:int = param1.readUnsignedByte();
+            var c:int = param1.readUnsignedByte();
+            out += table.charAt(a >> 2);
+            out += table.charAt((a & 3) << 4 | b >> 4);
+            out += table.charAt((b & 15) << 2 | c >> 6);
+            out += table.charAt(c & 63);
+            i += 3;
+         }
+         if(n - i == 1)
+         {
+            var a2:int = param1.readUnsignedByte();
+            out += table.charAt(a2 >> 2);
+            out += table.charAt((a2 & 3) << 4);
+            out += "==";
+         }
+         else if(n - i == 2)
+         {
+            var b2:int = param1.readUnsignedByte();
+            var c2:int = param1.readUnsignedByte();
+            out += table.charAt(b2 >> 2);
+            out += table.charAt((b2 & 3) << 4 | c2 >> 4);
+            out += table.charAt((c2 & 15) << 2);
+            out += "=";
+         }
+         return out;
+      }
+   }
+}

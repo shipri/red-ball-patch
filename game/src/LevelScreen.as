@@ -229,6 +229,7 @@ package
          EditorState.fromCode(String(this.data.code));
          Published.playingId = String(this.data.id).toLowerCase();
          Published.playingName = String(this.data.name);
+         Published.playingLocalId = "";
          Published.playingMaker = String(this.data.creator);
          EditorState.save();
          PlayedLevels.note(String(this.data.code),String(this.data.name),String(this.data.id));
@@ -245,6 +246,7 @@ package
          }
          Published.playingId = String(this.data.id).toLowerCase();
          Published.playingName = String(this.data.name);
+         Published.playingLocalId = "";
          Published.playingMaker = String(this.data.creator);
          EditorState.save();
          Replay.stopWatching();

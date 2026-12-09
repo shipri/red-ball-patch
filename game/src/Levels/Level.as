@@ -17,6 +17,7 @@ package Levels
    import flash.events.KeyboardEvent;
    import flash.events.TimerEvent;
    import flash.geom.Point;
+   import flash.geom.Rectangle;
    import flash.media.SoundChannel;
    import flash.media.SoundTransform;
    import flash.ui.Keyboard;
@@ -30,7 +31,8 @@ package Levels
       
       public static const defaultDensity:Number = 1;
       
-      public static const m_iterations:int = 10;
+      /** Solver iterations a step; Settings.physics() decides how many. */
+      public static var m_iterations:int = 10;
       
       public static const defaultRestitution:Number = 0.2;
       
@@ -621,12 +623,28 @@ package Levels
          {
             this.m_aim.stop();
          }
+         // Sixteen `hitTestPoint` calls for every part, every frame, is what a
+         // level of a thousand blocks spends its time on.  A part that cannot
+         // touch the ball cannot kill it, and the ball's own box costs one
+         // call per frame, so the parts are checked against that first and
+         // only the ones in reach are tested point by point -- same answers,
+         // a fraction of the work.
+         var ballBox:Rectangle = this.playerBox.getBounds(this);
          _loc8_ = 0;
          while(_loc8_ < this.m_sprite.numChildren)
          {
             _loc9_ = this.m_sprite.getChildAt(_loc8_);
             if(_loc9_ is Shipik || _loc9_ is Ships10)
             {
+               if(ballBox != null)
+               {
+                  var partBox:Rectangle = _loc9_.getBounds(this);
+                  if(partBox == null || !partBox.intersects(ballBox))
+                  {
+                     _loc8_++;
+                     continue;
+                  }
+               }
                if(this.playerBox.HitTestObjectControlPoints(_loc9_))
                {
                   if(this.playerBox.IsLive())

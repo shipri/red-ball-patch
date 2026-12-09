@@ -42,6 +42,67 @@ package
          }
       }
 
+      /**
+       * The best of several keys for one level.
+       *
+       * A level has more than one name to its time: the ID it was published
+       * as, the number it is kept under on this machine, and the text of its
+       * map.  A kept level's map changes every time it is edited, so the code
+       * alone would lose a personal best the moment a block moved; the local
+       * number is what stays the same, and the code is still read so times
+       * from before that was kept are not thrown away.
+       */
+      public static function bestOf(param1:Array) : int
+      {
+         var best:int = 0;
+         if(param1 == null)
+         {
+            return 0;
+         }
+         var i:int = 0;
+         while(i < param1.length)
+         {
+            var t:int = best(param1[i] == null ? "" : String(param1[i]));
+            if(t > 0 && (best == 0 || t < best))
+            {
+               best = t;
+            }
+            i++;
+         }
+         return best;
+      }
+
+      /** The keys a kept level's runs can sit under. */
+      public static function keysOf(param1:Object) : Array
+      {
+         var keys:Array = [];
+         if(param1 == null)
+         {
+            return keys;
+         }
+         var pub:String = param1.pub == null ? "" : String(param1.pub);
+         if(pub.length > 0)
+         {
+            keys.push(pub);
+         }
+         var id:String = param1.id == null ? "" : String(param1.id);
+         if(id.length > 0)
+         {
+            keys.push("lv:" + id.toLowerCase());
+         }
+         if(param1.code != null)
+         {
+            keys.push(String(param1.code));
+         }
+         return keys;
+      }
+
+      /** A kept level's best time, whichever of its keys it was filed under. */
+      public static function bestLevel(param1:Object) : int
+      {
+         return bestOf(keysOf(param1));
+      }
+
       public static function has(param1:String) : Boolean
       {
          return best(param1) > 0;

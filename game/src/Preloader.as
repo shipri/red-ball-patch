@@ -104,7 +104,9 @@ package
       {
          super();
          Skin.applyTheme(Settings.theme());
+         Level.m_iterations = Settings.iterations();
          Diag.init(this);
+         WebBridge.install();
          ClockDisp.getInstance();
          try
          {
@@ -693,7 +695,7 @@ package
          box.addChild(shade);
 
          var panel:Shape = new Shape();
-         Skin.plate(panel.graphics,60,96,430,208,16);
+         Skin.plate(panel.graphics,60,96,430,268,16);
          box.addChild(panel);
 
          var title:PixLabel = new PixLabel("SETTINGS",2,Skin.INK);
@@ -743,14 +745,32 @@ package
          box.addChild(this.nameBoxButton("themeLight",150,180,86,24,"LIGHT",dark ? 0x141B21 : 0x1B6B36));
          box.addChild(this.nameBoxButton("themeDark",240,180,86,24,"DARK",dark ? 0x1B6B36 : 0x141B21));
 
+         // how hard the engine works: a map of many blocks settles its
+         // contacts in fewer passes, which is what stops a heavy level from
+         // crawling -- see Settings.physics
+         var physTitle:PixLabel = new PixLabel("ENGINE",1,Skin.MUTED);
+         physTitle.x = 78;
+         physTitle.y = 214;
+         box.addChild(physTitle);
+
+         var phys:String = Settings.physics();
+         box.addChild(this.nameBoxButton("physAccurate",150,210,86,24,"ACCURATE",phys == Settings.ACCURATE ? 0x1B6B36 : 0x141B21));
+         box.addChild(this.nameBoxButton("physBalanced",240,210,86,24,"BALANCED",phys == Settings.BALANCED ? 0x1B6B36 : 0x141B21));
+         box.addChild(this.nameBoxButton("physFast",330,210,86,24,"FAST",phys == Settings.FAST ? 0x1B6B36 : 0x141B21));
+
+         var physNote:PixLabel = new PixLabel("ACCURATE IS THE GAME AS IT SHIPPED. FAST IS FOR A SLOW MACHINE ON A HEAVY LEVEL.",1,Skin.MUTED);
+         physNote.x = 78;
+         physNote.y = 238;
+         box.addChild(physNote);
+
          var note:PixLabel = new PixLabel("",1,Skin.MUTED);
          note.x = 78;
-         note.y = 212;
+         note.y = 250;
          note.name = "nameNote";
          box.addChild(note);
 
-         box.addChild(this.nameBoxButton("nameOk",292,222,90,26,"SAVE",0x1B6B36));
-         box.addChild(this.nameBoxButton("nameCancel",390,222,90,26,"CANCEL",0x1E2A33));
+         box.addChild(this.nameBoxButton("nameOk",292,260,90,26,"SAVE",0x1B6B36));
+         box.addChild(this.nameBoxButton("nameCancel",390,260,90,26,"CANCEL",0x1E2A33));
 
          addChild(box);
          try
@@ -803,6 +823,14 @@ package
             Skin.applyTheme(Settings.theme());
             this.removeChild(box);
             this.redrawMenuButtons();
+            this.openNameBox();
+            return;
+         }
+         if(id == "physAccurate" || id == "physBalanced" || id == "physFast")
+         {
+            Settings.setPhysics(id == "physFast" ? Settings.FAST : id == "physBalanced" ? Settings.BALANCED : Settings.ACCURATE);
+            Level.m_iterations = Settings.iterations();
+            this.removeChild(box);
             this.openNameBox();
             return;
          }

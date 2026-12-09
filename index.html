@@ -1,0 +1,1192 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Red Ball — Web Level Editor</title>
+<style>
+  :root {
+    --paper: #fdfaf1;
+    --bone: #ede7d8;
+    --ink: #241f1b;
+    --muted: #6e6a5e;
+    --green: #9be04f;
+    --red: #f4796b;
+    --yellow: #ffd34e;
+    --sky: #8fd3ff;
+    --slate: #16212a;
+    --line: rgba(36, 31, 27, .18);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    font: 13px/1.45 "Trebuchet MS", "Segoe UI", system-ui, sans-serif;
+    color: var(--ink);
+    background: var(--bone);
+    display: flex;
+    flex-direction: column;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 10px 16px;
+    background: var(--paper);
+    border-bottom: 3px solid var(--ink);
+    flex: 0 0 auto;
+  }
+  header h1 {
+    font-size: 15px;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    margin: 0;
+  }
+  header h1 span { color: var(--muted); font-weight: normal; letter-spacing: .02em; }
+  nav { display: flex; gap: 6px; margin-left: 8px; }
+  nav button {
+    border: 2px solid var(--ink);
+    background: var(--bone);
+    color: var(--ink);
+    border-radius: 8px;
+    padding: 5px 12px;
+    font: inherit;
+    font-weight: bold;
+    letter-spacing: .05em;
+    cursor: pointer;
+  }
+  nav button.on { background: var(--yellow); }
+  #status {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--muted);
+    max-width: 46ch;
+  }
+  #dot { width: 10px; height: 10px; border-radius: 50%; background: var(--red); border: 2px solid var(--ink); }
+  #dot.ok { background: var(--green); }
+
+  main { flex: 1 1 auto; min-height: 0; display: none; }
+  main.on { display: flex; }
+
+  /* ---------- editor ---------- */
+  #palette {
+    width: 250px;
+    flex: 0 0 auto;
+    border-right: 3px solid var(--ink);
+    background: var(--paper);
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  #palette .search { padding: 8px; border-bottom: 2px solid var(--line); }
+  #palette input {
+    width: 100%;
+    border: 2px solid var(--ink);
+    border-radius: 6px;
+    padding: 5px 7px;
+    font: inherit;
+    background: #fff;
+  }
+  #blocks {
+    overflow: auto;
+    padding: 6px 8px 20px;
+    min-height: 0;
+  }
+  .groupTitle {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: .08em;
+    color: var(--muted);
+    margin: 10px 0 4px;
+  }
+  .block {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 6px;
+    border: 2px solid transparent;
+    border-radius: 8px;
+    cursor: pointer;
+    user-select: none;
+  }
+  .block:hover { background: var(--bone); }
+  .block.on { background: var(--yellow); border-color: var(--ink); }
+  .block canvas { width: 26px; height: 26px; image-rendering: pixelated; flex: 0 0 auto; }
+  .block .nm { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .block .sz { margin-left: auto; font-size: 11px; color: var(--muted); }
+
+  #stageWrap {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    background: var(--sky);
+  }
+  #tools {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    padding: 6px 10px;
+    background: var(--paper);
+    border-bottom: 3px solid var(--ink);
+    flex-wrap: wrap;
+  }
+  #tools .spacer { flex: 1 1 auto; }
+  .tbtn {
+    border: 2px solid var(--ink);
+    background: var(--bone);
+    border-radius: 7px;
+    padding: 4px 10px;
+    font: inherit;
+    font-weight: bold;
+    cursor: pointer;
+  }
+  .tbtn.on { background: var(--sky); }
+  .tbtn.go { background: var(--green); }
+  .tbtn.warn { background: var(--red); }
+  #canvasHolder {
+    flex: 1 1 auto;
+    min-height: 0;
+    position: relative;
+    overflow: hidden;
+  }
+  #board { display: block; width: 100%; height: 100%; cursor: crosshair; }
+  #hint {
+    position: absolute;
+    left: 10px;
+    bottom: 8px;
+    font-size: 12px;
+    background: rgba(253, 250, 241, .92);
+    border: 2px solid var(--ink);
+    border-radius: 8px;
+    padding: 3px 8px;
+    pointer-events: none;
+    max-width: calc(100% - 20px);
+  }
+
+  /* ---------- assets ---------- */
+  #assets { flex: 1 1 auto; overflow: auto; padding: 14px 16px 40px; background: var(--bone); display: none; }
+  #assets.on { display: block; }
+  #gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; }
+  .asset {
+    background: var(--paper);
+    border: 2px solid var(--ink);
+    border-radius: 10px;
+    padding: 6px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    min-height: 108px;
+  }
+  .asset .pic {
+    flex: 1 1 auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    min-height: 64px;
+    background: repeating-conic-gradient(#eee 0 25%, #fff 0 50%) 0 0 / 12px 12px;
+    border-radius: 6px;
+  }
+  .asset canvas { max-width: 100%; max-height: 64px; image-rendering: pixelated; }
+  .asset .nm { font-size: 11px; text-align: center; word-break: break-all; }
+
+  /* ---------- help ---------- */
+  #help { flex: 1 1 auto; overflow: auto; padding: 18px 22px 60px; background: var(--paper); display: none; }
+  #help.on { display: block; }
+  #help h2 { margin: 18px 0 6px; font-size: 14px; text-transform: uppercase; letter-spacing: .07em; }
+  #help p, #help li { max-width: 78ch; }
+  #help code { background: var(--bone); padding: 1px 5px; border-radius: 5px; }
+  #help dt { font-weight: bold; margin-top: 6px; }
+  #help dd { margin: 0 0 4px 18px; color: var(--muted); }
+
+  /* ---------- the game ---------- */
+  #gameWrap {
+    position: fixed;
+    right: 14px;
+    bottom: 14px;
+    z-index: 20;
+    background: var(--ink);
+    border: 3px solid var(--ink);
+    border-radius: 10px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, .35);
+    overflow: hidden;
+  }
+  #gameWrap.collapsed { width: 190px; height: 32px; }
+  #gameWrap.collapsed object { display: none; }
+  #gameBar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    height: 32px;
+    padding: 0 8px;
+    color: var(--paper);
+    font-size: 11px;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    cursor: pointer;
+    background: var(--slate);
+  }
+  #gameBar b { color: var(--green); font-weight: normal; }
+  #gameWrap object { display: block; }
+  #code {
+    width: 100%;
+    height: 64px;
+    font: 11px/1.4 Consolas, monospace;
+    border: 2px solid var(--ink);
+    border-radius: 8px;
+    padding: 6px;
+    background: #fff;
+    display: none;
+  }
+  #code.on { display: block; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Red Ball <span>level editor</span></h1>
+  <nav>
+    <button data-tab="editor" class="on">EDITOR</button>
+    <button data-tab="assets">ASSETS</button>
+    <button data-tab="help">HELP</button>
+  </nav>
+  <div id="status"><i id="dot"></i><span id="statusText">waiting for the game…</span></div>
+</header>
+
+<main id="main" class="on">
+
+  <!-- ------------------------------- EDITOR ------------------------------- -->
+  <section id="palette">
+    <div class="search"><input id="find" placeholder="search the blocks…" autocomplete="off"></div>
+    <div id="blocks"></div>
+  </section>
+
+  <section id="stageWrap">
+    <div id="tools">
+      <button class="tbtn" id="toolPlace" title="place the block you picked">PLACE</button>
+      <button class="tbtn" id="toolMove" title="drag blocks around">MOVE</button>
+      <button class="tbtn" id="toolStart" title="click the map to put the ball here">BALL</button>
+      <button class="tbtn" id="toolGoal" title="click the map to put the exit here">EXIT</button>
+      <button class="tbtn" id="snapBtn" title="keep blocks on the 10 pixel grid">SNAP ON</button>
+      <button class="tbtn" id="undoBtn" title="take the last thing back">UNDO</button>
+      <button class="tbtn" id="clearBtn" title="start again">CLEAR</button>
+      <span class="spacer"></span>
+      <button class="tbtn" id="codeBtn" title="get the map code">CODE</button>
+      <button class="tbtn go" id="playBtn" title="play it in the game">PLAYTEST IN GAME</button>
+    </div>
+    <div id="canvasHolder">
+      <canvas id="board"></canvas>
+      <div id="hint">pick a block on the left, then click the map to place it</div>
+    </div>
+    <div style="padding:6px 10px;background:var(--paper);border-top:3px solid var(--ink)">
+      <textarea id="code" spellcheck="false" placeholder="map code"></textarea>
+      <div style="display:flex;gap:6px;margin-top:6px">
+        <button class="tbtn" id="codeCopy">COPY CODE</button>
+        <button class="tbtn" id="codeLoad">LOAD CODE ABOVE</button>
+        <button class="tbtn" id="fileSave">SAVE .JSON</button>
+        <button class="tbtn" id="fileOpen">OPEN .JSON</button>
+        <span class="spacer"></span>
+        <span id="count" style="font-size:12px;color:var(--muted)">0 blocks</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ------------------------------- ASSETS ------------------------------- -->
+  <section id="assets">
+    <p style="max-width:70ch;color:var(--muted)">
+      Everything the game has in its library, drawn by the game itself and sent here as
+      pixels. Names are the symbol names inside the SWF.
+    </p>
+    <div id="gallery"></div>
+  </section>
+
+  <!-- ------------------------------- HELP -------------------------------- -->
+  <section id="help">
+    <h2>What this is</h2>
+    <p>
+      A level editor for <b>Red Ball — Tournament Edition</b> that runs in a browser and
+      borrows everything from the game: the blocks, their pictures, the map format and the
+      playtest itself. The game sits in the corner of the window; when you press
+      <b>PLAYTEST IN GAME</b> the level is handed to it, it comes forward and starts.
+    </p>
+
+    <h2>Getting it to talk</h2>
+    <p>The game and this page have to be in the same place, and the game has to allow script access.</p>
+    <ol>
+      <li>Keep <code>index.html</code> next to <code>Red Ball - Tournament Edition.swf</code>.</li>
+      <li>Open the page in a browser that still runs Flash — Internet Explorer with the
+          Flash ActiveX control, or any browser with the Flash plugin — either straight
+          from the folder or through a local server:
+          <code>python3 -m http.server 8000</code> then <code>http://localhost:8000/</code>.</li>
+      <li>The dot in the corner turns green when the game answers. If it stays red, the SWF
+          loaded without <code>allowScriptAccess</code>, or the player has no bridge at all
+          (a plain projector cannot talk to a page).</li>
+    </ol>
+
+    <h2>Keys</h2>
+    <dl>
+      <dt>Left click</dt><dd>place the picked block / pick a block up and drag it</dd>
+      <dt>Right click</dt><dd>erase the block under the pointer</dd>
+      <dt>R / Shift+R</dt><dd>turn the block under the pointer 15° / 90°</dd>
+      <dt>Delete</dt><dd>erase the block under the pointer</dd>
+      <dt>Space + drag, or the scroll wheel</dt><dd>move the map, zoom</dd>
+      <dt>F</dt><dd>fit the whole level in the window</dd>
+      <dt>Ctrl+Z / Ctrl+Y</dt><dd>undo / redo</dd>
+    </dl>
+
+    <h2>What the game does with it</h2>
+    <dl>
+      <dt>PLAYTEST IN GAME</dt><dd>the game builds the level from these blocks, jumps to its own
+        level frame and starts a run — the timer starts on your first key, as always.</dd>
+      <dt>CODE</dt><dd>the same compact map code the in-game editor makes, produced by the game
+        itself so the format stays in one place.</dd>
+      <dt>LOAD CODE ABOVE</dt><dd>pastes a code back into the editor as blocks.</dd>
+    </dl>
+    <p style="color:var(--muted)">
+      The level you build here is not saved into the game's own level list; use
+      <b>SAVE .JSON</b> to keep it, or paste the code into the game to file it.
+    </p>
+  </section>
+</main>
+
+<div id="gameWrap" class="collapsed">
+  <div id="gameBar"><span>the game</span><b id="gameState">off</b></div>
+  <!-- Internet Explorer takes the classid and the ActiveX control; every other
+       browser skips it and uses the object nested inside, which is the plugin.
+       Both expose CallFunction, which is how this page talks to the game. -->
+  <object id="swf" classid="clsid:D27CDB6E-AE6D-11cf-96B8-444553540000" width="550" height="400">
+    <param name="movie" value="Red Ball - Tournament Edition.swf">
+    <param name="allowScriptAccess" value="always">
+    <param name="allowFullScreen" value="false">
+    <param name="quality" value="high">
+    <param name="bgcolor" value="#0e141a">
+    <object id="swfEmbed" type="application/x-shockwave-flash"
+            data="Red Ball - Tournament Edition.swf" width="550" height="400">
+      <param name="movie" value="Red Ball - Tournament Edition.swf">
+      <param name="allowScriptAccess" value="always">
+      <param name="quality" value="high">
+      <param name="bgcolor" value="#0e141a">
+    </object>
+  </object>
+</div>
+
+<script>
+/* The page looks for the SWF beside itself; `?swf=path/to/game.swf` points it
+   somewhere else, which is handy when the release is kept in its own folder. */
+(function () {
+  const q = new URLSearchParams(location.search).get("swf");
+  if (!q) return;
+  const obj = document.getElementById("swf");
+  const param = obj && obj.querySelector('param[name="movie"]');
+  if (param) param.setAttribute("value", q);
+  const emb = document.getElementById("swfEmbed");
+  if (emb) emb.setAttribute("src", q);
+})();
+</script>
+
+<script>
+"use strict";
+
+/* ------------------------------------------------------------------ *
+ * Talking to the game
+ *
+ * The game registers callbacks with ExternalInterface; an ActiveX
+ * control (or the plugin) exposes them through CallFunction, which takes
+ * an XML request and answers with an XML string. Everything below goes
+ * through that one doorway.
+ * ------------------------------------------------------------------ */
+
+const swf = document.getElementById("swf");
+const swfEmbed = document.getElementById("swfEmbed");
+const dot = document.getElementById("dot");
+const statusText = document.getElementById("statusText");
+
+function flashObject() {
+  if (swf && typeof swf.CallFunction === "function") return swf;
+  if (swfEmbed && typeof swfEmbed.CallFunction === "function") return swfEmbed;
+  return null;
+}
+
+function xmlEscape(s) {
+  return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+/** The text inside whatever the player wrapped its answer in. */
+function unwrap(raw) {
+  if (raw == null) return null;
+  let s = String(raw).trim();
+  if (!s) return null;
+  if (s.indexOf("<![CDATA[") >= 0) {
+    return s.replace(/^[\s\S]*?<!\[CDATA\[/, "").replace(/\]\]>[\s\S]*$/, "");
+  }
+  const open = s.indexOf(">");
+  const close = s.lastIndexOf("<");
+  if (open >= 0 && close > open) s = s.slice(open + 1, close);
+  return s
+    .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'").replace(/&#39;/g, "'").replace(/&amp;/g, "&");
+}
+
+const Game = {
+  ready: false,
+  fail: 0,
+
+  call(name, ...args) {
+    const el = flashObject();
+    if (!el) throw new Error("no Flash control on this page");
+    const argXml = args.map(a =>
+      `<argument><string>${xmlEscape(a == null ? "" : a)}</string></argument>`).join("");
+    const req = `<invoke name="${name}" returntype="xml">` +
+      (argXml ? `<arguments>${argXml}</arguments>` : "<arguments/>") + "</invoke>";
+    const raw = el.CallFunction(req);
+    const text = unwrap(raw);
+    if (text == null || text === "") throw new Error("the game did not answer");
+    return JSON.parse(text);
+  },
+
+  // typed helpers
+  info() { return this.call("rbInfo"); },
+  assetNames() { return this.call("rbAssets"); },
+  asset(i) { return this.call("rbAsset", i); },
+  blocks() { return this.call("rbBlocks"); },
+  blockIcon(k) { return this.call("rbBlockIcon", k); },
+  code(level) { return this.call("rbCode", JSON.stringify(level)); },
+  parse(code) { return this.call("rbParse", code); },
+  play(level, name) { return this.call("rbPlay", JSON.stringify(level), name || "WEB LEVEL"); }
+};
+
+function setStatus(text, ok) {
+  statusText.textContent = text;
+  dot.classList.toggle("ok", !!ok);
+}
+
+/** The game calls this once its callbacks are in place. */
+window.rbGameReady = function (infoJson) {
+  try {
+    onGameReady(JSON.parse(infoJson));
+  } catch (e) {
+    onGameReady(null);
+  }
+};
+
+/** The game calls this when a playtest has started, to take the keyboard. */
+window.rbFocusStage = function () {
+  const el = flashObject();
+  if (el) { try { el.focus(); } catch (e) {} }
+  window.focus();
+};
+
+let gameInfo = null;
+
+function onGameReady(info) {
+  gameInfo = info;
+  Game.ready = true;
+  setStatus(`connected — ${info ? info.assets : "?"} symbols, ${info ? info.blocks : "?"} blocks`, true);
+  document.getElementById("gameState").textContent = "ready";
+  loadBlocks();
+}
+
+async function handshake() {
+  // the page may have opened after the game: keep asking for a while
+  for (let i = 0; i < 40 && !Game.ready; i++) {
+    try {
+      const info = Game.info();
+      if (info && info.ok) { onGameReady(info); return; }
+    } catch (e) { /* not up yet */ }
+    await new Promise(r => setTimeout(r, 500));
+  }
+  if (!Game.ready) {
+    setStatus("the game is not answering — see HELP", false);
+  }
+}
+
+/* ------------------------------------------------------------------ *
+ * Pixels from the game to a canvas
+ * ------------------------------------------------------------------ */
+
+function rgbaFromArgb(b64, w, h) {
+  const bin = atob(b64);
+  const out = new ImageData(w, h);
+  const d = out.data;
+  for (let i = 0, p = 0; i < w * h; i++, p += 4) {
+    const a = bin.charCodeAt(p);
+    const r = bin.charCodeAt(p + 1);
+    const g = bin.charCodeAt(p + 2);
+    const b = bin.charCodeAt(p + 3);
+    const o = i * 4;
+    d[o] = r; d[o + 1] = g; d[o + 2] = b; d[o + 3] = a;
+  }
+  return out;
+}
+
+function pictureToCanvas(pic, maxSide) {
+  const src = document.createElement("canvas");
+  src.width = pic.w;
+  src.height = pic.h;
+  src.getContext("2d").putImageData(rgbaFromArgb(pic.data, pic.w, pic.h), 0, 0);
+  if (!maxSide) return src;
+  const scale = Math.min(1, maxSide / Math.max(pic.w, pic.h));
+  const dst = document.createElement("canvas");
+  dst.width = Math.max(1, Math.round(pic.w * scale));
+  dst.height = Math.max(1, Math.round(pic.h * scale));
+  const ctx = dst.getContext("2d");
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(src, 0, 0, dst.width, dst.height);
+  return dst;
+}
+
+/** An <img> the drawing code can blit, from the same pixels. */
+function pictureToImage(pic) {
+  const c = pictureToCanvas(pic, 0);
+  const img = new Image();
+  img.src = c.toDataURL("image/png");
+  return new Promise(res => { img.onload = () => res(img); img.onerror = () => res(null); });
+}
+
+/* ------------------------------------------------------------------ *
+ * The editor
+ * ------------------------------------------------------------------ */
+
+const board = document.getElementById("board");
+const ctx = board.getContext("2d");
+const holder = document.getElementById("canvasHolder");
+const hint = document.getElementById("hint");
+const countLabel = document.getElementById("count");
+
+const state = {
+  blocks: [],            // catalogue from the game
+  icons: new Map(),      // k -> {img, bx, by, w, h}
+  layout: [],            // {k, x, y, rot}
+  start: null,
+  goal: { x: 620, y: 120 },
+  picked: 0,
+  tool: "place",         // place | move | start | goal
+  snap: true,
+  cam: { x: -40, y: -40, z: 1 },
+  hover: null,
+  drag: null,
+  undo: [],
+  redo: []
+};
+
+const GRID = 10;
+
+function snapshot() {
+  return JSON.stringify({ layout: state.layout, start: state.start, goal: state.goal });
+}
+function pushUndo() {
+  state.undo.push(snapshot());
+  if (state.undo.length > 80) state.undo.shift();
+  state.redo.length = 0;
+}
+function applySnapshot(json) {
+  const s = JSON.parse(json);
+  state.layout = s.layout || [];
+  state.start = s.start || null;
+  state.goal = s.goal || state.goal;
+  draw();
+  saveLocal();
+}
+
+function localKey() { return "redball.web.level.v1"; }
+function saveLocal() {
+  try { localStorage.setItem(localKey(), snapshot()); } catch (e) {}
+}
+function loadLocal() {
+  try {
+    const raw = localStorage.getItem(localKey());
+    if (!raw) return;
+    const s = JSON.parse(raw);
+    state.layout = s.layout || [];
+    state.start = s.start || null;
+    state.goal = s.goal || state.goal;
+  } catch (e) {}
+}
+
+/* ---- palette ---- */
+
+async function loadBlocks() {
+  if (!Game.ready) return;
+  const list = Game.blocks();
+  state.blocks = list;
+  const holderEl = document.getElementById("blocks");
+  holderEl.innerHTML = "";
+  const byLevel = new Map();
+  for (const b of list) {
+    if (!byLevel.has(b.level)) byLevel.set(b.level, []);
+    byLevel.get(b.level).push(b);
+  }
+  const levels = [...byLevel.keys()].sort((a, b) => a - b);
+  for (const lv of levels) {
+    const title = document.createElement("div");
+    title.className = "groupTitle";
+    title.textContent = "level " + lv;
+    holderEl.appendChild(title);
+    for (const b of byLevel.get(lv)) {
+      const row = document.createElement("div");
+      row.className = "block";
+      row.dataset.k = b.k;
+      row.dataset.name = (b.name + " " + lv).toLowerCase();
+      const cv = document.createElement("canvas");
+      cv.width = 26; cv.height = 26;
+      row.appendChild(cv);
+      const nm = document.createElement("div");
+      nm.className = "nm";
+      nm.textContent = b.name;
+      row.appendChild(nm);
+      const sz = document.createElement("div");
+      sz.className = "sz";
+      sz.textContent = Math.round(b.w) + "×" + Math.round(b.h);
+      row.appendChild(sz);
+      row.addEventListener("click", () => pickBlock(b.k));
+      holderEl.appendChild(row);
+      // the icon, one at a time, so the page stays responsive
+      loadIcon(b.k, cv);
+    }
+  }
+  applyFilter();
+  draw();
+}
+
+const iconQueue = [];
+let iconBusy = false;
+
+function loadIcon(k, canvas) {
+  iconQueue.push({ k, canvas });
+  pumpIcons();
+}
+
+async function pumpIcons() {
+  if (iconBusy) return;
+  iconBusy = true;
+  while (iconQueue.length) {
+    const job = iconQueue.shift();
+    let icon = state.icons.get(job.k);
+    if (!icon) {
+      try {
+        const pic = Game.blockIcon(job.k);
+        if (pic && pic.ok) {
+          const img = await pictureToImage(pic);
+          icon = { img, bx: pic.bx, by: pic.by, w: pic.w, h: pic.h };
+          state.icons.set(job.k, icon);
+        }
+      } catch (e) { /* leave it blank */ }
+    }
+    if (job.canvas && icon && icon.img) {
+      const c = job.canvas.getContext("2d");
+      c.imageSmoothingEnabled = false;
+      const scale = Math.min(26 / icon.img.width, 26 / icon.img.height, 1);
+      c.drawImage(icon.img, (26 - icon.img.width * scale) / 2,
+        (26 - icon.img.height * scale) / 2,
+        icon.img.width * scale, icon.img.height * scale);
+    }
+    if (icon) draw();
+  }
+  iconBusy = false;
+}
+
+function pickBlock(k) {
+  state.picked = k;
+  state.tool = "place";
+  syncTools();
+  for (const row of document.querySelectorAll("#blocks .block")) {
+    row.classList.toggle("on", Number(row.dataset.k) === k);
+  }
+  const b = state.blocks.find(x => x.k === k);
+  hint.textContent = b ? `${b.name}: click the map to place it` : "";
+}
+
+function applyFilter() {
+  const q = document.getElementById("find").value.trim().toLowerCase();
+  for (const row of document.querySelectorAll("#blocks .block")) {
+    row.style.display = !q || row.dataset.name.includes(q) ? "" : "none";
+  }
+}
+
+/* ---- the canvas ---- */
+
+function resize() {
+  const r = holder.getBoundingClientRect();
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  board.width = Math.max(1, Math.round(r.width * dpr));
+  board.height = Math.max(1, Math.round(r.height * dpr));
+  board.style.width = r.width + "px";
+  board.style.height = r.height + "px";
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  draw();
+}
+
+function toScreen(x, y) {
+  return [(x - state.cam.x) * state.cam.z, (y - state.cam.y) * state.cam.z];
+}
+function toWorld(sx, sy) {
+  return [sx / state.cam.z + state.cam.x, sy / state.cam.z + state.cam.y];
+}
+function snap(v) { return state.snap ? Math.round(v / GRID) * GRID : Math.round(v); }
+
+function draw() {
+  const w = board.width / (Math.min(2, window.devicePixelRatio || 1));
+  const h = board.height / (Math.min(2, window.devicePixelRatio || 1));
+  ctx.save();
+  ctx.fillStyle = "#8fd3ff";
+  ctx.fillRect(0, 0, w, h);
+
+  // the grid, at 50 and 250 the way the in-game editor draws it
+  const z = state.cam.z;
+  const [x0, y0] = toWorld(0, 0);
+  const [x1, y1] = toWorld(w, h);
+  ctx.lineWidth = 1;
+  for (const [step, colour] of [[50, "rgba(27,42,53,.18)"], [250, "rgba(27,42,53,.35)"]]) {
+    if (step * z < 6) continue;
+    ctx.strokeStyle = colour;
+    ctx.beginPath();
+    for (let x = Math.floor(x0 / step) * step; x < x1; x += step) {
+      const sx = Math.round((x - state.cam.x) * z) + .5;
+      ctx.moveTo(sx, 0); ctx.lineTo(sx, h);
+    }
+    for (let y = Math.floor(y0 / step) * step; y < y1; y += step) {
+      const sy = Math.round((y - state.cam.y) * z) + .5;
+      ctx.moveTo(0, sy); ctx.lineTo(w, sy);
+    }
+    ctx.stroke();
+  }
+
+  // the blocks
+  for (const it of state.layout) {
+    const icon = state.icons.get(it.k);
+    const [sx, sy] = toScreen(it.x, it.y);
+    ctx.save();
+    ctx.translate(sx, sy);
+    ctx.rotate(it.rot * Math.PI / 180);
+    if (icon && icon.img) {
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(icon.img, icon.bx * z, icon.by * z, icon.img.width * z, icon.img.height * z);
+    } else {
+      const b = state.blocks.find(x => x.k === it.k);
+      const bw = (b ? b.w : 40) * z, bh = (b ? b.h : 20) * z;
+      ctx.fillStyle = "#fdfaf1";
+      ctx.strokeStyle = "#241f1b";
+      ctx.lineWidth = 2;
+      ctx.fillRect(-bw / 2, -bh / 2, bw, bh);
+      ctx.strokeRect(-bw / 2, -bh / 2, bw, bh);
+    }
+    ctx.restore();
+  }
+
+  // the ball and the exit
+  if (state.start) {
+    const [sx, sy] = toScreen(state.start.x, state.start.y);
+    ctx.beginPath();
+    ctx.arc(sx, sy, Math.max(6, 12 * z), 0, Math.PI * 2);
+    ctx.fillStyle = "#f4796b";
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "#241f1b";
+    ctx.stroke();
+    label(sx, sy - 14 * z - 6, "BALL");
+  }
+  if (state.goal) {
+    const [sx, sy] = toScreen(state.goal.x, state.goal.y);
+    ctx.beginPath();
+    ctx.moveTo(sx, sy);
+    ctx.lineTo(sx, sy - 34 * z);
+    ctx.strokeStyle = "#241f1b";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(sx, sy - 34 * z);
+    ctx.lineTo(sx + 26 * z, sy - 27 * z);
+    ctx.lineTo(sx, sy - 20 * z);
+    ctx.closePath();
+    ctx.fillStyle = "#9be04f";
+    ctx.fill();
+    ctx.stroke();
+    label(sx, sy + 14, "EXIT");
+  }
+
+  ctx.restore();
+  countLabel.textContent = state.layout.length + " block" + (state.layout.length === 1 ? "" : "s");
+}
+
+function label(x, y, text) {
+  ctx.font = "bold 10px Trebuchet MS, sans-serif";
+  const wdt = ctx.measureText(text).width + 8;
+  ctx.fillStyle = "rgba(253,250,241,.92)";
+  ctx.fillRect(x - wdt / 2, y - 9, wdt, 13);
+  ctx.fillStyle = "#241f1b";
+  ctx.textAlign = "center";
+  ctx.fillText(text, x, y + 1);
+}
+
+/* ---- the mouse ---- */
+
+function blockAt(wx, wy) {
+  for (let i = state.layout.length - 1; i >= 0; i--) {
+    const it = state.layout[i];
+    const b = state.blocks.find(x => x.k === it.k);
+    const icon = state.icons.get(it.k);
+    const halfW = (icon ? icon.w : (b ? b.w : 40)) / 2 + 4;
+    const halfH = (icon ? icon.h : (b ? b.h : 20)) / 2 + 4;
+    if (Math.abs(wx - it.x) <= halfW && Math.abs(wy - it.y) <= halfH) return it;
+  }
+  return null;
+}
+
+board.addEventListener("mousedown", ev => {
+  const rect = board.getBoundingClientRect();
+  const [wx, wy] = toWorld(ev.clientX - rect.left, ev.clientY - rect.top);
+  if (ev.button === 2) {
+    const hit = blockAt(wx, wy);
+    if (hit) {
+      pushUndo();
+      state.layout = state.layout.filter(x => x !== hit);
+      draw(); saveLocal();
+    }
+    return;
+  }
+  if (state.tool === "start") {
+    pushUndo();
+    state.start = { x: snap(wx), y: snap(wy) };
+    draw(); saveLocal(); return;
+  }
+  if (state.tool === "goal") {
+    pushUndo();
+    state.goal = { x: snap(wx), y: snap(wy) };
+    draw(); saveLocal(); return;
+  }
+  const hit = blockAt(wx, wy);
+  if (hit && (state.tool === "move" || ev.shiftKey || ev.altKey)) {
+    pushUndo();
+    state.drag = { it: hit, dx: hit.x - wx, dy: hit.y - wy };
+    return;
+  }
+  if (state.tool === "move" && !hit) {
+    state.drag = { pan: true, sx: ev.clientX, sy: ev.clientY, cx: state.cam.x, cy: state.cam.y };
+    return;
+  }
+  // place the picked block
+  pushUndo();
+  const item = { k: state.picked, x: snap(wx), y: snap(wy), rot: 0 };
+  state.layout.push(item);
+  state.drag = { it: item, dx: 0, dy: 0 };
+  draw(); saveLocal();
+});
+
+board.addEventListener("mousemove", ev => {
+  const rect = board.getBoundingClientRect();
+  const [wx, wy] = toWorld(ev.clientX - rect.left, ev.clientY - rect.top);
+  if (state.drag) {
+    if (state.drag.pan) {
+      state.cam.x = state.drag.cx - (ev.clientX - state.drag.sx) / state.cam.z;
+      state.cam.y = state.drag.cy - (ev.clientY - state.drag.sy) / state.cam.z;
+    } else {
+      state.drag.it.x = snap(wx + state.drag.dx);
+      state.drag.it.y = snap(wy + state.drag.dy);
+    }
+    draw();
+    return;
+  }
+  const hit = blockAt(wx, wy);
+  if (hit !== state.hover) {
+    state.hover = hit;
+    board.style.cursor = hit ? "move" : "crosshair";
+    if (hit) {
+      const b = state.blocks.find(x => x.k === hit.k);
+      hint.textContent = `${b ? b.name : "block"}  ·  x ${Math.round(hit.x)} y ${Math.round(hit.y)}  ·  ${hit.rot}°`;
+    } else if (state.tool === "place") {
+      hint.textContent = "click to place the picked block  ·  right click erases  ·  R turns";
+    } else if (state.tool === "move") {
+      hint.textContent = "drag a block or the map  ·  wheel zooms  ·  F fits";
+    } else if (state.tool === "start") {
+      hint.textContent = "click to put the ball’s start here";
+    } else {
+      hint.textContent = "click to put the exit here";
+    }
+  }
+});
+
+board.addEventListener("mouseup", () => { state.drag = null; saveLocal(); });
+board.addEventListener("mouseleave", () => { state.drag = null; });
+board.addEventListener("contextmenu", ev => ev.preventDefault());
+
+board.addEventListener("wheel", ev => {
+  ev.preventDefault();
+  const rect = board.getBoundingClientRect();
+  const mx = ev.clientX - rect.left;
+  const my = ev.clientY - rect.top;
+  const [wx, wy] = toWorld(mx, my);
+  const factor = ev.deltaY < 0 ? 1.12 : 1 / 1.12;
+  state.cam.z = Math.min(6, Math.max(0.08, state.cam.z * factor));
+  const [nx, ny] = toWorld(mx, my);
+  state.cam.x += wx - nx;
+  state.cam.y += wy - ny;
+  draw();
+}, { passive: false });
+
+window.addEventListener("keydown", ev => {
+  if (ev.target && /input|textarea/i.test(ev.target.tagName)) return;
+  const k = ev.key;
+  if (k === "r" || k === "R") {
+    const it = state.hover;
+    if (it) {
+      pushUndo();
+      it.rot = (it.rot + (ev.shiftKey ? 90 : 15)) % 360;
+      draw(); saveLocal();
+    }
+    return;
+  }
+  if (k === "Delete" || k === "Backspace") {
+    if (state.hover) {
+      pushUndo();
+      state.layout = state.layout.filter(x => x !== state.hover);
+      state.hover = null;
+      draw(); saveLocal();
+    }
+    return;
+  }
+  if (k === "f" || k === "F") { fit(); return; }
+  if ((ev.ctrlKey || ev.metaKey) && (k === "z" || k === "Z")) { ev.preventDefault(); undo(); return; }
+  if ((ev.ctrlKey || ev.metaKey) && (k === "y" || k === "Y")) { ev.preventDefault(); redo(); return; }
+});
+
+function fit() {
+  if (!state.layout.length) return;
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const it of state.layout) {
+    const b = state.blocks.find(x => x.k === it.k);
+    const w = b ? b.w : 40, h = b ? b.h : 20;
+    minX = Math.min(minX, it.x - w / 2); maxX = Math.max(maxX, it.x + w / 2);
+    minY = Math.min(minY, it.y - h / 2); maxY = Math.max(maxY, it.y + h / 2);
+  }
+  if (state.start) { minX = Math.min(minX, state.start.x); maxX = Math.max(maxX, state.start.x); }
+  const r = holder.getBoundingClientRect();
+  const zx = r.width / Math.max(60, maxX - minX + 80);
+  const zy = r.height / Math.max(60, maxY - minY + 80);
+  state.cam.z = Math.min(4, Math.max(0.1, Math.min(zx, zy)));
+  state.cam.x = minX - 40;
+  state.cam.y = minY - 40;
+  draw();
+}
+
+function undo() {
+  if (!state.undo.length) return;
+  state.redo.push(snapshot());
+  applySnapshot(state.undo.pop());
+}
+function redo() {
+  if (!state.redo.length) return;
+  state.undo.push(snapshot());
+  applySnapshot(state.redo.pop());
+}
+
+/* ---- the toolbar ---- */
+
+function syncTools() {
+  document.getElementById("toolPlace").classList.toggle("on", state.tool === "place");
+  document.getElementById("toolMove").classList.toggle("on", state.tool === "move");
+  document.getElementById("toolStart").classList.toggle("on", state.tool === "start");
+  document.getElementById("toolGoal").classList.toggle("on", state.tool === "goal");
+  document.getElementById("snapBtn").textContent = state.snap ? "SNAP ON" : "SNAP OFF";
+  document.getElementById("snapBtn").classList.toggle("on", state.snap);
+}
+
+for (const [id, tool] of [["toolPlace", "place"], ["toolMove", "move"],
+                          ["toolStart", "start"], ["toolGoal", "goal"]]) {
+  document.getElementById(id).addEventListener("click", () => { state.tool = tool; syncTools(); });
+}
+document.getElementById("snapBtn").addEventListener("click", () => {
+  state.snap = !state.snap; syncTools();
+});
+document.getElementById("undoBtn").addEventListener("click", undo);
+document.getElementById("clearBtn").addEventListener("click", () => {
+  if (!state.layout.length) return;
+  if (!confirm("Start again? The blocks on the map go away.")) return;
+  pushUndo();
+  state.layout = [];
+  draw(); saveLocal();
+});
+document.getElementById("find").addEventListener("input", applyFilter);
+
+/* ---- level ⇄ game ---- */
+
+function levelForGame() {
+  return {
+    layout: state.layout.map(it => ({ k: it.k, x: it.x, y: it.y, rot: it.rot })),
+    start: state.start,
+    goal: state.goal
+  };
+}
+
+document.getElementById("playBtn").addEventListener("click", () => {
+  if (!Game.ready) { setStatus("the game is not answering — see HELP", false); return; }
+  if (!state.layout.length) { hint.textContent = "there is nothing on the map yet"; return; }
+  try {
+    const res = Game.play(levelForGame(), "WEB LEVEL");
+    if (!res || !res.ok) { setStatus("the game said no: " + (res ? res.error : "?"), false); return; }
+    expandGame(true);
+    setStatus("playing in the game — click it, then press a key to start the clock", true);
+    hint.textContent = "the game is starting your level";
+  } catch (e) {
+    setStatus("could not reach the game: " + e.message, false);
+  }
+});
+
+const codeBox = document.getElementById("code");
+document.getElementById("codeBtn").addEventListener("click", () => {
+  if (!Game.ready) { setStatus("the game is not answering — see HELP", false); return; }
+  try {
+    const res = Game.code(levelForGame());
+    if (!res || !res.ok) { setStatus("the game could not make a code: " + (res ? res.error : "?"), false); return; }
+    codeBox.classList.add("on");
+    codeBox.value = res.code;
+    codeBox.select();
+    hint.textContent = "map code ready — the game made it, so it reads back perfectly";
+  } catch (e) {
+    setStatus("could not reach the game: " + e.message, false);
+  }
+});
+document.getElementById("codeCopy").addEventListener("click", async () => {
+  if (!codeBox.value) { hint.textContent = "press CODE first"; return; }
+  try { await navigator.clipboard.writeText(codeBox.value); hint.textContent = "copied"; }
+  catch (e) { codeBox.select(); hint.textContent = "press Ctrl+C to copy"; }
+});
+document.getElementById("codeLoad").addEventListener("click", () => {
+  const txt = prompt("Paste a map code", codeBox.value || "");
+  if (!txt) return;
+  if (!Game.ready) { setStatus("the game is not answering — see HELP", false); return; }
+  try {
+    const res = Game.parse(txt.trim());
+    if (!res || !res.ok) { setStatus("that code did not read: " + (res ? res.error : "?"), false); return; }
+    pushUndo();
+    state.layout = res.level.layout.map(it => ({ k: it.k, x: it.x, y: it.y, rot: it.rot }));
+    state.start = res.level.start;
+    state.goal = res.level.goal;
+    fit(); saveLocal();
+    hint.textContent = "level loaded";
+  } catch (e) {
+    setStatus("could not reach the game: " + e.message, false);
+  }
+});
+document.getElementById("fileSave").addEventListener("click", () => {
+  const blob = new Blob([JSON.stringify(levelForGame(), null, 1)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "redball-level.json";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+});
+document.getElementById("fileOpen").addEventListener("click", () => {
+  const input = document.createElement("input");
+  input.type = "file";
+  input.accept = ".json,application/json";
+  input.onchange = async () => {
+    const file = input.files && input.files[0];
+    if (!file) return;
+    try {
+      const data = JSON.parse(await file.text());
+      pushUndo();
+      state.layout = (data.layout || []).map(it => ({
+        k: Number(it.k), x: Number(it.x), y: Number(it.y), rot: Number(it.rot || 0)
+      }));
+      state.start = data.start || null;
+      state.goal = data.goal || state.goal;
+      fit(); saveLocal();
+    } catch (e) {
+      setStatus("that file did not read", false);
+    }
+  };
+  input.click();
+});
+
+/* ------------------------------------------------------------------ *
+ * Assets
+ * ------------------------------------------------------------------ */
+
+const gallery = document.getElementById("gallery");
+let assetsLoaded = false;
+
+async function loadAssets() {
+  if (assetsLoaded || !Game.ready) return;
+  assetsLoaded = true;
+  let names = [];
+  try { names = Game.assetNames(); } catch (e) { gallery.textContent = "the game would not list its library"; return; }
+  if (!Array.isArray(names)) names = [];
+  gallery.innerHTML = "";
+  const cards = names.map((name, i) => {
+    const card = document.createElement("div");
+    card.className = "asset";
+    const pic = document.createElement("div");
+    pic.className = "pic";
+    const nm = document.createElement("div");
+    nm.className = "nm";
+    nm.textContent = name;
+    card.appendChild(pic);
+    card.appendChild(nm);
+    gallery.appendChild(card);
+    return { card, pic, index: i, done: false };
+  });
+  // draw them a few at a time, in order, without freezing the page
+  let cursor = 0;
+  const step = async () => {
+    if (cursor >= cards.length) return;
+    const job = cards[cursor++];
+    try {
+      const art = Game.asset(job.index);
+      if (art && art.ok) {
+        job.pic.appendChild(pictureToCanvas(art, 96));
+        job.card.title = `${art.name} — ${art.w}×${art.h}`;
+      } else {
+        job.pic.textContent = "—";
+      }
+    } catch (e) {
+      job.pic.textContent = "—";
+    }
+    setTimeout(step, 0);
+  };
+  step();
+}
+
+/* ------------------------------------------------------------------ *
+ * Tabs, the game window, start-up
+ * ------------------------------------------------------------------ */
+
+function showTab(name) {
+  for (const b of document.querySelectorAll("nav button")) {
+    b.classList.toggle("on", b.dataset.tab === name);
+  }
+  document.getElementById("main").classList.toggle("on", name !== "assets" && name !== "help");
+  document.getElementById("palette").style.display = name === "editor" ? "flex" : "none";
+  document.getElementById("stageWrap").style.display = name === "editor" ? "flex" : "none";
+  document.getElementById("assets").classList.toggle("on", name === "assets");
+  document.getElementById("help").classList.toggle("on", name === "help");
+  if (name === "assets") loadAssets();
+  if (name === "editor") { resize(); }
+}
+
+for (const b of document.querySelectorAll("nav button")) {
+  b.addEventListener("click", () => showTab(b.dataset.tab));
+}
+
+const gameWrap = document.getElementById("gameWrap");
+function expandGame(open) {
+  gameWrap.classList.toggle("collapsed", !open);
+}
+document.getElementById("gameBar").addEventListener("click", () => {
+  expandGame(gameWrap.classList.contains("collapsed"));
+});
+
+window.addEventListener("resize", resize);
+
+loadLocal();
+syncTools();
+resize();
+handshake();
+</script>
+</body>
+</html>

@@ -178,6 +178,23 @@ package
          }
          addEventListener(Event.ADDED_TO_STAGE,this.onAdded);
          addEventListener(Event.REMOVED_FROM_STAGE,this.onRemoved);
+         this.siteNote();
+      }
+
+      /**
+       * The one thing the game should say about the editor it is not: a whole
+       * level is easier to draw in a browser window than on a 550x400 stage,
+       * and the folder carries `index.html` for exactly that.  The note is
+       * written once, under the bar, and goes away with the first click.
+       */
+      private function siteNote() : void
+      {
+         if(this.statusHint == null)
+         {
+            return;
+         }
+         var line:String = "THIS IS THE IN-GAME EDITOR -- A BIGGER ONE IS IN index.html, IN THE GAME'S FOLDER";
+         this.statusHint.text = PixelText.fit(line,W - 8,1);
       }
 
       /**

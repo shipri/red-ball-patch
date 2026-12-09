@@ -188,7 +188,15 @@ package
          // a published level files under its ID, so every player of it shares
          // one board; the level in the editor files under its own code
          var code:String = Published.levelKey();
-         var was:int = Records.best(code);
+         // the ID, the local number and the map are all names this level's
+         // best time can be under; the run has to beat the best of them
+         var local:String = Published.localRecordKey();
+         var keys:Array = [code];
+         if(local.length > 0)
+         {
+            keys.push(local);
+         }
+         var was:int = Records.bestOf(keys);
          Replay.stopGhosts();
 
          if(ms < 1200)
@@ -204,8 +212,14 @@ package
             return;
          }
 
-         // a personal best: kept here whether or not the board can be reached
+         // a personal best: kept here whether or not the board can be reached,
+         // under the board's name for the level and under the kept one, so
+         // editing the map later does not lose it
          Records.offer(code,ms);
+         if(local.length > 0)
+         {
+            Records.offer(local,ms);
+         }
          var better:String = was > 0 ? " " + ((was - ms) / 1000).toFixed(2) + "S BETTER THAN YOUR PB" : "";
 
          if(!Profile.hasName())

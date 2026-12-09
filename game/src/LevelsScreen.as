@@ -160,24 +160,34 @@ package
          Skin.rect(bg.graphics,14,y,W - 28,tall,param1 % 2 == 0 ? Skin.PAPER : Skin.ROW_ALT);
          this.rows.addChild(bg);
 
-         var name:PixLabel = new PixLabel(PixelText.fit(String(param2.name).toUpperCase(),166,1),1,Skin.INK);
+         // two lines to a row: what the level is called and the number it
+         // was published as, then the time you have on it and the day it
+         // changed -- a personal best is the thing a player looks for here
+         var name:PixLabel = new PixLabel(PixelText.fit(String(param2.name).toUpperCase(),120,1),1,Skin.INK);
          name.x = 22;
-         name.y = y;
-         name.centreIn(tall);
+         name.y = y + 2;
          this.rows.addChild(name);
 
          var pub:String = String(param2.pub);
          var tag:String = pub.length > 0 ? "ID " + pub : "LOCAL";
          var idLabel:PixLabel = new PixLabel(tag,1,Skin.MUTED);
-         idLabel.x = 190;
-         idLabel.y = y;
-         idLabel.centreIn(tall);
+         idLabel.x = 148;
+         idLabel.y = y + 2;
          this.rows.addChild(idLabel);
 
-         var when:PixLabel = new PixLabel(Levels.whenText(Number(param2.mod)),1,Skin.MUTED,PixLabel.RIGHT);
-         when.x = 300;
-         when.y = y;
-         when.centreIn(tall);
+         var pb:int = Records.bestLevel(param2);
+         var bestLine:String = pb > 0 ? "BEST " + Replay.clock(pb) : "BEST --:--.---";
+         var pbLabel:PixLabel = new PixLabel(bestLine,1,pb > 0 ? Skin.ink(0x9BE86A) : Skin.MUTED);
+         pbLabel.x = 22;
+         pbLabel.y = y + 16;
+         pbLabel.name = "best:" + id;
+         this.rows.addChild(pbLabel);
+
+         var whenLines:String = Levels.whenText(Number(param2.mod));
+         var when:PixLabel = new PixLabel("SAVED " + whenLines,1,Skin.MUTED);
+         when.x = 148;
+         when.y = y + 16;
+         when.name = "when:" + id;
          this.rows.addChild(when);
 
          var isArmed:Boolean = this.armed == id;
