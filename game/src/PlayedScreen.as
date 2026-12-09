@@ -35,25 +35,29 @@ package
       private function draw() : void
       {
          var bg:Shape = new Shape();
-         bg.graphics.beginFill(0x0A0E12);
+         bg.graphics.beginFill(Skin.of(0x0A0E12));
          bg.graphics.drawRect(0,0,W,H);
          bg.graphics.endFill();
-         bg.graphics.beginFill(0x121A21);
+         bg.graphics.beginFill(Skin.of(0x121A21));
          bg.graphics.drawRect(0,0,W,34);
          bg.graphics.endFill();
-         bg.graphics.beginFill(0x22303C);
+         bg.graphics.beginFill(Skin.of(0x22303C));
          bg.graphics.drawRect(0,33,W,1);
          bg.graphics.endFill();
          addChild(bg);
 
-         var title:PixLabel = new PixLabel("LEVELS YOU HAVE PLAYED",1,0xF2F6F8);
+         var paper:Shape = new Shape();
+         Skin.plate(paper.graphics,4,38,W - 8,H - 46,14);
+         addChild(paper);
+
+         var title:PixLabel = new PixLabel("LEVELS YOU HAVE PLAYED",2,Skin.ink(0xF2F6F8));
          title.x = 8;
-         title.y = 13;
+         title.y = 8;
          addChild(title);
 
-         var hint:PixLabel = new PixLabel("PLAY IT AGAIN, OPEN ITS BOARD, OR TAKE IT OFF THE LIST",1,0x7F8F9C);
-         hint.x = 190;
-         hint.y = 13;
+         var hint:PixLabel = new PixLabel("PLAY IT AGAIN, OPEN ITS BOARD, OR TAKE IT OFF THE LIST",1,Skin.ink(0x7F8F9C));
+         hint.x = 250;
+         hint.y = 15;
          addChild(hint);
 
          this.rows = new Sprite();
@@ -66,7 +70,7 @@ package
 
       private function makeStatus(param1:String) : PixLabel
       {
-         var label:PixLabel = new PixLabel(param1,1,0xFFC24A);
+         var label:PixLabel = new PixLabel(param1,1,Skin.ink(0xFFC24A));
          label.name = "playedStatus";
          label.x = 8;
          label.y = 336;
@@ -87,11 +91,9 @@ package
       {
          var s:Sprite = new Sprite();
          var g:Shape = new Shape();
-         g.graphics.beginFill(param7);
-         g.graphics.drawRect(0,0,param4,param5);
-         g.graphics.endFill();
+         Skin.chip(g.graphics,param4,param5,Skin.of(param7),3);
          s.addChild(g);
-         var l:PixLabel = new PixLabel(PixelText.fit(param6,param4 - 6,1),1,0xE8EEF2,PixLabel.CENTER);
+         var l:PixLabel = new PixLabel(PixelText.fit(param6,param4 - 6,1),1,Skin.ink(0xE8EEF2),PixLabel.CENTER);
          l.x = Math.round(param4 / 2);
          l.y = Math.round((param5 - 7) / 2);
          l.name = "label";
@@ -138,7 +140,7 @@ package
          this.rows.addChild(bg);
 
          var pb:int = Records.best(param2);
-         var name:PixLabel = new PixLabel(PixelText.fit(param2.toUpperCase(),240,1),1,0xE0E6EC);
+         var name:PixLabel = new PixLabel(PixelText.fit(param2.toUpperCase(),240,1),1,Skin.ink(0xE0E6EC));
          name.x = 14;
          name.y = y + 8;
          this.rows.addChild(name);
@@ -166,7 +168,7 @@ package
          g.graphics.drawRect(0,0,param4,18);
          g.graphics.endFill();
          s.addChild(g);
-         var l:PixLabel = new PixLabel(PixelText.fit(param5,param4 - 4,1),1,0xE8EEF2,PixLabel.CENTER);
+         var l:PixLabel = new PixLabel(PixelText.fit(param5,param4 - 4,1),1,Skin.ink(0xE8EEF2),PixLabel.CENTER);
          l.x = Math.round(param4 / 2);
          l.y = 6;
          l.name = "label";

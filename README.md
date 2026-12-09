@@ -134,6 +134,13 @@ level with that run's ball in it: it stands at the start until you press your
 first key, then runs with you -- and it is on your clock, so a restart (**R**)
 puts it back at the start too, and it waits there until you move again.
 
+A raced run moves *frame for frame* rather than by the wall clock.  The level
+steps its world a fixed 1/30 of a second per frame whatever the machine is
+doing, so a run is recorded and played back against that same clock: the ghost
+and your ball step together, and the ghost of a run that took you twelve
+seconds is beside you for the same number of frames it took, at any frame
+rate.
+
 The board keeps one row per player per level: a better run replaces the old
 one, and a worse one is answered with the row that already stands.
 
@@ -167,7 +174,9 @@ moved since the sample before:
 Places are tenths of a pixel and angles tenths of a degree, and a turn is
 written the short way round, so a rolling ball and a spinning part come back
 spinning the way they spun instead of being sent the long way between two
-samples.  Parts are named by the layout slot they were built from rather than
+samples.  The samples are spaced in the level's own frames, not in wall-clock
+milliseconds, so a run played back moves at exactly the speed the ball moves
+at -- see the board, above.  Parts are named by the layout slot they were built from rather than
 by the order they were built in, so a rebuild that cannot make one of them
 cannot put the others out of step -- which is what used to send blocks
 scattering across the level.  Only the parts that changed are listed, so a
@@ -211,9 +220,13 @@ fills it; PAL folds the palette away when you want the whole of it.
 
 **LEVEL EDITOR** at the bottom right of the main menu opens it; it takes the
 whole screen, and **PLAY** in it plays what you built.  It is drawn in the
-game's own style -- a 5x7 pixel font (`PixelText`) made of little rectangles,
-blocky panels, the same palette -- rather than in system text a player happens
-to have.
+game's own style: white panels with rounded corners and thick black ink,
+grass-green buttons, red for anything that bites, yellow for a heading, and
+every word in **Kronika**, the hand-drawn face the game itself is written in
+(the one on "Select level" and the pause menu) -- embedded in the SWF, so it
+looks the same on every machine.  `Skin` holds those colours and the panel,
+button and rule drawing; a button says what it *means* where it is made, and
+the look comes from there.
 
 The palette down the left is every distinct clip the seventeen levels place,
 211 of them, each with the block's *own art* for a picture: the art is copied

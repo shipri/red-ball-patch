@@ -57,20 +57,25 @@ package
       private function draw() : void
       {
          var bg:Shape = new Shape();
-         bg.graphics.beginFill(0x0A0E12);
+         bg.graphics.beginFill(Skin.of(0x0A0E12));
          bg.graphics.drawRect(0,0,W,H);
          bg.graphics.endFill();
-         bg.graphics.beginFill(0x121A21);
+         bg.graphics.beginFill(Skin.of(0x121A21));
          bg.graphics.drawRect(0,0,W,34);
          bg.graphics.endFill();
-         bg.graphics.beginFill(0x22303C);
+         bg.graphics.beginFill(Skin.of(0x22303C));
          bg.graphics.drawRect(0,33,W,1);
          bg.graphics.endFill();
          addChild(bg);
 
-         var title:PixLabel = new PixLabel("FASTEST RUNS",1,0xF2F6F8);
+         // the runs sit on paper, the way the pause screen sits on the level
+         var paper:Shape = new Shape();
+         Skin.plate(paper.graphics,4,38,W - 8,H - 46,14);
+         addChild(paper);
+
+         var title:PixLabel = new PixLabel("FASTEST RUNS",2,Skin.ink(0xF2F6F8));
          title.x = 8;
-         title.y = 13;
+         title.y = 8;
          addChild(title);
 
          var me:String = Profile.hasName() ? Profile.filedName().toUpperCase() : "UNSET -- NAME ON THE MENU";
@@ -99,7 +104,7 @@ package
       /** The line under the list, and the one thing on it that changes. */
       public function makeStatus(param1:String) : PixLabel
       {
-         var label:PixLabel = new PixLabel(param1,1,0xFFC24A);
+         var label:PixLabel = new PixLabel(param1,1,Skin.ink(0xFFC24A));
          label.name = "rankStatus";
          label.x = 8;
          label.y = STATUS_Y;
@@ -129,14 +134,9 @@ package
       {
          var s:Sprite = new Sprite();
          var g:Shape = new Shape();
-         g.graphics.beginFill(param7);
-         g.graphics.drawRect(0,0,param4,param5);
-         g.graphics.endFill();
-         g.graphics.beginFill(0xFFFFFF,0.06);
-         g.graphics.drawRect(0,0,param4,1);
-         g.graphics.endFill();
+         Skin.chip(g.graphics,param4,param5,Skin.of(param7),3);
          s.addChild(g);
-         var l:PixLabel = new PixLabel(param6,1,0xE8EEF2,PixLabel.CENTER);
+         var l:PixLabel = new PixLabel(param6,1,Skin.ink(0xE8EEF2),PixLabel.CENTER);
          l.x = Math.round(param4 / 2);
          l.y = Math.round((param5 - 7) / 2);
          l.name = "label";
@@ -237,7 +237,7 @@ package
 
          // the row itself is the picker: click anywhere on it to add the run
          var pick:Sprite = new Sprite();
-         pick.graphics.beginFill(0xFFFFFF,0.001);
+         pick.graphics.beginFill(Skin.of(0xFFFFFF),0.001);
          pick.graphics.drawRect(6,y,W - 152,ROW_H - 2);
          pick.graphics.endFill();
          pick.x = 0;
@@ -249,7 +249,7 @@ package
 
          if(on)
          {
-            var tick:PixLabel = new PixLabel("+",1,0x7FD4FF);
+            var tick:PixLabel = new PixLabel("+",1,Skin.ink(0x7FD4FF));
             tick.x = 8;
             tick.y = y + 6;
             tick.name = "tick";
@@ -279,11 +279,9 @@ package
       {
          var s:Sprite = new Sprite();
          var g:Shape = new Shape();
-         g.graphics.beginFill(param6);
-         g.graphics.drawRect(0,0,param5,16);
-         g.graphics.endFill();
+         Skin.chip(g.graphics,param5,16,Skin.of(param6),3);
          s.addChild(g);
-         var l:PixLabel = new PixLabel(param2,1,0xE8EEF2,PixLabel.CENTER);
+         var l:PixLabel = new PixLabel(param2,1,Skin.ink(0xE8EEF2),PixLabel.CENTER);
          l.x = Math.round(param5 / 2);
          l.y = 5;
          l.name = "label";

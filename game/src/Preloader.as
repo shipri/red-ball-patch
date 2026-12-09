@@ -390,20 +390,12 @@ package
       {
          var btn:Sprite = new Sprite();
          var panel:Shape = new Shape();
-         panel.graphics.beginFill(0x0E1A22);
-         panel.graphics.drawRect(0,0,132,24);
-         panel.graphics.endFill();
-         panel.graphics.beginFill(0x2E4453);
-         panel.graphics.drawRect(0,0,132,1);
-         panel.graphics.drawRect(0,23,132,1);
-         panel.graphics.drawRect(0,0,1,24);
-         panel.graphics.drawRect(131,0,1,24);
-         panel.graphics.endFill();
+         Skin.chip(panel.graphics,132,24,Skin.PAPER,4);
          panel.graphics.beginFill(0x4FC3F7);
          panel.graphics.drawRect(0,0,3,24);
          panel.graphics.endFill();
          btn.addChild(panel);
-         var label:PixLabel = new PixLabel("LEVEL EDITOR",1,0xE8EEF2,PixLabel.CENTER);
+         var label:PixLabel = new PixLabel("LEVEL EDITOR",1,Skin.ink(0xE8EEF2),PixLabel.CENTER);
          label.x = 68;
          label.y = 9;
          btn.addChild(label);
@@ -422,20 +414,12 @@ package
       {
          var btn:Sprite = new Sprite();
          var panel:Shape = new Shape();
-         panel.graphics.beginFill(0x0E1A22);
-         panel.graphics.drawRect(0,0,132,24);
-         panel.graphics.endFill();
-         panel.graphics.beginFill(0x2E4453);
-         panel.graphics.drawRect(0,0,132,1);
-         panel.graphics.drawRect(0,23,132,1);
-         panel.graphics.drawRect(0,0,1,24);
-         panel.graphics.drawRect(131,0,1,24);
-         panel.graphics.endFill();
+         Skin.chip(panel.graphics,132,24,Skin.PAPER,4);
          panel.graphics.beginFill(0x9BE86A);
          panel.graphics.drawRect(0,0,3,24);
          panel.graphics.endFill();
          btn.addChild(panel);
-         var label:PixLabel = new PixLabel(PixelText.fit(this.nameButtonText(),124,1),1,0xE8EEF2,PixLabel.CENTER);
+         var label:PixLabel = new PixLabel(PixelText.fit(this.nameButtonText(),124,1),1,Skin.ink(0xE8EEF2),PixLabel.CENTER);
          label.x = 68;
          label.y = 9;
          label.name = "label";
@@ -454,20 +438,12 @@ package
       {
          var btn:Sprite = new Sprite();
          var panel:Shape = new Shape();
-         panel.graphics.beginFill(0x0E1A22);
-         panel.graphics.drawRect(0,0,132,24);
-         panel.graphics.endFill();
-         panel.graphics.beginFill(0x2E4453);
-         panel.graphics.drawRect(0,0,132,1);
-         panel.graphics.drawRect(0,23,132,1);
-         panel.graphics.drawRect(0,0,1,24);
-         panel.graphics.drawRect(131,0,1,24);
-         panel.graphics.endFill();
+         Skin.chip(panel.graphics,132,24,Skin.PAPER,4);
          panel.graphics.beginFill(0x4FC3F7);
          panel.graphics.drawRect(0,0,3,24);
          panel.graphics.endFill();
          btn.addChild(panel);
-         var label:PixLabel = new PixLabel(PixelText.fit("PLAYED LEVELS",124,1),1,0xE8EEF2,PixLabel.CENTER);
+         var label:PixLabel = new PixLabel(PixelText.fit("PLAYED LEVELS",124,1),1,Skin.ink(0xE8EEF2),PixLabel.CENTER);
          label.x = 68;
          label.y = 9;
          label.name = "label";
@@ -513,20 +489,15 @@ package
          box.addChild(shade);
 
          var panel:Shape = new Shape();
-         panel.graphics.beginFill(0x121A21);
-         panel.graphics.drawRect(60,120,430,150);
-         panel.graphics.endFill();
-         panel.graphics.beginFill(0x2E4453);
-         panel.graphics.drawRect(60,120,430,2);
-         panel.graphics.endFill();
+         Skin.plate(panel.graphics,60,120,430,150,16);
          box.addChild(panel);
 
-         var title:PixLabel = new PixLabel("YOUR NAME",1,0xF2F6F8);
+         var title:PixLabel = new PixLabel("YOUR NAME",2,Skin.ink(0xF2F6F8));
          title.x = 72;
-         title.y = 132;
+         title.y = 128;
          box.addChild(title);
 
-         var hint:PixLabel = new PixLabel("LETTERS, DIGITS, SPACE, _ - .  UP TO 16",1,0x7F8F9C);
+         var hint:PixLabel = new PixLabel("LETTERS, DIGITS, SPACE, _ - .  UP TO 16",1,Skin.ink(0x7F8F9C));
          hint.x = 72;
          hint.y = 146;
          box.addChild(hint);
@@ -537,12 +508,12 @@ package
             var fmt:TextFormat = new TextFormat();
             fmt.font = "Consolas";
             fmt.size = 14;
-            fmt.color = 0xFFFFFF;
+            fmt.color = Skin.INK;
             field.defaultTextFormat = fmt;
             field.background = true;
-            field.backgroundColor = 0x05080B;
+            field.backgroundColor = Skin.PAPER;
             field.border = true;
-            field.borderColor = 0x2E4453;
+            field.borderColor = Skin.INK;
             field.selectable = true;
             field.type = "input";
             field.maxChars = 16;
@@ -559,7 +530,7 @@ package
          field.name = "nameField";
          box.addChild(field);
 
-         var note:PixLabel = new PixLabel("",1,0xFFC24A);
+         var note:PixLabel = new PixLabel("",1,Skin.ink(0xFFC24A));
          note.x = 72;
          note.y = 196;
          note.name = "nameNote";
@@ -588,7 +559,7 @@ package
          g.graphics.drawRect(0,0,param4,param5);
          g.graphics.endFill();
          s.addChild(g);
-         var l:PixLabel = new PixLabel(param6,1,0xE8EEF2,PixLabel.CENTER);
+         var l:PixLabel = new PixLabel(param6,1,Skin.ink(0xE8EEF2),PixLabel.CENTER);
          l.x = Math.round(param4 / 2);
          l.y = Math.round((param5 - 7) / 2);
          s.addChild(l);
@@ -658,7 +629,7 @@ package
                }
                if(btn.numChildren < 2)
                {
-                  var fresh:PixLabel = new PixLabel(PixelText.fit(this.nameButtonText(),124,1),1,0xE8EEF2,PixLabel.CENTER);
+                  var fresh:PixLabel = new PixLabel(PixelText.fit(this.nameButtonText(),124,1),1,Skin.ink(0xE8EEF2),PixLabel.CENTER);
                   fresh.x = 68;
                   fresh.y = 9;
                   fresh.name = "label";

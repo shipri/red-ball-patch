@@ -53,15 +53,10 @@ package
       {
          var self:ReplayBar = this;
          var bg:Shape = new Shape();
-         bg.graphics.beginFill(0x05070A,0.88);
-         bg.graphics.drawRect(0,TOP,W,400 - TOP);
-         bg.graphics.endFill();
-         bg.graphics.beginFill(0x22303C);
-         bg.graphics.drawRect(0,TOP,W,1);
-         bg.graphics.endFill();
+         Skin.plate(bg.graphics,-4,TOP,W + 8,400 - TOP + 4,12);
          addChild(bg);
 
-         this.nameLabel = new PixLabel("",1,0x7FD4FF);
+         this.nameLabel = new PixLabel("",1,Skin.ink(0x7FD4FF));
          this.nameLabel.name = "replayName";
          this.nameLabel.x = 8;
          this.nameLabel.y = TOP + 5;
@@ -90,7 +85,7 @@ package
 
          // the run, as a line to drag
          var track:Shape = new Shape();
-         track.graphics.beginFill(0x1B2731);
+         track.graphics.beginFill(Skin.of(0x1B2731));
          track.graphics.drawRect(TRACK_X,TRACK_Y - 2,TRACK_W,9);
          track.graphics.endFill();
          addChild(track);
@@ -100,20 +95,20 @@ package
 
          this.knob = new Shape();
          this.knob.name = "replayKnob";
-         this.knob.graphics.beginFill(0x7FD4FF);
+         this.knob.graphics.beginFill(Skin.of(0x7FD4FF));
          this.knob.graphics.drawRect(-3,TRACK_Y - 6,7,15);
          this.knob.graphics.endFill();
          addChild(this.knob);
 
          var grab:Sprite = new Sprite();
          grab.name = "replayTrack";
-         grab.graphics.beginFill(0xFFFFFF,0.001);
+         grab.graphics.beginFill(Skin.of(0xFFFFFF),0.001);
          grab.graphics.drawRect(TRACK_X,TRACK_Y - 8,TRACK_W,21);
          grab.graphics.endFill();
          addChild(grab);
          grab.addEventListener(MouseEvent.MOUSE_DOWN,this.trackDown);
 
-         this.clockLabel = new PixLabel("",1,0xE8EEF2);
+         this.clockLabel = new PixLabel("",1,Skin.ink(0xE8EEF2));
          this.clockLabel.name = "replayClock";
          this.clockLabel.x = 394;
          this.clockLabel.y = TOP + 21;
@@ -139,7 +134,7 @@ package
          s.name = param1;
          var bg:Shape = new Shape();
          s.addChild(bg);
-         var l:PixLabel = new PixLabel(param2,1,0x6E7F8C,PixLabel.CENTER);
+         var l:PixLabel = new PixLabel(param2,1,Skin.ink(0x6E7F8C),PixLabel.CENTER);
          l.x = 9;
          l.y = 4;
          s.addChild(l);
@@ -169,14 +164,9 @@ package
          var s:Sprite = new Sprite();
          s.name = param1;
          var g:Shape = new Shape();
-         g.graphics.beginFill(param7);
-         g.graphics.drawRect(0,0,param4,param5);
-         g.graphics.endFill();
-         g.graphics.beginFill(0xFFFFFF,0.06);
-         g.graphics.drawRect(0,0,param4,1);
-         g.graphics.endFill();
+         Skin.chip(g.graphics,param4,param5,Skin.of(param7),3);
          s.addChild(g);
-         var l:PixLabel = new PixLabel(param6,1,0xE8EEF2,PixLabel.CENTER);
+         var l:PixLabel = new PixLabel(param6,1,Skin.ink(0xE8EEF2),PixLabel.CENTER);
          l.x = Math.round(param4 / 2);
          l.y = Math.round((param5 - 7) / 2);
          l.name = "label";
@@ -277,11 +267,11 @@ package
          var f:Number = Replay.progress();
          this.knob.x = TRACK_X + f * TRACK_W;
          this.fill.graphics.clear();
-         this.fill.graphics.beginFill(0x2E5B75);
+         this.fill.graphics.beginFill(Skin.of(0x2E5B75));
          this.fill.graphics.drawRect(TRACK_X,TRACK_Y - 2,f * TRACK_W,9);
          this.fill.graphics.endFill();
 
-         var clock:String = Replay.clock(Replay.playMs) + "/" + Replay.clock(int(Replay.end())) + "  " + String(Replay.index() + 1) + "/" + String(Replay.total());
+         var clock:String = Replay.clock(int(Replay.shown(Replay.playMs))) + "/" + Replay.clock(int(Replay.shown(Replay.end()))) + "  " + String(Replay.index() + 1) + "/" + String(Replay.total());
          if(clock != this.shownClock)
          {
             this.shownClock = clock;

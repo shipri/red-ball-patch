@@ -210,27 +210,27 @@ package
       private function drawChrome() : void
       {
          this.chrome = new Shape();
-         this.chrome.graphics.beginFill(0x0A0E12);
+         this.chrome.graphics.beginFill(Skin.of(0x0A0E12));
          this.chrome.graphics.drawRect(0,0,W,H);
          this.chrome.graphics.endFill();
-         this.chrome.graphics.beginFill(0x121A21);
+         this.chrome.graphics.beginFill(Skin.of(0x121A21));
          this.chrome.graphics.drawRect(0,0,W,BAR);
-         this.chrome.graphics.beginFill(0x0E141A);
+         this.chrome.graphics.beginFill(Skin.of(0x0E141A));
          this.chrome.graphics.drawRect(0,BAR,PAL_W,H - BAR);
          this.chrome.graphics.endFill();
-         this.chrome.graphics.beginFill(0x0E141A);
+         this.chrome.graphics.beginFill(Skin.of(0x0E141A));
          this.chrome.graphics.drawRect(0,STATUS_Y,W,H - STATUS_Y);
          this.chrome.graphics.endFill();
          addChild(this.chrome);
 
          var line:Shape = new Shape();
-         line.graphics.beginFill(0x22303C);
+         line.graphics.beginFill(Skin.of(0x22303C));
          line.graphics.drawRect(0,BAR - 1,W,1);
          line.graphics.drawRect(0,STATUS_Y,W,1);
          line.graphics.drawRect(PAL_W,BAR,1,STATUS_Y - BAR);
          addChild(line);
 
-         var title:PixLabel = new PixLabel("EDITOR",1,0xF2F6F8);
+         var title:PixLabel = new PixLabel("EDITOR",1,Skin.ink(0xF2F6F8));
          title.x = 5;
          title.y = 7;
          addChild(title);
@@ -250,13 +250,13 @@ package
          this.addButton("exit",444,3,32,14,"EXIT",0x1E2A33);
          this.addButton("ranks",480,3,42,14,"RANKS",0x24313C);
 
-         this.statusLeft = new PixLabel("",1,0xE0E6EC);
+         this.statusLeft = new PixLabel("",1,Skin.ink(0xE0E6EC));
          this.statusLeft.x = 4;
          this.statusLeft.y = STATUS_Y + 4;
          this.statusLeft.name = "statusL";
          addChild(this.statusLeft);
 
-         this.statusRight = new PixLabel("",1,0x7F8F9C,PixLabel.RIGHT);
+         this.statusRight = new PixLabel("",1,Skin.ink(0x7F8F9C),PixLabel.RIGHT);
          this.statusRight.x = W - 4;
          this.statusRight.y = STATUS_Y + 4;
          this.statusRight.name = "statusR";
@@ -273,7 +273,7 @@ package
        */
       private function buildPartPanel() : void
       {
-         this.statusHint = new PixLabel("",1,0x62808F);
+         this.statusHint = new PixLabel("",1,Skin.ink(0x62808F));
          this.statusHint.x = 4;
          this.statusHint.y = STATUS_Y + 15;
          this.statusHint.name = "statusHint";
@@ -312,12 +312,7 @@ package
          if(g != null)
          {
             g.graphics.clear();
-            g.graphics.beginFill(param3);
-            g.graphics.drawRect(0,0,s.width,CHIP_H);
-            g.graphics.endFill();
-            g.graphics.beginFill(0xFFFFFF,0.06);
-            g.graphics.drawRect(0,0,s.width,1);
-            g.graphics.endFill();
+            Skin.chip(g.graphics,s.width,CHIP_H,Skin.of(param3),3);
          }
       }
 
@@ -479,7 +474,7 @@ package
          {
             return;
          }
-         this.selShape.graphics.lineStyle(2,0x9BE86A,0.95);
+         this.selShape.graphics.lineStyle(2,Skin.of(0x9BE86A),0.95);
          this.selShape.graphics.drawRect(b.x - 1,b.y - 1,b.width + 2,b.height + 2);
       }
 
@@ -613,7 +608,7 @@ package
             if(chosen)
             {
                var box:Number = 7 / zoom;
-               this.trackShape.graphics.beginFill(0x9BE86A,0.95);
+               this.trackShape.graphics.beginFill(Skin.of(0x9BE86A),0.95);
                this.trackShape.graphics.drawRect(x0 - box / 2,y0 - box / 2,box,box);
                this.trackShape.graphics.drawRect(x1 - box / 2,y1 - box / 2,box,box);
                this.trackShape.graphics.endFill();
@@ -727,7 +722,7 @@ package
          addEventListener(MouseEvent.MOUSE_WHEEL,this.onWheel);
 
          this.maskShape.graphics.clear();
-         this.maskShape.graphics.beginFill(0x000000);
+         this.maskShape.graphics.beginFill(Skin.of(0x000000));
          this.maskShape.graphics.drawRect(this.canvasX + 1,this.canvasY,this.canvasW - 1,this.canvasH);
          this.maskShape.graphics.endFill();
       }
@@ -780,7 +775,7 @@ package
 
          this.addButton("prev",4,328,20,14,"<",0x16212A);
          this.addButton("next",PAL_W - 24,328,20,14,">",0x16212A);
-         this.pageLabel = new PixLabel("",1,0x7F8F9C,PixLabel.CENTER);
+         this.pageLabel = new PixLabel("",1,Skin.ink(0x7F8F9C),PixLabel.CENTER);
          this.pageLabel.x = PAL_W / 2;
          this.pageLabel.y = 331;
          this.palette.addChild(this.pageLabel);
@@ -813,14 +808,9 @@ package
       {
          var s:Sprite = new Sprite();
          var g:Shape = new Shape();
-         g.graphics.beginFill(param7);
-         g.graphics.drawRect(0,0,param4,param5);
-         g.graphics.endFill();
-         g.graphics.beginFill(0xFFFFFF,0.06);
-         g.graphics.drawRect(0,0,param4,1);
-         g.graphics.endFill();
+         Skin.chip(g.graphics,param4,param5,Skin.of(param7),3);
          s.addChild(g);
-         var l:PixLabel = new PixLabel(param6,1,0xE8EEF2,PixLabel.CENTER);
+         var l:PixLabel = new PixLabel(param6,1,Skin.ink(0xE8EEF2),PixLabel.CENTER);
          l.x = Math.round(param4 / 2);
          l.y = Math.round((param5 - 7) / 2);
          l.name = "label";
@@ -1116,10 +1106,10 @@ package
          if(param1 == this.selectedRow())
          {
             var box:Shape = new Shape();
-            box.graphics.beginFill(0x1E88E5,0.18);
+            box.graphics.beginFill(Skin.of(0x1E88E5),0.18);
             box.graphics.drawRect(2,param2,PAL_W - 4,ROW_H);
             box.graphics.endFill();
-            box.graphics.beginFill(0x4FC3F7);
+            box.graphics.beginFill(Skin.of(0x4FC3F7));
             box.graphics.drawRect(2,param2,2,ROW_H);
             box.graphics.endFill();
             row.addChildAt(box,0);
@@ -1710,7 +1700,7 @@ package
             var b:Rectangle = this.boundsIn(this.visibleBounds(this.hovered),this.hovered);
             if(b != null)
             {
-               this.hover.graphics.lineStyle(1,0x4FC3F7,0.9);
+               this.hover.graphics.lineStyle(1,Skin.of(0x4FC3F7),0.9);
                this.hover.graphics.drawRect(b.x - 0.5,b.y - 0.5,b.width + 1,b.height + 1);
             }
          }
@@ -2003,26 +1993,26 @@ package
          this.modalIsInput = param4;
          this.modal = new Sprite();
          var shade:Shape = new Shape();
-         shade.graphics.beginFill(0x000000,0.8);
+         shade.graphics.beginFill(Skin.of(0x000000),0.8);
          shade.graphics.drawRect(0,0,W,H);
          shade.graphics.endFill();
          this.modal.addChild(shade);
 
          var panel:Shape = new Shape();
-         panel.graphics.beginFill(0x121A21);
+         panel.graphics.beginFill(Skin.of(0x121A21));
          panel.graphics.drawRect(24,80,W - 48,240);
          panel.graphics.endFill();
-         panel.graphics.beginFill(0x2E4453);
+         panel.graphics.beginFill(Skin.of(0x2E4453));
          panel.graphics.drawRect(24,80,W - 48,2);
          panel.graphics.endFill();
          this.modal.addChild(panel);
 
-         var title:PixLabel = new PixLabel(param1,1,0xF2F6F8);
+         var title:PixLabel = new PixLabel(param1,1,Skin.ink(0xF2F6F8));
          title.x = 34;
          title.y = 92;
          this.modal.addChild(title);
 
-         var hint:PixLabel = new PixLabel(param2,1,0x7F8F9C);
+         var hint:PixLabel = new PixLabel(param2,1,Skin.ink(0x7F8F9C));
          hint.x = 34;
          hint.y = 104;
          this.modal.addChild(hint);
@@ -2056,7 +2046,7 @@ package
          this.modal.addChild(tf);
          this.modalCode = tf;
 
-         this.modalNote = new PixLabel("",1,0xFFC24A);
+         this.modalNote = new PixLabel("",1,Skin.ink(0xFFC24A));
          this.modalNote.x = 34;
          this.modalNote.y = 236;
          this.modal.addChild(this.modalNote);
@@ -2486,7 +2476,7 @@ package
          this.canvasX = open ? PAL_W + 2 : 2;
          this.canvasW = W - this.canvasX - 2;
          this.maskShape.graphics.clear();
-         this.maskShape.graphics.beginFill(0x000000);
+         this.maskShape.graphics.beginFill(Skin.of(0x000000));
          this.maskShape.graphics.drawRect(this.canvasX,this.canvasY,this.canvasW,this.canvasH);
          this.maskShape.graphics.endFill();
          this.updateCamera();

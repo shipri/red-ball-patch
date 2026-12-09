@@ -1,15 +1,27 @@
 package
 {
-   import flash.display.Shape;
    import flash.display.Sprite;
+   import flash.text.TextField;
+   import flash.text.TextFormat;
 
    /**
-    * Pixel text, as a display object: PixelText's rectangles in a shape the
-    * label owns, so a label can be re-lettered without being rebuilt.
+    * A line of text, as a display object the rest of the game can place.
+    *
+    * It is lettered in **Kronika**, the hand-drawn face the game itself is
+    * written in -- the one on "Select level" and the pause menu -- so the
+    * editor, the board and the replay bar read as part of the game rather than
+    * as a tool bolted onto it.  `pixelScale` still means the same thing it
+    * always did (1 for a caption, 2 for a heading), it just now picks a point
+    * size instead of a block size.
+    *
+    * The text is laid out the way the old block lettering was: `x` is the left
+    * edge, the centre or the right edge of the line, depending on the
+    * alignment it was made with, so call sites place a label by its position
+    * and not by its length.
     */
    public class PixLabel extends Sprite
    {
-      private var shape:Shape;
+      private var field:TextField;
       private var label:String;
       private var pixelScale:Number;
       private var colour:uint;
@@ -19,16 +31,25 @@ package
       public static const CENTER:int = 1;
       public static const RIGHT:int = 2;
 
-      public function PixLabel(param1:String = "", param2:Number = 1, param3:uint = 0xFFFFFF, param4:int = 0)
+      /** Point size of a caption: the game writes its hints at about this. */
+      public static const CAPTION:int = 9;
+
+      public function PixLabel(param1:String = "", param2:Number = 1, param3:uint = 0x241F1B, param4:int = 0)
       {
          super();
-         this.shape = new Shape();
-         addChild(this.shape);
-         this.label = param1;
-         this.pixelScale = param2;
+         this.label = param1 == null ? "" : param1;
+         this.pixelScale = param2 <= 0 ? 1 : param2;
          this.colour = param3;
          this.align = param4;
-         this.redraw();
+         this.field = new TextField();
+         this.field.embedFonts = true;
+         this.field.selectable = false;
+         this.field.mouseEnabled = false;
+         this.field.multiline = false;
+         this.field.wordWrap = false;
+         this.field.autoSize = "left";
+         this.reletter();
+         addChild(this.field);
       }
 
       public function get text() : String
@@ -39,39 +60,66 @@ package
       public function set text(param1:String) : void
       {
          this.label = param1 == null ? "" : param1;
-         this.redraw();
+         this.reletter();
       }
 
       public function set colourOf(param1:uint) : void
       {
+         if(param1 == this.colour)
+         {
+            return;
+         }
          this.colour = param1;
-         this.redraw();
+         this.reletter();
       }
 
       /** Left edge, centre or right edge of the text, in this label's own x. */
       public function set alignTo(param1:int) : void
       {
          this.align = param1;
-         this.redraw();
+         this.place();
       }
 
-      private function redraw() : void
+      /** The face the game uses, at the size a caption wants. */
+      public function format() : TextFormat
       {
-         this.shape.graphics.clear();
-         PixelText.draw(this.shape.graphics,this.label,0,0,this.pixelScale,this.colour);
-         var w:Number = PixelText.measure(this.label,this.pixelScale);
+         var t:TextFormat = new TextFormat();
+         t.font = "Kronika";
+         t.size = Math.round(CAPTION * this.pixelScale);
+         t.color = this.colour;
+         return t;
+      }
+
+      private function reletter() : void
+      {
+         // a field only takes its look from the format it is set with, so the
+         // text is written again each time the look changes
+         this.field.text = "";
+         this.field.defaultTextFormat = this.format();
+         this.field.text = this.label;
+         this.place();
+      }
+
+      private function place() : void
+      {
+         var w:Number = this.field.textWidth;
+         if(isNaN(w) || w <= 0)
+         {
+            w = PixelText.measure(this.label,this.pixelScale);
+         }
          if(this.align == CENTER)
          {
-            this.shape.x = -w / 2;
+            this.field.x = Math.round(-w / 2);
          }
          else if(this.align == RIGHT)
          {
-            this.shape.x = -w;
+            this.field.x = Math.round(-w);
          }
          else
          {
-            this.shape.x = 0;
+            this.field.x = 0;
          }
+         this.field.y = 0;
       }
    }
 }

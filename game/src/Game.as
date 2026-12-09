@@ -154,20 +154,20 @@ package
          }
          var s:Sprite = new Sprite();
          var g:Shape = new Shape();
-         g.graphics.beginFill(0x0E1A22);
+         g.graphics.beginFill(Skin.of(0x0E1A22));
          g.graphics.drawRect(0,0,160,26);
          g.graphics.endFill();
-         g.graphics.beginFill(0x2E4453);
+         g.graphics.beginFill(Skin.of(0x2E4453));
          g.graphics.drawRect(0,0,160,1);
          g.graphics.drawRect(0,25,160,1);
          g.graphics.drawRect(0,0,1,26);
          g.graphics.drawRect(159,0,1,26);
          g.graphics.endFill();
-         g.graphics.beginFill(0x4FC3F7);
+         g.graphics.beginFill(Skin.of(0x4FC3F7));
          g.graphics.drawRect(0,0,3,26);
          g.graphics.endFill();
          s.addChild(g);
-         var l:PixLabel = new PixLabel("BACK TO EDITOR",1,0xE8EEF2,PixLabel.CENTER);
+         var l:PixLabel = new PixLabel("BACK TO EDITOR",1,Skin.ink(0xE8EEF2),PixLabel.CENTER);
          l.x = 82;
          l.y = 10;
          s.addChild(l);
@@ -184,20 +184,20 @@ package
          // and the board, a keypress or a click away from any run
          var b:Sprite = new Sprite();
          var bg:Shape = new Shape();
-         bg.graphics.beginFill(0x0E1A22);
+         bg.graphics.beginFill(Skin.of(0x0E1A22));
          bg.graphics.drawRect(0,0,160,26);
          bg.graphics.endFill();
-         bg.graphics.beginFill(0x2E4453);
+         bg.graphics.beginFill(Skin.of(0x2E4453));
          bg.graphics.drawRect(0,0,160,1);
          bg.graphics.drawRect(0,25,160,1);
          bg.graphics.drawRect(0,0,1,26);
          bg.graphics.drawRect(159,0,1,26);
          bg.graphics.endFill();
-         bg.graphics.beginFill(0x9BE86A);
+         bg.graphics.beginFill(Skin.of(0x9BE86A));
          bg.graphics.drawRect(0,0,3,26);
          bg.graphics.endFill();
          b.addChild(bg);
-         var bl:PixLabel = new PixLabel("LEADERBOARD  L",1,0xE8EEF2,PixLabel.CENTER);
+         var bl:PixLabel = new PixLabel("LEADERBOARD  L",1,Skin.ink(0xE8EEF2),PixLabel.CENTER);
          bl.x = 82;
          bl.y = 10;
          b.addChild(bl);
@@ -219,21 +219,21 @@ package
       public function notice(param1:String, param2:uint = 0xE8EEF2) : void
       {
          this.clearNotice();
+         // a strip of paper across the foot of the level, ruled in ink along
+         // its top edge and lettered the way the game letters everything
          var strip:Shape = new Shape();
-         strip.graphics.beginFill(0x000000,0.74);
-         strip.graphics.drawRect(0,368,550,32);
-         strip.graphics.endFill();
-         strip.graphics.beginFill(param2);
-         strip.graphics.drawRect(0,368,550,1);
+         strip.graphics.lineStyle(3,Skin.INK,1);
+         strip.graphics.beginFill(Skin.PAPER,1);
+         strip.graphics.drawRect(-2,378,554,32);
          strip.graphics.endFill();
          this.noticeStrip = strip;
          addChild(strip);
 
-         var text:String = PixelText.fit(String(param1).toUpperCase(),530,1);
-         var label:PixLabel = new PixLabel(text,1,param2);
+         var text:String = PixelText.fit(String(param1).toUpperCase(),520,1);
+         var label:PixLabel = new PixLabel(text,1,Skin.ink(param2),PixLabel.CENTER);
          label.name = "noticeLabel";
-         label.x = Math.round((550 - PixelText.measure(text,1)) / 2);
-         label.y = 381;
+         label.x = 275;
+         label.y = 385;
          this.noticeLabel = label;
          addChild(label);
 

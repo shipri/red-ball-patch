@@ -44,6 +44,16 @@ package
       public static var parts:int = 0;
       public static var slots:Array = [];
 
+      /**
+       * One frame of the game, in milliseconds.  The level steps its world a
+       * fixed 1/30 of a second per frame whatever the machine is doing, so a
+       * run is recorded and played back against *that* clock rather than the
+       * wall clock: a run then moves at exactly the speed the player's ball
+       * moves at, on a fast machine and a slow one alike, because both are
+       * stepping one physics frame per frame.
+       */
+      public static const FRAME_MS:Number = 1000 / 30;
+
       /** How far apart samples are, both recorded and played. */
       public static var stepMs:int = STEP_MS;
 
@@ -56,8 +66,8 @@ package
       /** The level it was run on, so it can be rebuilt from the run itself. */
       public static var code:String = "";
 
-      /** Milliseconds since the last sample was taken. */
-      private static var since:int = 0;
+      /** Milliseconds of the level's own clock since the last sample. */
+      private static var since:Number = 0;
 
       /** The run being watched, flat, and where the transport is. */
       public static var watching:Array = [];
@@ -71,6 +81,9 @@ package
       public static var playMs:Number = 0;
       public static var playing:Boolean = false;
 
+      /** The run's own wall-clock length, so the bar can read in real seconds. */
+      public static var watchWall:int = 0;
+
       /** Whose run it is, for the label. */
       public static var watchingName:String = "";
       public static var watchingTime:int = 0;
@@ -78,7 +91,7 @@ package
       /** Runs being watched beside it -- or raced against -- as balls. */
       public static var ghosts:Array = [];
       public static var racing:Boolean = false;
-      public static var raceMs:int = 0;
+      public static var raceMs:Number = 0;
 
       /** The colours ghosts are drawn in, in the order they are added. */
       private static const COLOURS:Array = [0xFF7B72,0x7FD4FF,0xFFC24A,0x9BE86A,0xC79BFF,0x8CE1D7];
@@ -91,7 +104,9 @@ package
          code = param2 == null ? "" : String(param2);
          stepMs = STEP_MS;
          runMs = 0;
-         since = 0;
+         // the first frame of the run is its first sample, so sample n sits at
+         // n steps into the run and a raced run starts where the player does
+         since = stepMs;
          samples = [];
       }
 
@@ -107,7 +122,7 @@ package
             param2 = 0;
          }
          runMs += param2;
-         since += param2;
+         since += FRAME_MS;
          if(since < stepMs)
          {
             return false;
@@ -508,6 +523,7 @@ package
          stepMs = param4 >= 10 && param4 <= 1000 ? param4 : (watchStep >= 10 && watchStep <= 1000 ? watchStep : STEP_MS);
          watchingName = param2 == null ? "" : String(param2);
          watchingTime = param3;
+         watchWall = param3 > 0 ? param3 : 0;
          if(watchWidth < 2)
          {
             watchWidth = 2;
@@ -606,6 +622,21 @@ package
          return n < 1 ? 0 : (n - 1) * stepMs;
       }
 
+      /**
+       * The transport's place as the run's own wall clock reads it: the
+       * timeline is kept in the level's frames, and a run that was filed at
+       * 0:12.300 reads 0:12.300 here too, whatever the machine's frame rate.
+       */
+      public static function shown(param1:Number) : Number
+      {
+         var e:Number = end();
+         if(watchWall <= 0 || e <= 0)
+         {
+            return param1;
+         }
+         return param1 * watchWall / e;
+      }
+
       /** How far through the run the transport is: 0 to 1. */
       public static function progress() : Number
       {
@@ -613,14 +644,14 @@ package
          return e <= 0 ? 0 : playMs / e;
       }
 
-      /** Let the transport run (or stop it) for `delta` milliseconds. */
+      /** Let the transport run one frame of the level's clock. */
       public static function advance(param1:int) : void
       {
          if(!isWatching() || !playing)
          {
             return;
          }
-         playMs += param1 < 0 ? 0 : param1;
+         playMs += FRAME_MS;
          if(playMs >= end())
          {
             playMs = end();
@@ -841,7 +872,7 @@ package
             return;
          }
          var last:int = (int(e.samples.length / int(e.width)) - 1) * int(e.step);
-         raceMs += param1;
+         raceMs += FRAME_MS;
          if(raceMs > last)
          {
             raceMs = last < 0 ? 0 : last;
