@@ -86,15 +86,10 @@ package
             ExternalInterface.addCallback("rbReady",ready);
             ExternalInterface.addCallback("rbRemote",remote);
             Diag.note("bridge: installed");
-            try
-            {
-               // the page may be listening already; if it is not, this is a
-               // call nobody answers and nothing happens
-               ExternalInterface.call("rbGameReady",info());
-            }
-            catch(inner:Error)
-            {
-            }
+            // No call out to the page from here.  A page that answers while
+            // this is still running calls straight back into a player that is
+            // in the middle of starting up, and what that does is hang.  The
+            // page asks (`rbInfo`) on a timer of its own instead.
          }
          catch(e:Error)
          {
@@ -340,7 +335,7 @@ package
          }
          var bmp:BitmapData = artOf(String(list[i]));
          var at:Rectangle = origins[String(list[i])] as Rectangle;
-         return picture(String(list[i]),bmp,at == null ? 0 : at.x - 1,at == null ? 0 : at.y - 1);
+         return picture(String(list[i]),bmp,at == null ? 0 : at.x - 1,at == null ? 0 : at.y - 1,128);
       }
 
       /** The blocks the editor can place, with their names and their sizes. */
@@ -399,7 +394,7 @@ package
          {
             return fail("that block has no picture");
          }
-         return picture(String(def.n),bmp,originX,originY);
+         return picture(String(def.n),bmp,originX,originY,64);
       }
 
       /** A level from the page, as the game's own map code. */
@@ -771,11 +766,26 @@ package
       // ---- talk ---------------------------------------------------------------
 
       /** `{ ok, name, w, h, data }`, or a failure the page can show. */
-      private static function picture(param1:String, param2:BitmapData, param3:Number = 0, param4:Number = 0) : String
+      private static function picture(param1:String, param2:BitmapData, param3:Number = 0, param4:Number = 0, param5:Number = 96) : String
       {
          if(param2 == null)
          {
             return fail("no picture for " + param1);
+         }
+         // a picture goes to the page as raw pixels, four bytes each, base64
+         // on top: a block drawn at its full size is a quarter of a megabyte,
+         // and a palette of them is tens of megabytes of text.  Draw it small
+         // here, once, where it is a matrix multiply.
+         if(param5 > 0 && (param2.width > param5 || param2.height > param5))
+         {
+            var fit:Number = Math.min(param5 / param2.width,param5 / param2.height);
+            var small:BitmapData = new BitmapData(Math.max(1,Math.round(param2.width * fit)),Math.max(1,Math.round(param2.height * fit)),true,0);
+            var zoom:Matrix = new Matrix();
+            zoom.scale(fit,fit);
+            small.draw(param2,zoom,null,null,null,true);
+            param3 *= fit;
+            param4 *= fit;
+            param2 = small;
          }
          var bytes:ByteArray = null;
          try

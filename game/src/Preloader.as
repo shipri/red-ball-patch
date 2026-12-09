@@ -103,11 +103,31 @@ package
       public function Preloader()
       {
          super();
-         Skin.applyTheme(Settings.theme());
-         Level.m_iterations = Settings.iterations();
+         // The diary first, so anything that goes wrong after this line can
+         // still be read with CTRL+ALT+D.  A constructor that throws before
+         // the diary exists is a game that sits on its first frame with
+         // nothing to show for it.
          Diag.init(this);
-         WebBridge.install();
-         ClockDisp.getInstance();
+         Diag.note("preloader: up");
+         // nothing after this may be allowed to stop the constructor: a
+         // blocked SharedObject or a player without a clock is a screen that
+         // is not themed, not a game that never leaves its first frame
+         try
+         {
+            Skin.applyTheme(Settings.theme());
+         }
+         catch(eTheme:Error)
+         {
+            Diag.fail("theme",eTheme);
+         }
+         try
+         {
+            ClockDisp.getInstance();
+         }
+         catch(eClock:Error)
+         {
+            Diag.fail("clock",eClock);
+         }
          try
          {
             addFrameScript(0,frame1,1,frame2,2,frame3,3,frame4,4,frame5);
@@ -299,6 +319,17 @@ package
          _mochiads_game_id = "8836e503bdb21d70";
          stage.quality = StageQuality.HIGH;
          stage.scaleMode = StageScaleMode.SHOW_ALL;
+         // The bridge goes up here, never in the constructor.  It talks to a
+         // page, a page answers, and an answer arriving while the preloader is
+         // still being built re-enters a player that is not ready for it.
+         try
+         {
+            WebBridge.install();
+         }
+         catch(eBridge:Error)
+         {
+            Diag.fail("bridge/install",eBridge);
+         }
          gotoAndStop(3);
       }
       
@@ -829,7 +860,7 @@ package
          if(id == "physAccurate" || id == "physBalanced" || id == "physFast")
          {
             Settings.setPhysics(id == "physFast" ? Settings.FAST : id == "physBalanced" ? Settings.BALANCED : Settings.ACCURATE);
-            Level.m_iterations = Settings.iterations();
+            Level.refreshIterations();
             this.removeChild(box);
             this.openNameBox();
             return;

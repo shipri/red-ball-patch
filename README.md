@@ -302,6 +302,17 @@ If the SWF is run on its own -- a projector, or a page that does not allow
 script access -- `ExternalInterface` is not there, `WebBridge.install` writes
 one line to Diag and the rest of the game does not know it exists.
 
+**Two things that will freeze a Flash game, both of which this patch used to
+do and no longer does.** The bridge is put up in the preloader's *frame*
+script, never in its constructor: a page answering a call from a constructor
+re-enters the player while it is still being built. And the page never knocks
+before the film says `PercentLoaded() == 100`: `CallFunction` runs ActionScript
+on the player's own thread, so a question arriving during frame 1 is the same
+re-entry from the other side. Between them they are what "stuck on frame 1
+with no logs" looks like. The constructor now also starts with `Diag.init`, so
+when something does go wrong the diary exists to say what -- **CTRL+ALT+D**
+in the game shows it.
+
 ## The engine setting, and heavy levels
 
 Box2D settles every contact by iterating, and a level of a thousand blocks has

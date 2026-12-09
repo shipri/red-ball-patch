@@ -426,6 +426,35 @@
     return s;
   }
 
+  /**
+   * Whether the film has finished loading.
+   *
+   * This matters more than it looks: `CallFunction` runs ActionScript on the
+   * player's own thread, so asking a game a question while it is still on its
+   * first frame re-enters it in the middle of its own start-up -- and what
+   * that does, in the ActiveX control, is freeze the film on that frame.
+   * `PercentLoaded` is a property of the control, not a call into the SWF, so
+   * asking that is safe; asking anything else is only safe once it says 100.
+   */
+  function filmReady() {
+    var el = findControl();
+    if (!el) return false;
+    var pct = -1;
+    try {
+      if (typeof el.PercentLoaded === "function") pct = el.PercentLoaded();
+    } catch (e) {
+      pct = -1;
+    }
+    if (pct === 100) return true;
+    if (pct < 0) {
+      // a player with no PercentLoaded: give it a moment, then assume it is up
+      return (new Date().getTime() - appearedAt) > 2500;
+    }
+    return false;
+  }
+
+  var appearedAt = 0;
+
   var Game = {
     call: function (name, args) {
       if (!control) throw new Error("no Flash control");
@@ -448,9 +477,14 @@
 
   /** The game calls this when its callbacks are in place. */
   window.rbGameReady = function (json) {
-    var info = null;
-    try { info = JSON.parse(json); } catch (e) { info = null; }
-    onReady(info);
+    // answered on the next tick, never inside the game's own call: a page
+    // that calls back into Flash while Flash is calling it re-enters a player
+    // that is still starting, and that is how a game hangs on frame 1
+    setTimeout(function () {
+      var info = null;
+      try { info = JSON.parse(json); } catch (e) { info = null; }
+      onReady(info);
+    }, 0);
   };
 
   /** The game asks for its editor: bring the tab forward, do not open a tab. */
@@ -495,6 +529,14 @@
   function probe() {
     if (gameReady) return;
     control = findControl();
+    if (control && !appearedAt) appearedAt = new Date().getTime();
+    if (control && !filmReady()) {
+      // it is there, it is just not finished: do not knock yet
+      describeSwf();
+      setStatus("the game is loading…", "busy");
+      setTimeout(probe, 600);
+      return;
+    }
     if (!control) {
       if (attempt === 0) {
         setStatus("waiting for the Flash control to appear…", "busy");
@@ -524,19 +566,34 @@
       document.getElementById("swfPath").value = url;
       mountSwf(url);
       setStatus("loading " + url + " …", "busy");
-      var waited = 0;
+      // three different waits: for a control at all, for the film to finish
+      // loading, and for the game to answer once it has
+      var missing = 0, loading = 0, silent = 0;
+      appearedAt = 0;
       var watch = function () {
         if (gameReady) return;
         control = findControl();
-        if (control) {
+        if (control && !appearedAt) appearedAt = new Date().getTime();
+        var ready = control ? filmReady() : false;
+        if (!control) {
+          missing += 500;
+        } else if (!ready) {
+          loading += 500;
+          describeSwf();
+          setStatus("the game is loading… (" + Math.round(loading / 1000) + "s)", "busy");
+        } else {
+          silent += 500;
           try {
             var info = Game.call("rbInfo", []);
             if (info && info.ok) { onReady(info); return; }
           } catch (e) { /* still waking up */ }
         }
-        waited += 500;
-        if (waited < 6000) { setTimeout(watch, 500); return; }
-        note("no answer from " + url + " (control: " + (findControl() ? "yes" : "no") + ")");
+        if (missing < 6000 && loading < 40000 && silent < 8000) {
+          setTimeout(watch, 500);
+          return;
+        }
+        note("no answer from " + url + " (control: " + (control ? "yes" : "no") +
+          ", film ready: " + ready + ", missing " + missing + "ms, loading " + loading + "ms, silent " + silent + "ms)");
         nextCandidate();
       };
       setTimeout(watch, 500);
@@ -762,16 +819,34 @@
       sz.textContent = Math.round(b.w) + "×" + Math.round(b.h);
       row.appendChild(sz);
       row.onclick = (function (k) { return function () { pickBlock(k); }; })(b.k);
+      row.setAttribute("data-done", "0");
+      row._canvas = cv;
       holderEl.appendChild(row);
-      queueIcon(b.k, cv);
     }
     applyFilter();
     draw();
     note("blocks: " + list.length);
+    wantIcons();
   }
 
   var queue = [];
   var draining = false;
+
+  /** Ask for the pictures of the rows that are actually on screen. */
+  function wantIcons() {
+    var box = document.getElementById("blocks");
+    var top = box.scrollTop, bottom = top + (box.clientHeight || 600);
+    var rows = box.getElementsByTagName("div");
+    for (var i = 0; i < rows.length; i++) {
+      var row = rows[i];
+      if (row.className.indexOf("block") !== 0) continue;
+      if (row.getAttribute("data-done") === "1") continue;
+      var at = row.offsetTop;
+      if (at + 30 < top || at > bottom + 80) continue;
+      row.setAttribute("data-done", "1");
+      queueIcon(Number(row.getAttribute("data-k")), row._canvas);
+    }
+  }
 
   function queueIcon(k, canvas) {
     queue.push({ k: k, canvas: canvas });
@@ -834,6 +909,7 @@
       var name = rows[i].getAttribute("data-name") || "";
       rows[i].style.display = (!q || name.indexOf(q) >= 0) ? "" : "none";
     }
+    wantIcons();
   }
 
   /* ---- the canvas ---- */
@@ -899,11 +975,16 @@
       ctx.save();
       ctx.translate(at[0], at[1]);
       ctx.rotate(it.rot * Math.PI / 180);
-      if (icon && icon.img) {
-        ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(icon.img, icon.bx * z, icon.by * z, icon.img.width * z, icon.img.height * z);
+      var def = blockDef(it.k);
+      if (icon && icon.img && def) {
+        // the icon arrives small (the game draws it at 64 pixels); the block's
+        // real size comes from the catalogue, so the picture is stretched to
+        // that and its own origin is stretched with it
+        var sx = (def.w || icon.w) / icon.w;
+        var sy = (def.h || icon.h) / icon.h;
+        ctx.imageSmoothingEnabled = true;
+        ctx.drawImage(icon.img, icon.bx * sx * z, icon.by * sy * z, def.w * z, def.h * z);
       } else {
-        var def = blockDef(it.k);
         var bw = (def ? def.w : 40) * z, bh = (def ? def.h : 20) * z;
         ctx.fillStyle = "#fdfaf1";
         ctx.strokeStyle = "#241f1b";
@@ -952,8 +1033,8 @@
       var it = state.layout[i];
       var icon = state.icons[it.k];
       var def = blockDef(it.k);
-      var halfW = (icon ? icon.w : (def ? def.w : 40)) / 2 + 4;
-      var halfH = (icon ? icon.h : (def ? def.h : 20)) / 2 + 4;
+      var halfW = (def ? def.w : (icon ? icon.w : 40)) / 2 + 4;
+      var halfH = (def ? def.h : (icon ? icon.h : 20)) / 2 + 4;
       if (Math.abs(wx - it.x) <= halfW && Math.abs(wy - it.y) <= halfH) return it;
     }
     return null;
@@ -1181,6 +1262,7 @@
     state.layout = [];
     draw(); saveLocal();
   };
+  document.getElementById("blocks").onscroll = wantIcons;
   document.getElementById("find").onkeyup = applyFilter;
   document.getElementById("find").oninput = applyFilter;
 

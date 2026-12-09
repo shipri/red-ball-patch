@@ -34,6 +34,23 @@ package Levels
       /** Solver iterations a step; Settings.physics() decides how many. */
       public static var m_iterations:int = 10;
       
+      /** Whether SETTINGS -> ENGINE has been read into the line above. */
+      private static var iterationsReady:Boolean = false;
+      
+      /** Read the engine setting into `m_iterations`, now. */
+      public static function refreshIterations() : void
+      {
+         iterationsReady = true;
+         try
+         {
+            m_iterations = Settings.iterations();
+         }
+         catch(e:Error)
+         {
+            m_iterations = 10;
+         }
+      }
+      
       public static const defaultRestitution:Number = 0.2;
       
       public static const m_timeStep:Number = 0.03333333333333333;
@@ -520,6 +537,13 @@ package Levels
       
       public function Update(param1:Event) : void
       {
+         // The physics setting is read here, on the first frame of a level,
+         // and never from the preloader's constructor: touching this class
+         // that early is how a game ends up sitting on its first frame.
+         if(!iterationsReady)
+         {
+            refreshIterations();
+         }
          var _loc8_:int = 0;
          var _loc9_:* = undefined;
          this.m_sprite.graphics.clear();
