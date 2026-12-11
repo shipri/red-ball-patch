@@ -277,7 +277,7 @@
 </main>
 
 <div id="gameWrap" class="collapsed">
-  <div id="gameBar"><span>the game</span><b id="gameState">loading…</b>
+  <div id="gameBar"><span id="barTitle">the game</span><b id="gameState">loading…</b>
     <button id="backBtn" class="tbtn" type="button">BACK TO EDITOR</button></div>
   <div id="swfBox"><!-- the SWF is written here as real markup by mountSwf(); IE only
        instantiates the ActiveX control from markup, never from createElement --></div>
@@ -414,8 +414,22 @@ if (window.RufflePlayer) {
    * script and leaves a dead film and a black box.  In a Flash control the
    * LocalConnection is the whole point (it is how a playtest reaches the game
    * window that is already open), so that host keeps it. */
+  var PAGE_VERSION = "v1.8.2";
+
   var FLASHVARS_RUFFLE = "bridge=1&remote=0";
   var FLASHVARS_FLASH = "bridge=1";
+
+  /**
+   * The film says when it is ready.
+   *
+   * `Diag.note` in the game also writes its line to the player's console, which
+   * Ruffle hands to `traceObserver`.  So the page does not have to guess, and
+   * -- more to the point -- it does not have to poke a player whose callbacks
+   * are not up yet: Ruffle 0.8 answers a call to a name it has not seen with a
+   * TypeError from inside its own promise, which looks like a crash and is not
+   * one.  `bridge: installed` is the word being waited for.
+   */
+  var filmAnnounced = false;
 
   var ruff = null;
   var ruffHandle = null;
@@ -433,6 +447,7 @@ if (window.RufflePlayer) {
 
   function mountSwf(url) {
     currentUrl = url;
+    filmAnnounced = false;
     control = null;
     ruff = null;
     ruffHandle = null;
@@ -448,6 +463,20 @@ if (window.RufflePlayer) {
         // the bridge is only switched on for a page that implements it, and the
         // attribute is where a Ruffle player reads its flashvars from
         player.setAttribute("flashvars", FLASHVARS_RUFFLE);
+        try {
+          ruffHandle = player.ruffle();
+          ruffHandle.traceObserver = function (msg) {
+            var text = typeof msg === "string" ? msg : (msg && msg.message ? String(msg.message) : "");
+            if (!text) return;
+            if (text.indexOf("bridge: installed") >= 0 || text.indexOf("bridge: no page asked") >= 0) {
+              filmAnnounced = true;
+            } else if (text.indexOf("!!") >= 0 || text.indexOf("bridge:") >= 0) {
+              note("film " + text);
+            }
+          };
+        } catch (e) {
+          note("trace observer: " + e.message);
+        }
         swfBox.appendChild(player);
         ruff = player;
         ruffHandle = player.ruffle();
@@ -694,9 +723,23 @@ if (window.RufflePlayer) {
       setTimeout(probe, 600);
       return;
     }
+    var waited = new Date().getTime() - appearedAt;
+    if (ruff && !filmAnnounced && waited < 8000) {
+      // hold off: a call to a callback that is not registered yet is a
+      // TypeError inside Ruffle's own promise, and it looks like the end of
+      // the world in the console
+      setStatus("the film is starting… (" + Math.round(waited / 1000) + "s)", "busy");
+      setTimeout(probe, 400);
+      return;
+    }
+    if (waited > 60000) {
+      giveUp();
+      return;
+    }
     Game.ask("rbInfo", [], function (info) {
       if (info && info.ok) { onReady(info); return; }
       describeSwf();
+      setStatus("the film is up but has not answered yet (" + Math.round(waited / 1000) + "s)", "busy");
       setTimeout(probe, 700);
     });
   }
@@ -736,9 +779,16 @@ if (window.RufflePlayer) {
           setStatus("the game is loading… (" + Math.round(loading / 1000) + "s)", "busy");
         } else {
           silent += 500;
-          Game.ask("rbInfo", [], function (info) {
-            if (info && info.ok) onReady(info);
-          });
+          // the same rule as probe(): do not poke a Ruffle player before the
+          // film has said its callbacks are up
+          var sinceStart = new Date().getTime() - appearedAt;
+          if (ruff && !filmAnnounced && sinceStart < 8000) {
+            setStatus("the film is starting… (" + Math.round(sinceStart / 1000) + "s)", "busy");
+          } else {
+            Game.ask("rbInfo", [], function (info) {
+              if (info && info.ok) onReady(info);
+            });
+          }
         }
         if (missing < 1500 && loading < 40000 && silent < 8000) {
           setTimeout(watch, 500);
@@ -1445,6 +1495,9 @@ if (window.RufflePlayer) {
     }
     return { layout: out, start: state.start, goal: state.goal };
   }
+
+  document.getElementById("barTitle").textContent = "the game · " + PAGE_VERSION;
+  window.setTimeout(function () { note("page " + PAGE_VERSION); }, 0);
 
   document.getElementById("backBtn").onclick = function (ev) {
     if (ev && ev.stopPropagation) ev.stopPropagation();
