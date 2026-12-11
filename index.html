@@ -469,6 +469,7 @@
       </div>
       <button class="tbtn" id="libReadBtn" type="button">READ IT AGAIN</button>
       <button class="tbtn" id="libClearBtn" type="button">CLEAR IT</button>
+      <button class="tbtn" id="filmResetBtn" type="button">RESET THE GAME</button>
     </div>
 
     <div style="border:2px solid var(--ink);border-radius:10px;background:var(--panel);padding:12px 14px;margin:14px 0;display:flex;gap:14px;align-items:center;flex-wrap:wrap">
@@ -620,7 +621,7 @@
 
 <div id="filmLog"></div>
 
-<div id="verBadge">Red Ball editor <b id="verText">v1.9.19</b> · <span id="verFilm">no film yet</span></div>
+<div id="verBadge">Red Ball editor <b id="verText">v1.9.20</b> · <span id="verFilm">no film yet</span></div>
 
 <div id="gameWrap">
   <div id="gameBar"><span id="barTitle">the game</span><b id="gameState">loading…</b>
@@ -819,7 +820,7 @@ window.RufflePlayer = window.RufflePlayer || {};
    * script and leaves a dead film and a black box.  In a Flash control the
    * LocalConnection is the whole point (it is how a playtest reaches the game
    * window that is already open), so that host keeps it. */
-  var PAGE_VERSION = "v1.9.19";
+  var PAGE_VERSION = "v1.9.20";
 
   /* Bumped only when the film's own library changes.  The kept library is keyed
      on this, not on the page version, so a page fix does not cost the visitor
@@ -1319,18 +1320,13 @@ window.RufflePlayer = window.RufflePlayer || {};
     expand(false);
     try { Game.ask("rbStopRun", [], function () {}); } catch (eStop) {}
     paintSettings();
-    if (settings.preload && gameReady && ruff) {
-      try { if (typeof ruff.pause === "function") ruff.pause(); } catch (ePause) {}
-      gameState.textContent = "loaded, waiting";
-      setStatus("the playtest is closed — the game stays loaded for the next one", "ok");
-      hint.textContent = "everything you drew is saved; PLAYTEST IN GAME opens instantly now";
-      draw();
-      return;
-    }
-    destroyFilm();
-    setStatus("back in the editor", "ok");
-    hint.textContent = "everything you drew is saved; press PLAYTEST IN GAME to run it again";
+    // a player left paused behind the editor still holds its wasm memory, its
+    // world and its frame loop, and the next run builds on top of it
+    hardResetFilm();
+    setStatus("back in the editor — the game was closed", "ok");
+    hint.textContent = "everything you drew is saved; PLAYTEST IN GAME starts a fresh game";
     draw();
+    return;
   }
 
   /** Ruffle only hears keys when it is focused, and it takes focus late. */
@@ -1350,12 +1346,24 @@ window.RufflePlayer = window.RufflePlayer || {};
    * behind is a playtest that gets slower than the one before it.
    */
   function hardResetFilm() {
+    // the handle we hold is the one that matters: destroying it is what stops
+    // the wasm instance.  Taking the element out of the document without
+    // destroying it leaves a film running with nothing drawing it, and each
+    // reset adds another one -- that is a game that gets slower every time.
+    var kill = function (el) {
+      if (!el) return;
+      try { if (typeof el.destroy === "function") el.destroy(); } catch (eD) {}
+      try { if (el.parentNode) el.parentNode.removeChild(el); } catch (eR) {}
+    };
+    kill(ruff);
+    if (ruffHandle && ruffHandle !== ruff) kill(ruffHandle);
     var all = [];
-    try { all = document.querySelectorAll("ruffle-player, ruffle-container, .ruffle-container"); } catch (eQ) {}
-    for (var i = 0; i < all.length; i++) {
-      try { if (typeof all[i].destroy === "function") all[i].destroy(); } catch (eD) {}
-      try { if (all[i].parentNode) all[i].parentNode.removeChild(all[i]); } catch (eR) {}
-    }
+    try {
+      all = document.querySelectorAll("ruffle-player, ruffle-container, .ruffle-container," +
+        " ruffle-embed, object[type='application/x-shockwave-flash']," +
+        " embed[type='application/x-shockwave-flash']");
+    } catch (eQ) {}
+    for (var i = 0; i < all.length; i++) kill(all[i]);
     var box = document.getElementById("swfBox");
     if (box) box.innerHTML = "";
     if (window.console && console.log) {
@@ -1523,6 +1531,8 @@ window.RufflePlayer = window.RufflePlayer || {};
   }
 
   function startBridge() {
+    // one player at a time, whatever got us here
+    if (ruff || ruffHandle) hardResetFilm();
     wantFilm = true;
     bannerShow("");
     gameReady = false;
@@ -3438,6 +3448,14 @@ window.RufflePlayer = window.RufflePlayer || {};
     pendingExtract = extractLibrary;
     extractThen = function () { bootOverlay(false); paintSettings(); };
     startBridge();
+  };
+
+  var filmResetBtn = document.getElementById("filmResetBtn");
+  if (filmResetBtn) filmResetBtn.onclick = function () {
+    hardResetFilm();
+    runsDone = 0;
+    setStatus("the game is closed and every player destroyed — " +
+      document.querySelectorAll("ruffle-player").length + " left", "ok");
   };
 
   var libClearBtn = document.getElementById("libClearBtn");
