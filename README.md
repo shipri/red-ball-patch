@@ -14,8 +14,8 @@ the same, the Box2D physics above all.
 ```
 
 Needs `java` (for the compiler) and `python3`. Output goes to
-`build/Red Ball - Tournament Edition.swf`. A clean build compiles 144 files
-in about 100 seconds; the objects are cached in `build/work/pf`, so a build
+`build/Red Ball - Tournament Edition.swf`. A clean build compiles 172 files
+in about 120 seconds; the objects are cached in `build/work/pf`, so a build
 after an edit only recompiles what changed, and
 
 ```sh
@@ -32,7 +32,7 @@ file, and the AVM2 links them by name in the application domain. A recompile
 has to produce the same layout; the compiler used here (Tamarin's `asc`)
 wants a whole program at once, so:
 
-1. **Program** -- all 142 sources in one pass (`-in` for all but the last
+1. **Program** -- all 172 sources in one pass (`-in` for all but the last
    file, the last as the program file), giving `program.abc`. This exists
    only as the symbol library for step 2.
 2. **Per file** -- each source compiled on its own, importing `program.abc`
@@ -94,165 +94,76 @@ needs no rebuild.  The application must list `http://localhost` among its
 RPC origins, or the client will refuse the connection.  Set the id to "0" and
 nothing is attempted.
 
-## Leaderboard
+## Levels: codes, numbers, boards
 
-**PUBLISH** in the editor names a level, sends its code to the board and gets
-back a **number**: 1 for the first level published, 2 for the next, and up.
-That number is the level's ID, and it is what people share now -- it is short
-enough to say out loud and to type.  The long code is still the level itself
-(it is what a copy keeps, and it is still in the editor's **CODE** box to
-export), but nobody types thirty characters of it into a field when `3` will
-do.  The ID is filed with the level in the editor's own store, so playing that
-level from the editor puts its runs on its board; change the level and it is a
-different level again, and its runs go nowhere but this computer until it is
-published.
+A level is its code -- the long text is the whole map -- but a code is not
+something to type into a chat. **PUBLISH** puts the code behind a **number**:
+1 for the first level published, 2 for the next. That number is the level's
+ID, and it is what people share.
 
-**FIND A LEVEL** on the main menu asks for one of those IDs and opens the
-level's card: its name, who made it, its ID, its board (**BOARD**), and **PLAY**,
-which puts the level's code back into the editor's store and starts a run of it.
-Runs are filed under the level's **ID**, so everybody playing a published level
-shares one board and one replay list.  A level that was never published still
-files under its code, which keeps local boards working offline.
+The game has **no editor of its own** any more. It lives on a 550x400 stage,
+where nudging a block is quick and drawing a level is slow, so maps are drawn
+in `index.html` on the page and arrive in the game as a code. What the game
+has instead is the **level code screen** (`CodeScreen.as`), which is a box to
+paste a code into, a name, and five things to do with it:
 
-This version's boards start clean: `leaderboard/schema.sql` drops `runs` and
-`levels` before it makes the tables -- boards used to be keyed by a level's
-code and are keyed by its ID now, and levels are numbered from a fresh table,
-so no old row would ever be seen again.  Paste the file into the database
-console once, then redeploy `leaderboard/worker.js`: it adds `POST /publish`
-and `GET /level`, numbers levels as they come in, and still takes an ID *or* a
-code wherever it used to take a code, so old links keep working.  Publishing
-needs that redeploy -- against a worker that has never heard of `/publish`,
-the editor answers "the board did not answer".
+- **PLAY** -- the code becomes the level and a run starts.
+- **SAVE** -- the map joins **MY LEVELS** (`LevelsScreen.as`), kept in a
+  `SharedObject` on this machine, published or not.
+- **PUBLISH** -- the map gets a number anybody can type.
+- **PUBLISH UPDATE** -- lists the maps *this copy* published (by its player
+  token) and puts the pasted map in place of one of them; that level's board
+  is emptied as it goes, because every run on it was made on a map that no
+  longer exists.
+- **EXPLORE** (`ExploreScreen.as`) -- every published map, newest first, with
+  its number, its name and who made it; the box at the top searches numbers,
+  names and makers, and a row opens the level's card.
 
-The board a level gets is its ID's board: after publishing, the editor plays
-the level it just published, so the run lands on it.
+**FIND A LEVEL** on the menu still takes an ID directly, and **PLAYED LEVELS**
+still lists everything this machine has played.
 
-Runs carry a name, a time and the ball's path, so any row can be watched back.
+### One board per map, and no board for a map nobody published
 
-On the main menu, **SETTINGS** holds the one name every run is filed under
-(kept in a `SharedObject`, so it is asked for once) and the game's theme --
-**LIGHT**, the paper-and-ink look, or **DARK**, the tool board it started as --
-kept in a `SharedObject` of its own and applied before anything is drawn, so a
-copy of the game opens the way it was left.  **PLAYED LEVELS** lists the
-levels this machine has played -- newest first, twenty-four of them, kept in a
-`SharedObject` of their own.  Each row plays its level again, opens its board,
-or drops it from the list; **DELETE** asks twice (it turns into `SURE?`) before
-anything goes.  In the editor, **RANKS** in the top
-bar asks the board for this level's fastest runs; **WATCH** on a row fetches
-that run's replay, rebuilds the level from its code and plays the run back.
-Finishing a run in a playtest submits it quietly -- no name set, no submission,
-and nothing at all happens if the network is missing.
+Runs are filed under a level's **number**. Two things make sure a run lands on
+the board it belongs to and nowhere else:
 
-Finishing a run says what became of it in a line at the bottom of the game.
-A run is measured against your own best time for that level first, kept in a
-`SharedObject` (`RedBallRecords`) on this machine: slower than your best and it
-says by how much and is filed nowhere; a personal best is kept, then sent, and
-the line follows it -- "sending to the leaderboard...", then "filed as NAME #3"
-or the reason it could not be.  A won playtest stays on screen so that line can
-be read: **R** restarts, **L** opens the board, **P** pauses.
+- a run carries the **code** of the map it was made on as well as the number of
+  the board, and the worker refuses a run whose code is not the code that
+  number publishes (`409 that run was made on a different level`);
+- every way into a run -- the level card, the played list, a pasted code, a
+  saved map -- sets the published number explicitly, so one map's number is
+  never left over from the last map that was played.
 
-Names are claimed.  Each copy of the game makes a random token once; the first
-token to send a name keeps it, and anyone else who sends the same name is filed
-as `name_2`, `name_3` -- so a row is always one player, and the line tells you
-which name you ended up with.
+A map that was never published has no board anywhere: `Records.as` keeps its
+time on this machine, and **BOARD** on such a map opens a local board
+(`LocalBoardScreen.as`) that says so and shows the best time there is.
 
-The board is also there *while you play*: **L** during a run (or **LEADERBOARD**
-on the pause screen) puts it over the game, paused, and **WATCH** there plays a
-run back in place -- same level, rebuilt from its code.  **ESC** or **L** closes
-it and leaves the run paused where it was.
+`schema.sql` is a fresh start: it drops `runs`, `levels` and `throttle`, makes
+them again with `levels.token` (who published what, which is what UPDATE
+checks) and `runs.code` (what the run was made on), and numbers levels from 1.
+Paste it into the database console once, then redeploy `leaderboard/worker.js`.
+Both files are written without comments -- they are short enough to read.
 
-**Click a row** to pick it: picked rows are marked, and **WATCH PICKED (n)** at
-the foot of the board plays them all at once -- the first is the world, and
-every other one is a ball in its own colour following its own run, so a whole
-board can be watched together and judged by eye.  **RACE** on a row starts the
-level with that run's ball in it: it stands at the start until you press your
-first key, then runs with you -- and it is on your clock, so a restart (**R**)
-puts it back at the start too, and it waits there until you move again.
+Routes, all JSON:
 
-A raced run moves *frame for frame* rather than by the wall clock.  The level
-steps its world a fixed 1/30 of a second per frame whatever the machine is
-doing, so a run is recorded and played back against that same clock: the ghost
-and your ball step together, and the ghost of a run that took you twelve
-seconds is beside you for the same number of frames it took, at any frame
-rate.
+```
+GET  /health                        { ok }
+GET  /crossdomain.xml               the policy the game's own player wants
+GET  /levels?q=&limit=&offset=      { ok, total, levels:[{id,name,creator,created_at,updated_at,runs}] }
+GET  /mine?token=                   { ok, levels:[...] }   the levels this copy published
+GET  /level?id=                     { ok, id, name, creator, code }
+GET  /top?level=<id>&limit=         { ok, level, runs:[{id,name,time_ms}] }
+GET  /replay?id=<run>               { ok, id, level, name, time_ms, replay }
+POST /publish   {code,name,creator,token}      -> { ok, id }
+POST /update    {id,code,token}                -> { ok, id, wiped }
+POST /submit    {level,code,name,time_ms,deaths,replay,token,sample_ms}
+POST /wipe      {level,token,name}
+```
 
-The board keeps one row per player per level: a better run replaces the old
-one, and a worse one is answered with the row that already stands.
-
-**WIPE MY RUNS** at the foot of the board deletes every run this copy of the
-game put on that level, on the server and here: press it once and it asks
-`DELETE YOUR RUNS HERE? CLICK AGAIN`, press it again and it goes.  Only this
-machine's runs go -- the token that filed them is what it looks for -- along
-with this machine's best time for the level.
-
-A watched run is a recording played back, not a level played again: the ball
-rolls and leans as it did, the jump sound comes where the run jumped, and every
-part is wherever the run left it.  A bar along the bottom is the transport --
-**PLAY**/**PAUSE**, **<** and **>** to step one sample, a track to drag through
-the run, and the clock with the sample it is on (`0:04.400/0:12.300  45/124`).
-The same three things the game is played with are **SPACE** (play/pause) and
-the **arrow keys** (step).  The keys the player held are shown top right, the
-three the game uses, so you can see when they went right, left or jumped.
-
-**X**, top right, leaves the replay and puts the board back up, so a run can be
-watched, closed, and the next one picked.  **ESC** goes back to the level
-instead, paused at the start.
-
-A replay is the world, not the keys.  The first record is a header -- the
-level's own code, the sample spacing, and which layout slot each part came
-from -- and each record after it is one sample of the run: the ball's place,
-its angle and the keys it was holding, then how far every part that moved has
-moved since the sample before:
-
-    99999,3,100,12,3,7,19,...,29,<the level code>,...; 1633,1396,182,2,0,600,1500,0; ...
-
-Places are tenths of a pixel and angles tenths of a degree, and a turn is
-written the short way round, so a rolling ball and a spinning part come back
-spinning the way they spun instead of being sent the long way between two
-samples.  The samples are spaced in the level's own frames, not in wall-clock
-milliseconds, so a run played back moves at exactly the speed the ball moves
-at -- see the board, above.  Parts are named by the layout slot they were built from rather than
-by the order they were built in, so a rebuild that cannot make one of them
-cannot put the others out of step -- which is what used to send blocks
-scattering across the level.  Only the parts that changed are listed, so a
-level with a hundred parts costs what its few moving ones cost, and the whole
-run is still only tens of kilobytes (samples thin out, doubling the spacing,
-if a level has enough parts to make that tight).
-
-Carrying the level code is what makes a replay one in one: a run is rebuilt
-from the level it was actually made on, so a viewer who has never opened that
-level sees it exactly, and an author who has edited it since still sees the
-run on the level it was run on.  The parts' places travel too, so a block that
-was pushed, stacked or toppled is back where the run left it rather than where
-a fresh build would put it.  Positions are what happened, so a replay plays the
-same on any machine, whatever the physics does there.
-
-The run is timed in the level's own steps, not by the wall clock and not by
-counting the frames the machine managed.  Box2D steps once a frame, so a heavy
-map of polygons makes the game fall behind real time -- and a timer that
-watched the wall clock, or one that assumed every frame was a thirty-first of a
-second, charged the player for their machine: a run that took 13.247 seconds of
-level came out on screen as 15.151.  `Replay.tick` is now handed the length of
-one world step (`FRAME_MS`, 1000/30) rather than how long the frame took, and
-adds it up in microseconds so a thousand steps do not drift a whole
-millisecond: the clock reads `mm:ss.mmm` from that total, the board is given
-the same number, and the step the run was sampled at goes with it
-(`sample_ms` on `POST /submit`, handed back by `GET /replay`), so a replay
-plays back at the speed the level was run at on any machine.
-
-The clock starts with the first key pressed, not when the level appears, and
-the one on screen is the one that is filed: the game's counter is set from the
-run's own elapsed time every frame, so waiting at the start costs nothing and
-the time the board gets is the time you watched.
-
-`leaderboard/worker.js` is the whole server: `GET /top`, `GET /replay`,
-`POST /submit`, `POST /wipe`, `GET /health` and the Flash policy at
-`/crossdomain.xml`.  Replays stay plain numbers, so this build's recordings
-need no new worker.  With
-per-IP easing and a schema of two tables.  `leaderboard/README.md` has the
-deploy as five steps.  Its address is in one place, `Board.URL` in
-`game/src/Board.as` (with one alternate host to fall back to if the first
-cannot be reached at all).
+Everything the board does not know is refused rather than guessed: a board is
+asked for by a published number, never by a code; a publish and an update need
+the player token that owns the level; and only a personal best is filed, one
+row per player per level.
 
 ## Web level editor (`index.html`)
 

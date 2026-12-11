@@ -259,6 +259,20 @@ package
             this.SetPause(true);
          }
          var self:Game = this;
+         // A map that was never published has no board anywhere but this
+         // machine, so there is nothing to ask: it gets the local one, which
+         // is the best time this copy of the game has on this map.
+         if(!Published.isPublished())
+         {
+            var local:Sprite = new LocalBoardScreen(Published.playingName,Published.levelKey(),"",function():void
+            {
+               self.closeBoard();
+            });
+            this.boardScreen = local;
+            addChild(local);
+            setChildIndex(local,this.numChildren - 1);
+            return;
+         }
          // a published level's runs are filed under its number, so that is
          // the board to ask for -- the code would ask for a different one
          var screen:Sprite = new RanksScreen(Published.levelKey(),function(param1:Array):void

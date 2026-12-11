@@ -166,5 +166,7 @@ src/spark.as
 src/PartSettings.as
 src/PixelText.as
 src/PixLabel.as
-src/EditorScreen.as
 src/WebBridge.as
+src/CodeScreen.as
+src/ExploreScreen.as
+src/LocalBoardScreen.as

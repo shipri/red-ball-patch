@@ -198,6 +198,47 @@ package Levels
          Preloader.stageLink.removeEventListener(KeyboardEvent.KEY_DOWN,this.KeyDownHandler);
          ClockDisp.getInstance().removeEventListener("Counter",this.playerWinHandler);
          ClockDisp.getInstance().removeEventListener("DeathCounter",this.playerDieHandler);
+         // A level that has left the stage is finished, and everything it made
+         // has to go with it: the timer it ticks, its world, and every body in
+         // it.  Doing that on the way out is what keeps a tenth run from
+         // carrying the first nine around -- same physics, nothing left over.
+         if(this.scaleTimer != null)
+         {
+            try
+            {
+               this.scaleTimer.stop();
+               this.scaleTimer.removeEventListener(TimerEvent.TIMER,this.scaleTimerHandler);
+            }
+            catch(eTimer:Error)
+            {
+            }
+            this.scaleTimer = null;
+         }
+         this.releaseWorld();
+      }
+
+      /** Take the world apart: every body, then the world itself. */
+      private function releaseWorld() : void
+      {
+         try
+         {
+            if(this.m_world != null)
+            {
+               var guard:int = 0;
+               while(this.m_world.m_bodyList != null && guard < 4096)
+               {
+                  this.m_world.DestroyBody(this.m_world.m_bodyList);
+                  guard++;
+               }
+               this.m_world.SetContactListener(null);
+            }
+         }
+         catch(eWorld:Error)
+         {
+         }
+         this.playerBox = null;
+         this.myContactListener = null;
+         this.m_world = null;
       }
       
       private function KeyDownHandler(param1:KeyboardEvent) : void

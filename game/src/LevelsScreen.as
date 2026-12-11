@@ -3,18 +3,18 @@ package
    import flash.display.Shape;
    import flash.display.Sprite;
    import flash.events.MouseEvent;
+   import flash.text.TextField;
+   import flash.text.TextFieldType;
+   import flash.text.TextFormat;
 
    /**
-    * The levels kept on this computer, as a list you pick from.
+    * The maps kept on this computer.
     *
-    * One row per level: what it is called, the number it was published as (or
-    * LOCAL), the day it last changed, and EDIT and DELETE.  DELETE asks three
-    * times -- it turns into SURE? and then REALLY? -- because there is nothing
-    * behind it.  NEW starts a level that is not on the list until it is saved.
-    *
-    * The screen is opened from the menu, and also from inside the editor; in
-    * the editor it hands the picked level back to the editor instead of
-    * replacing it.
+    * A level gets here by being pasted on the level code screen and saved, so
+    * the list is the maps this player has, published or not.  A row plays it,
+    * shows its code (so it can be copied into a chat), publishes it -- or,
+    * when it is already published, replaces the published map with this one --
+    * and deletes it.  Deleting asks twice, because there is nothing behind it.
     */
    public class LevelsScreen extends Sprite
    {
@@ -28,34 +28,20 @@ package
       private static const BUTTON_H:int = 26;
 
       private var preloader:Preloader;
-      private var editor:EditorScreen;
       private var rows:Sprite;
       private var status:PixLabel;
       private var list:Array;
       private var armed:String = "";
       private var confirms:int = 0;
       private var byName:Boolean = false;
-      private var bestReported:Boolean = false;
-      private var chipReported:Boolean = false;
+      private var busy:Boolean = false;
 
-      public function LevelsScreen(param1:Preloader, param2:EditorScreen = null)
+      public function LevelsScreen(param1:Preloader)
       {
          super();
          this.preloader = param1;
-         this.editor = param2;
          this.draw();
-         try
-         {
-            this.fill();
-         }
-         catch(e:Error)
-         {
-            // a row that cannot be drawn is a row, not a screen: say so in
-            // the strip at the bottom and leave the buttons where they are
-            Diag.fail("levels/fill",e);
-            Diag.stack(e);
-            this.setStatus("COULD NOT READ THE LIST: " + e.message);
-         }
+         this.fill();
       }
 
       private function draw() : void
@@ -76,7 +62,7 @@ package
          title.centreIn(TITLE_H - 2);
          addChild(title);
 
-         var hint:PixLabel = new PixLabel(PixelText.fit("PICK ONE TO EDIT, OR START A NEW ONE",250,1),1,Skin.MUTED,PixLabel.RIGHT);
+         var hint:PixLabel = new PixLabel(PixelText.fit("PASTED MAPS, KEPT HERE",250,1),1,Skin.MUTED,PixLabel.RIGHT);
          hint.x = W - 14;
          hint.y = 0;
          hint.centreIn(TITLE_H - 2);
@@ -88,7 +74,7 @@ package
 
          this.status = this.makeStatus("");
 
-         this.button("newLevel",14,BUTTON_Y,116,BUTTON_H,"NEW LEVEL",0x1B6B36);
+         this.button("newLevel",14,BUTTON_Y,116,BUTTON_H,"PASTE ONE",0x1B6B36);
          this.button("sort",136,BUTTON_Y,96,BUTTON_H,"NEWEST",0x24313C);
          this.button("close",442,BUTTON_Y,94,BUTTON_H,"CLOSE",0x1E2A33);
       }
@@ -103,13 +89,17 @@ package
          return label;
       }
 
-      private function setStatus(param1:String) : void
+      private function setStatus(param1:String, param2:uint = 0) : void
       {
          if(this.status != null && this.status.parent != null)
          {
             this.status.parent.removeChild(this.status);
          }
          this.status = this.makeStatus(param1);
+         if(param2 != 0)
+         {
+            this.status.colourOf = Skin.ink(param2);
+         }
       }
 
       private function button(param1:String, param2:Number, param3:Number, param4:Number, param5:Number, param6:String, param7:uint) : Sprite
@@ -140,8 +130,6 @@ package
             this.rows.removeChildAt(0);
          }
          this.list = this.byName ? Levels.byName() : Levels.all();
-         Diag.note("levels: " + this.list.length + " kept");
-         this.probe();
          var sort:Sprite = this.getChildByName("sort") as Sprite;
          if(sort != null)
          {
@@ -153,114 +141,18 @@ package
          }
          if(this.list.length == 0)
          {
-            this.setStatus("NOTHING SAVED YET -- NEW LEVEL STARTS ONE, SAVE IN THE EDITOR KEEPS IT");
+            this.setStatus("NOTHING KEPT YET -- PASTE ONE PUTS A MAP HERE");
             return;
          }
          var i:int = 0;
-         var broken:int = 0;
          while(i < this.list.length && i < ROWS)
          {
-            try
-            {
-               this.row(i,this.list[i]);
-            }
-            catch(rowErr:Error)
-            {
-               // A row that will not draw is a row, not a screen: the list
-               // still has to open, because that is how the editor is reached.
-               broken++;
-               if(broken == 1)
-               {
-                  Diag.fail("levels/row",rowErr);
-                  Diag.stack(rowErr);
-               }
-               try
-               {
-                  this.plainRow(i,this.list[i]);
-               }
-               catch(e2:Error)
-               {
-                  Diag.fail("levels/plainrow",e2);
-               }
-            }
+            this.row(i,this.list[i]);
             i++;
          }
-         if(broken > 0)
-         {
-            this.setStatus(broken + " OF THESE COULD NOT SHOW ITS TIME -- THE LIST STILL WORKS");
-         }
          var more:int = this.list.length - ROWS;
-         this.setStatus(String(this.list.length) + " LEVEL" + (this.list.length == 1 ? "" : "S") + (more > 0 ? " -- " + more + " MORE, THE " + (this.byName ? "SORT" : "OLDEST") + " ONES ARE NOT SHOWN" : ""));
-      }
-
-      /**
-       * Ask each helper a question before trusting it.
-       *
-       * `levels/fill: Error #1006` says a call hit something that is not a
-       * function, and the row is made of four helpers that could be it.  One
-       * line each in the diary names the guilty one instead of another round
-       * of guessing.
-       */
-      private function probe() : void
-      {
-         try
-         {
-            var t0:Number = Records.bestLevel({"id":"probe","code":"probe","pub":""});
-            Diag.note("probe: records " + t0);
-         }
-         catch(e0:Error)
-         {
-            Diag.fail("probe/records",e0);
-         }
-         try
-         {
-            var t1:String = Replay.clock(1234);
-            Diag.note("probe: replay " + t1);
-         }
-         catch(e1:Error)
-         {
-            Diag.fail("probe/replay",e1);
-         }
-         try
-         {
-            var t2:String = Levels.whenText(new Date().getTime());
-            Diag.note("probe: when " + t2);
-         }
-         catch(e2:Error)
-         {
-            Diag.fail("probe/when",e2);
-         }
-         try
-         {
-            this.chip("probe:chip",10,10,40,"T",0x1B6B36);
-            Diag.note("probe: chip ok");
-         }
-         catch(e3:Error)
-         {
-            Diag.fail("probe/chip",e3);
-         }
-      }
-
-      /** A row with no dates and no times: what the list needs, nothing more. */
-      private function plainRow(param1:int, param2:Object) : void
-      {
-         var id:String = String(param2.id);
-         var y:Number = PLATE_Y + 10 + param1 * ROW_H;
-         var bg:Shape = new Shape();
-         Skin.rect(bg.graphics,14,y,W - 28,ROW_H - 4,param1 % 2 == 0 ? Skin.PAPER : Skin.ROW_ALT);
-         this.rows.addChild(bg);
-         var name:PixLabel = new PixLabel(PixelText.fit(String(param2.name).toUpperCase(),260,1),1,Skin.INK);
-         name.x = 22;
-         name.y = y + 9;
-         this.rows.addChild(name);
-         var pub:String = String(param2.pub);
-         var tag:PixLabel = new PixLabel(pub.length > 0 ? "ID " + pub : "LOCAL",1,Skin.MUTED);
-         tag.x = 148;
-         tag.y = y + 9;
-         this.rows.addChild(tag);
-         this.safeChip("edit:" + id,308,y + 6,62,"EDIT",0x1B6B36);
-         this.safeChip("del:" + id,376,y + 6,74,this.armed == id ? "SURE?" : "DELETE",0x3A1E1E);
-         this.safeChip("code:" + id,456,y + 6,70,"CODE",0x24313C);
+         this.setStatus(String(this.list.length) + " MAP" + (this.list.length == 1 ? "" : "S") +
+            (more > 0 ? " -- " + more + " MORE, THE " + (this.byName ? "SORT" : "OLDEST") + " ONES ARE NOT SHOWN" : ""));
       }
 
       private function row(param1:int, param2:Object) : void
@@ -272,9 +164,6 @@ package
          Skin.rect(bg.graphics,14,y,W - 28,tall,param1 % 2 == 0 ? Skin.PAPER : Skin.ROW_ALT);
          this.rows.addChild(bg);
 
-         // two lines to a row: what the level is called and the number it
-         // was published as, then the time you have on it and the day it
-         // changed -- a personal best is the thing a player looks for here
          var name:PixLabel = new PixLabel(PixelText.fit(String(param2.name).toUpperCase(),120,1),1,Skin.INK);
          name.x = 22;
          name.y = y + 2;
@@ -289,94 +178,27 @@ package
 
          var bestLine:String = "BEST --:--.---";
          var bestColour:uint = Skin.MUTED;
-         try
+         var pb:int = Records.bestLevel(param2);
+         if(pb > 0)
          {
-            var pb:int = Records.bestLevel(param2);
-            if(pb > 0)
-            {
-               bestLine = "BEST " + Replay.clock(pb);
-               bestColour = Skin.ink(0x9BE86A);
-            }
-         }
-         catch(eBest:Error)
-         {
-            if(!this.bestReported)
-            {
-               this.bestReported = true;
-               Diag.fail("levels/best",eBest);
-            }
+            bestLine = "BEST " + Replay.clock(pb);
+            bestColour = Skin.ink(0x9BE86A);
          }
          var pbLabel:PixLabel = new PixLabel(bestLine,1,bestColour);
          pbLabel.x = 22;
          pbLabel.y = y + 16;
-         pbLabel.name = "best:" + id;
          this.rows.addChild(pbLabel);
 
-         var whenLines:String = "?";
-         try
-         {
-            whenLines = Levels.whenText(Number(param2.mod));
-         }
-         catch(eWhen:Error)
-         {
-            whenLines = "?";
-         }
-         var when:PixLabel = new PixLabel("SAVED " + whenLines,1,Skin.MUTED);
+         var when:PixLabel = new PixLabel("SAVED " + Levels.whenText(Number(param2.mod)),1,Skin.MUTED);
          when.x = 148;
          when.y = y + 16;
-         when.name = "when:" + id;
          this.rows.addChild(when);
 
          var isArmed:Boolean = this.armed == id;
-         this.safeChip("edit:" + id,308,y + 7,62,"EDIT",0x1B6B36);
-         this.safeChip("del:" + id,376,y + 7,74,isArmed && this.confirms >= 2 ? "REALLY?" : isArmed ? "SURE?" : "DELETE",isArmed ? 0x7A2B25 : 0x3A1E1E);
-         this.safeChip("code:" + id,456,y + 7,70,"CODE",0x24313C);
-      }
-
-      /** A chip that cannot take the row with it. */
-      private function safeChip(param1:String, param2:Number, param3:Number, param4:Number, param5:String, param6:uint) : void
-      {
-         try
-         {
-            this.chip(param1,param2,param3,param4,param5,param6);
-         }
-         catch(e:Error)
-         {
-            if(!this.chipReported)
-            {
-               this.chipReported = true;
-               Diag.fail("levels/chip",e);
-            }
-            // A row with no buttons is a row nobody can act on, so a chip that
-            // will not draw is replaced by the plainest button that will.
-            try
-            {
-               this.textButton(param1,param2,param3,param4,param5);
-            }
-            catch(e2:Error)
-            {
-            }
-         }
-      }
-
-      /** The last resort for a button: a rectangle, a word, and a listener. */
-      private function textButton(param1:String, param2:Number, param3:Number, param4:Number, param5:String) : void
-      {
-         var s:Sprite = new Sprite();
-         var g:Shape = new Shape();
-         Skin.rect(g.graphics,0,0,param4,20,Skin.BONE);
-         s.addChild(g);
-         var l:PixLabel = new PixLabel(PixelText.fit(param5,Math.max(param4 - 6,10),1),1,Skin.INK,PixLabel.CENTER);
-         l.x = Math.round(param4 / 2);
-         l.centreIn(20);
-         s.addChild(l);
-         s.x = param2;
-         s.y = param3;
-         s.name = param1;
-         s.buttonMode = true;
-         s.mouseChildren = false;
-         s.addEventListener(MouseEvent.CLICK,this.onButton);
-         this.rows.addChild(s);
+         this.chip("play:" + id,292,y + 7,52,"PLAY",0x1B6B36);
+         this.chip("code:" + id,348,y + 7,52,"CODE",0x24313C);
+         this.chip("put:" + id,404,y + 7,76,isArmed && pub.length > 0 ? "SURE?" : (pub.length > 0 ? "UPDATE" : "PUBLISH"),isArmed ? 0x7A2B25 : 0x2E5B75);
+         this.chip("del:" + id,484,y + 7,52,isArmed && pub.length == 0 ? "SURE?" : "DELETE",0x3A1E1E);
       }
 
       private function chip(param1:String, param2:Number, param3:Number, param4:Number, param5:String, param6:uint) : void
@@ -385,7 +207,7 @@ package
          var g:Shape = new Shape();
          Skin.chip(g.graphics,param4,20,Skin.of(param6),3);
          s.addChild(g);
-         var l:PixLabel = new PixLabel(PixelText.fit(param5,param4 - 10,1),1,Skin.INK,PixLabel.CENTER);
+         var l:PixLabel = new PixLabel(PixelText.fit(param5,param4 - 8,1),1,Skin.INK,PixLabel.CENTER);
          l.x = Math.round(param4 / 2);
          l.centreIn(20);
          l.name = "label";
@@ -406,15 +228,25 @@ package
          {
             return;
          }
+         try
+         {
+            stage.focus = null;
+         }
+         catch(eFocus:Error)
+         {
+         }
          var id:String = s.name;
          if(id == "close")
          {
-            this.close();
+            if(this.parent != null)
+            {
+               this.parent.removeChild(this);
+            }
             return;
          }
          if(id == "newLevel")
          {
-            this.startNew();
+            this.preloader.openEditorScreen();
             return;
          }
          if(id == "sort")
@@ -430,27 +262,19 @@ package
          }
          var what:String = id.substr(0,at);
          var key:String = id.substr(at + 1);
-         if(what == "edit")
+         if(what == "play")
          {
-            this.open(key);
+            this.play(key);
             return;
          }
          if(what == "code")
          {
-            var rec:Object = Levels.get(key);
-            if(rec != null)
-            {
-               this.close();
-               if(this.editor != null)
-               {
-                  this.editor.reloadFromLibrary(key);
-                  this.editor.showCodeBox();
-               }
-               else
-               {
-                  this.preloader.openEditorLevel(key);
-               }
-            }
+            this.showCode(key);
+            return;
+         }
+         if(what == "put")
+         {
+            this.put(key);
             return;
          }
          if(what == "del")
@@ -458,64 +282,207 @@ package
             if(this.armed != key)
             {
                this.armed = key;
-               this.confirms = 1;
                this.fill();
-               this.setStatus("DELETE THIS LEVEL? CLICK DELETE AGAIN");
-               return;
-            }
-            this.confirms++;
-            if(this.confirms < 3)
-            {
-               this.fill();
-               this.setStatus(this.confirms == 2 ? "SURE? THE LEVEL GOES FOR GOOD -- CLICK ONCE MORE" : "DELETE THIS LEVEL? CLICK DELETE AGAIN");
+               this.setStatus("DELETE THIS MAP? CLICK DELETE AGAIN");
                return;
             }
             Levels.remove(key);
+            Records.clear("lv:" + key.toLowerCase());
             this.armed = "";
-            this.confirms = 0;
             this.fill();
-            this.setStatus("LEVEL DELETED -- THE CODE IS GONE TOO");
+            this.setStatus("MAP DELETED -- ITS CODE IS GONE TOO");
          }
       }
 
-      /** Open a level: in the editor behind this screen, or in a new one. */
-      private function open(param1:String) : void
+      /** Play a kept map: its code becomes the level, and its own best is read. */
+      private function play(param1:String) : void
       {
          var rec:Object = Levels.get(param1);
          if(rec == null)
          {
             return;
          }
-         if(this.editor != null)
+         Published.useLevel(rec);
+         var why:String = EditorState.fromCode(String(rec.code));
+         if(why != null)
          {
-            this.editor.reloadFromLibrary(param1);
-            this.close();
+            this.setStatus(PixelText.fit("THAT MAP WILL NOT LOAD: " + why.toUpperCase(),506,1),0xFF7B72);
             return;
          }
-         this.close();
-         this.preloader.openEditorLevel(param1);
-      }
-
-      /** A level that is not on the list until it is saved: blank, in the editor. */
-      private function startNew() : void
-      {
-         EditorState.clear();
          EditorState.save();
-         this.close();
-         if(this.editor != null)
-         {
-            this.editor.reloadFromLibrary(null);
-            return;
-         }
-         this.preloader.openEditorLevel(null);
-      }
-
-      private function close() : void
-      {
+         Replay.stopWatching();
+         Replay.stopGhosts();
+         Preloader.startLevelNum = EditorState.LEVEL_ID;
          if(this.parent != null)
          {
             this.parent.removeChild(this);
          }
+         try
+         {
+            this.preloader.gotoAndStop("game");
+         }
+         catch(e:Error)
+         {
+         }
+      }
+
+      /** The code, in a box that can be selected and copied with Ctrl+C. */
+      private function showCode(param1:String) : void
+      {
+         var rec:Object = Levels.get(param1);
+         if(rec == null)
+         {
+            return;
+         }
+         var old:Sprite = this.getChildByName("codeSheet") as Sprite;
+         if(old != null)
+         {
+            removeChild(old);
+         }
+         var sheet:Sprite = new Sprite();
+         sheet.name = "codeSheet";
+         var shade:Shape = new Shape();
+         shade.graphics.beginFill(0x000000,0.6);
+         shade.graphics.drawRect(0,0,W,H);
+         shade.graphics.endFill();
+         sheet.addChild(shade);
+         var panel:Shape = new Shape();
+         Skin.plate(panel.graphics,20,50,W - 40,300,16);
+         sheet.addChild(panel);
+         var title:PixLabel = new PixLabel(String(rec.name).toUpperCase(),2,Skin.INK);
+         title.x = 38;
+         title.y = 58;
+         sheet.addChild(title);
+         var note:PixLabel = new PixLabel("CLICK THE CODE, THEN CTRL+A AND CTRL+C",1,Skin.MUTED);
+         note.x = 38;
+         note.y = 88;
+         sheet.addChild(note);
+         var fmt:TextFormat = new TextFormat();
+         fmt.font = "Consolas";
+         fmt.size = 10;
+         fmt.color = Skin.INK;
+         var box:TextField = new TextField();
+         box.defaultTextFormat = fmt;
+         box.background = true;
+         box.backgroundColor = Skin.BONE;
+         box.border = true;
+         box.borderColor = Skin.EDGE;
+         box.type = TextFieldType.INPUT;
+         box.multiline = true;
+         box.wordWrap = true;
+         box.x = 38;
+         box.y = 108;
+         box.width = W - 76;
+         box.height = 190;
+         box.text = String(rec.code);
+         box.name = "codeBox";
+         sheet.addChild(box);
+         var close:Sprite = new Sprite();
+         var g:Shape = new Shape();
+         Skin.chip(g.graphics,110,26,Skin.of(0x1E2A33),4);
+         close.addChild(g);
+         var cl:PixLabel = new PixLabel("CLOSE",1,Skin.INK,PixLabel.CENTER);
+         cl.x = 55;
+         cl.centreIn(26);
+         close.addChild(cl);
+         close.x = 38;
+         close.y = 310;
+         close.name = "codeClose";
+         close.buttonMode = true;
+         close.mouseChildren = false;
+         close.addEventListener(MouseEvent.CLICK,this.onSheet);
+         sheet.addChild(close);
+         addChild(sheet);
+         try
+         {
+            stage.focus = box;
+         }
+         catch(eFocus:Error)
+         {
+         }
+      }
+
+      private function onSheet(param1:MouseEvent) : void
+      {
+         var s:Sprite = param1.currentTarget as Sprite;
+         if(s == null || s.name != "codeClose")
+         {
+            return;
+         }
+         try
+         {
+            stage.focus = null;
+         }
+         catch(eFocus:Error)
+         {
+         }
+         var sheet:Sprite = this.getChildByName("codeSheet") as Sprite;
+         if(sheet != null && sheet.parent != null)
+         {
+            sheet.parent.removeChild(sheet);
+         }
+      }
+
+      /**
+       * Publish this map, or put it in place of the map it already published.
+       * The second one wipes that level's board, so it is asked for twice.
+       */
+      private function put(param1:String) : void
+      {
+         if(this.busy)
+         {
+            return;
+         }
+         var rec:Object = Levels.get(param1);
+         if(rec == null)
+         {
+            return;
+         }
+         var pub:String = String(rec.pub);
+         if(pub.length > 0 && this.armed != param1)
+         {
+            this.armed = param1;
+            this.fill();
+            this.setStatus("ID " + pub + " BECOMES THIS MAP AND LOSES ITS BOARD -- CLICK UPDATE AGAIN");
+            return;
+         }
+         this.armed = "";
+         var self:LevelsScreen = this;
+         var code:String = String(rec.code);
+         var name:String = String(rec.name);
+         this.busy = true;
+         if(pub.length > 0)
+         {
+            this.setStatus("REPLACING THE MAP OF ID " + pub + "...",0x7FD4FF);
+            Published.update(pub,code,function(param1b:Boolean, param2:Object):void
+            {
+               self.busy = false;
+               if(!param1b || param2 == null || param2.ok == false)
+               {
+                  var why:String = param2 == null || param2.error == null ? "NO ANSWER" : String(param2.error).toUpperCase();
+                  self.setStatus(PixelText.fit("COULD NOT UPDATE: " + why,506,1),0xFF7B72);
+                  return;
+               }
+               Records.clear(pub);
+               self.fill();
+               self.setStatus("ID " + pub + " NOW RUNS THIS MAP, AND ITS BOARD IS EMPTY",0x9BE86A);
+            });
+            return;
+         }
+         this.setStatus("PUBLISHING " + name.toUpperCase() + "...",0x7FD4FF);
+         Published.publish(code,name,function(param1b:Boolean, param2:Object):void
+         {
+            self.busy = false;
+            if(!param1b || param2 == null || param2.id == null)
+            {
+               var why:String = param2 == null || param2.error == null ? "NO ANSWER" : String(param2.error).toUpperCase();
+               self.setStatus(PixelText.fit("COULD NOT PUBLISH: " + why,506,1),0xFF7B72);
+               return;
+            }
+            Levels.markPublished(param1,String(param2.id));
+            self.fill();
+            self.setStatus("PUBLISHED AS ID " + String(param2.id) + " -- TYPE IT ANYWHERE TO PLAY IT",0x9BE86A);
+         });
       }
    }
 }

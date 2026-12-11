@@ -124,10 +124,15 @@ Download **`release/red-ball-launcher.zip`**, extract it, double-click
 | --- | --- |
 | `Play Red Ball.cmd` | Starts **Internet Explorer through COM** -- `CreateObject("InternetExplorer.Application")`, which Windows still allows even though double-clicking `iexplore.exe` hands you Edge. IE hosts the film natively, so nothing has to be embedded by hand. If IE cannot be created at all, it falls back to `Play Red Ball.hta`. You can also drag a `.swf` onto it. |
 | `Play Red Ball.hta` | The fallback window: `mshta.exe`, the Windows HTML Application Host. Same MSHTML engine, same Flash control, no IE process. It writes the `<object>` into the document while it is still being parsed, gives it explicit pixels and hands Flash a URL; after 2.5 s it says whether **the page could not host the control** or **the control would not play this file**, names the URL it used, and offers to open the film directly. |
-| `index.html` | The web editor page. It needs a browser with Flash, so on a machine with no such browser it is documentation rather than a tool. |
+| `index.html` | The web editor page: the level editor itself, drawn in the browser. It runs the film with the Ruffle player in `player/ruffle/`, so it works in a browser that has no Flash at all. |
 
-Keys: **F2** or **Ctrl+E** opens the level editor from the menu, **Ctrl+Alt+D**
-shows the diary.
+Keys: **F2** or **Ctrl+E** opens the level code screen from the menu,
+**Ctrl+Alt+D** shows the diary.
+
+The game has no editor of its own any more: maps are drawn in the browser
+(`index.html`) and arrive in the game as a code. Its level screen is a code
+box, a name, and **PLAY**, **SAVE**, **PUBLISH**, **PUBLISH UPDATE** and
+**EXPLORE**; **MY LEVELS** is the maps kept on this machine.
 
 ## If the window opens dark and empty
 

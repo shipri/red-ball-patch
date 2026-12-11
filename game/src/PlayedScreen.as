@@ -290,6 +290,16 @@ package
          // a published level's runs are filed under its number, so that is
          // the board to ask for; the code is only how the level is rebuilt
          var key:String = e != null && String(e.id).length > 0 ? String(e.id) : param1;
+         if(e == null || String(e.id).length == 0)
+         {
+            var local:Sprite = new LocalBoardScreen(label,key,"",function():void
+            {
+               pre.openPlayedScreen();
+            });
+            this.close();
+            pre.addChild(local);
+            return;
+         }
          var screen:RanksScreen = new RanksScreen(key,function(param2:Array):void
          {
             if(param2 == null || param2.length == 0)

@@ -61,6 +61,40 @@ package
          Board.send2("/publish",Json.stringify(body),param3);
       }
 
+      /**
+       * Change a level this player published: the new code replaces the old
+       * one and every run filed on it is deleted, because they were made on a
+       * map that no longer exists.
+       */
+      public static function update(param1:String, param2:String, param3:Function) : void
+      {
+         var body:Object = {
+            "id":param1,
+            "code":param2,
+            "token":Profile.token()
+         };
+         Board.send2("/update",Json.stringify(body),param3);
+      }
+
+      /** The levels this copy of the game published: (ok, { levels }) */
+      public static function mine(param1:Function) : void
+      {
+         Board.fetch("/mine?token=" + encodeURIComponent(Profile.token()),param1);
+      }
+
+      /** Every published level, newest first, or those matching a search. */
+      public static function explore(param1:String, param2:int, param3:int, param4:Function) : void
+      {
+         var q:String = param1 == null ? "" : param1;
+         Board.fetch("/levels?q=" + encodeURIComponent(q) + "&limit=" + param2 + "&offset=" + param3,param4);
+      }
+
+      /** Whether what is being played has a board anywhere but this machine. */
+      public static function isPublished() : Boolean
+      {
+         return playingId != null && playingId.length > 0;
+      }
+
       /** Read a level by ID: (ok, { id, name, creator, code }) */
       public static function fetch(param1:String, param2:Function) : void
       {

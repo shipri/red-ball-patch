@@ -59,6 +59,9 @@ package
       private var watching:Boolean = false;
       /** Whether this run is being recorded: a page playtest is not. */
       private var recording:Boolean = true;
+
+      /** The map this level was built from, as a code: what a run carries. */
+      private var builtCode:String = "";
       private var racing:Boolean = false;
 
       /** Whether the run has begun: the clock starts with the first key. */
@@ -113,6 +116,7 @@ package
          this.Build(EditorState.layout);
          // what was actually built is what a recording of it should say
          var builtCode:String = EditorState.toCode();
+         this.builtCode = builtCode;
          if(keep != null)
          {
             EditorState.restore(keep);
@@ -202,13 +206,17 @@ package
          var self:CustomLevel = this;
          var host:Game = this.parent as Game;
          var ms:int = Replay.runMs;
-         // a published level files under its ID, so every player of it shares
-         // one board; the level in the editor files under its own code
-         var code:String = Published.levelKey();
+         // The run belongs to the map it was made on -- `this.builtCode` is
+         // that map, exactly as it was built -- and, when that map has been
+         // published, to its ID.  A map that was never published has no board
+         // anywhere but this machine, so nothing about it is sent.
+         var id:String = Published.playingId == null ? "" : Published.playingId;
+         var code:String = this.builtCode.length > 0 ? this.builtCode : EditorState.toCode();
+         var boardKey:String = id.length > 0 ? id : code;
          // the ID, the local number and the map are all names this level's
          // best time can be under; the run has to beat the best of them
          var local:String = Published.localRecordKey();
-         var keys:Array = [code];
+         var keys:Array = [boardKey,code];
          if(local.length > 0)
          {
             keys.push(local);
@@ -232,6 +240,7 @@ package
          // a personal best: kept here whether or not the board can be reached,
          // under the board's name for the level and under the kept one, so
          // editing the map later does not lose it
+         Records.offer(boardKey,ms);
          Records.offer(code,ms);
          if(local.length > 0)
          {
@@ -239,15 +248,27 @@ package
          }
          var better:String = was > 0 ? " " + ((was - ms) / 1000).toFixed(2) + "S BETTER THAN YOUR PB" : "";
 
+         if(id.length == 0)
+         {
+            this.say(host,"RUN COMPLETED -- NEW PB " + Replay.clock(ms) + better + " -- THIS MAP IS NOT PUBLISHED, SO THE TIME STAYS HERE",0x9BE86A);
+            return;
+         }
+
          if(!Profile.hasName())
          {
             this.say(host,"RUN COMPLETED -- NEW PB " + Replay.clock(ms) + better + " -- SET A NAME ON THE MENU TO FILE IT",0x9BE86A);
             return;
          }
 
-         this.say(host,"RUN COMPLETED -- NEW PB " + Replay.clock(ms) + better + " -- SENDING TO THE LEADERBOARD...",0x7FD4FF);
          var path:String = Replay.encoded();
-         Board.submit(code,Profile.getName(),ms,0,path,Replay.stepMs,function(param1:Boolean, param2:Object):void
+         if(path.length < 6)
+         {
+            this.say(host,"RUN COMPLETED -- NEW PB " + Replay.clock(ms) + better + " -- NO REPLAY WAS KEPT, SO IT STAYS HERE",0x9BE86A);
+            return;
+         }
+
+         this.say(host,"RUN COMPLETED -- NEW PB " + Replay.clock(ms) + better + " -- SENDING TO THE LEADERBOARD...",0x7FD4FF);
+         Board.submit(id,code,Profile.getName(),ms,0,path,Replay.stepMs,function(param1:Boolean, param2:Object):void
          {
             if(param1 && param2 != null)
             {

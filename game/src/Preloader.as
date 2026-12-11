@@ -674,20 +674,41 @@ package
          var panel:Shape = new Shape();
          Skin.chip(panel.graphics,132,26,Skin.PAPER,4);
          btn.addChild(panel);
-         var label:PixLabel = new PixLabel("LEVEL EDITOR",1,Skin.INK,PixLabel.CENTER);
+         var label:PixLabel = new PixLabel(PixelText.fit("LEVEL CODE",118,1),1,Skin.INK,PixLabel.CENTER);
          label.x = 66;
          label.centreIn(26);
          btn.addChild(label);
          btn.x = 404;
-         btn.y = 298;
+         btn.y = 266;
          btn.name = "editorButton";
          btn.buttonMode = true;
          btn.mouseChildren = false;
-         btn.addEventListener(MouseEvent.CLICK,this.openLevelsScreen);
+         btn.addEventListener(MouseEvent.CLICK,this.openCodeScreen);
          btn.addEventListener(MouseEvent.MOUSE_OVER,boxCheckMoveHandler);
          addChild(btn);
       }
       
+      /** Every published level, as a list: the menu's way into the board. */
+      private function addExploreButton() : void
+      {
+         var btn:Sprite = new Sprite();
+         var panel:Shape = new Shape();
+         Skin.chip(panel.graphics,132,26,Skin.PAPER,4);
+         btn.addChild(panel);
+         var label:PixLabel = new PixLabel(PixelText.fit("EXPLORE LEVELS",118,1),1,Skin.INK,PixLabel.CENTER);
+         label.x = 66;
+         label.centreIn(26);
+         label.name = "label";
+         btn.addChild(label);
+         btn.x = 404;
+         btn.y = 298;
+         btn.name = "exploreButton";
+         btn.buttonMode = true;
+         btn.mouseChildren = false;
+         btn.addEventListener(MouseEvent.CLICK,this.openExploreScreen);
+         addChild(btn);
+      }
+
       /** The player's name, on the menu: one name, kept, used by every run. */
       private function addNameButton() : void
       {
@@ -911,7 +932,7 @@ package
          label.name = "label";
          btn.addChild(label);
          btn.x = 404;
-         btn.y = 266;
+         btn.y = 234;
          btn.name = "playedButton";
          btn.buttonMode = true;
          btn.mouseChildren = false;
@@ -938,7 +959,7 @@ package
       /** Put the three menu buttons back, after the look has changed. */
       private function redrawMenuButtons() : void
       {
-         var names:Array = ["editorButton","playedButton","nameButton","searchButton"];
+         var names:Array = ["editorButton","playedButton","nameButton","searchButton","exploreButton"];
          var i:int = 0;
          while(i < names.length)
          {
@@ -953,6 +974,7 @@ package
          this.addNameButton();
          this.addEditorButton();
          this.addSearchButton();
+         this.addExploreButton();
       }
 
       /**
@@ -1184,7 +1206,7 @@ package
          }
       }
 
-      /** The editor, on a level the list picked (or on a new one, for null). */
+      /** The level code screen, on the code of a kept map when one is named. */
       public function openEditorLevel(param1:String) : void
       {
          var old:Sprite = this.getChildByName("levelsScreen") as Sprite;
@@ -1192,17 +1214,32 @@ package
          {
             removeChild(old);
          }
+         var code:String = null;
+         if(param1 != null)
+         {
+            var rec:Object = Levels.get(param1);
+            if(rec != null)
+            {
+               code = String(rec.code);
+            }
+         }
          try
          {
-            addChild(new EditorScreen(this,param1));
+            addChild(new CodeScreen(this,code));
          }
          catch(err:Error)
          {
-            Diag.fail("editor",err);
+            Diag.fail("code",err);
             this.showEditorError(err);
          }
       }
 
+      /**
+       * The level screen: a box for a code, a name, and the buttons that hand
+       * a map to the board or to the game.  The game has no editor of its own
+       * any more -- a map is drawn on the page beside it and arrives here as a
+       * code -- so this is what the editor button opens.
+       */
       public function openEditorScreen() : void
       {
          try
@@ -1212,20 +1249,95 @@ package
          catch(e:Error)
          {
          }
-         Diag.note("editor: open");
+         Diag.note("code screen: open");
+         if(this.getChildByName("codeScreen") != null)
+         {
+            return;
+         }
          try
          {
-            var screen:EditorScreen = new EditorScreen(this);
-            screen.name = "editorScreen";
+            var screen:CodeScreen = new CodeScreen(this);
+            screen.name = "codeScreen";
             addChild(screen);
          }
          catch(err:Error)
          {
-            // the editor could not be built: say so on the menu, in words,
+            // the screen could not be built: say so on the menu, in words,
             // instead of leaving a player with a button that does nothing
-            Diag.fail("editor",err);
+            Diag.fail("code",err);
             this.showEditorError(err);
          }
+      }
+
+      /** Everything anybody published, newest first, and a box to search it. */
+      public function openCodeScreen(param1:MouseEvent = null) : void
+      {
+         this.openEditorScreen();
+      }
+
+      public function openExploreScreen(param1:MouseEvent = null) : void
+      {
+         if(this.getChildByName("exploreScreen") != null)
+         {
+            return;
+         }
+         try
+         {
+            var screen:ExploreScreen = new ExploreScreen(this);
+            screen.name = "exploreScreen";
+            addChild(screen);
+         }
+         catch(err:Error)
+         {
+            Diag.fail("explore",err);
+            this.showEditorError(err);
+         }
+      }
+
+      /**
+       * Put the film back on its menu, with nothing left running.
+       *
+       * A page playtest keeps its player: throwing the film away and mounting
+       * a new one costs a download, a parse and a whole new player, and doing
+       * that for every run is what made a session get slower the longer it
+       * went on.  So the page asks for this instead, and the film it already
+       * has goes back to the menu it started on.
+       */
+      public function webHome() : void
+      {
+         this.webLeaving = false;
+         this.webInGame = false;
+         var i:int = this.numChildren - 1;
+         var game:Game = null;
+         while(i >= 0)
+         {
+            var child:DisplayObject = this.getChildAt(i);
+            if(child is Game)
+            {
+               game = child as Game;
+               break;
+            }
+            i--;
+         }
+         if(game != null)
+         {
+            try
+            {
+               game.ExitGame();
+            }
+            catch(e:Error)
+            {
+               Diag.fail("web/home",e);
+            }
+         }
+         try
+         {
+            this.gotoAndStop("menu_main");
+         }
+         catch(e2:Error)
+         {
+         }
+         Diag.note("web: back on the menu");
       }
 
       /** The editor failed to open: a plate that says why, and a way out. */
@@ -1320,6 +1432,7 @@ package
          addPlayedButton();
          addNameButton();
          addSearchButton();
+         addExploreButton();
          this.watchMenuKeys();
       }
 

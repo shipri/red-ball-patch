@@ -59,20 +59,28 @@ package
          });
       }
 
-      /** File a run.  data: { id, rank } */
-      public static function submit(param1:String, param2:String, param3:int, param4:int, param5:String, param6:int, param7:Function) : void
+      /**
+       * File a run.  data: { id, rank }
+       *
+       * The run carries the code of the map it was made on as well as the ID
+       * of the board it belongs to, and the board refuses a run whose code is
+       * not the code that ID publishes.  That is what stops a run on one map
+       * turning up on another map's board: the two can no longer disagree.
+       */
+      public static function submit(param1:String, param2:String, param3:String, param4:int, param5:int, param6:String, param7:int, param8:Function) : void
       {
          var body:Object = {
             "level":String(param1).toLowerCase(),
-            "name":param2,
-            "time_ms":param3,
-            "deaths":param4,
-            "replay":param5,
+            "code":String(param2),
+            "name":param3,
+            "time_ms":param4,
+            "deaths":param5,
+            "replay":param6,
             "client":CLIENT,
             "token":Profile.token(),
-            "sample_ms":param6
+            "sample_ms":param7
          };
-         post("/submit",Json.stringify(body),param7);
+         post("/submit",Json.stringify(body),param8);
       }
 
       /** Take back every run this player filed on one level. */

@@ -452,9 +452,10 @@
       <div style="flex:1 1 320px">
         <b>PRELOAD THE GAME</b>
         <div style="font-size:12px;color:var(--muted);margin-top:3px">
-          Start the film once and keep it loaded, so PLAYTEST IN GAME is instant from then on
-          instead of paying the load every time. It costs about fifteen megabytes of memory
-          while the page is open, and the film is put away when you close the page.
+          Let the film start as soon as the page is open, instead of on the first playtest.
+          The player is kept once it is up either way — every playtest after the first is a
+          level inside it, not a new film — so this only decides when it loads, not how much
+          it costs. It is put away when the page is closed.
         </div>
       </div>
       <button class="tbtn" id="preloadBtn" type="button">OFF</button>
@@ -588,10 +589,37 @@
       page — and it runs the patched film from
       <code>release/Red Ball - Tournament Edition.swf</code>. Ruffle keeps the 550×400 stage
       in its box and letterboxes it: fitted, never stretched. <b>BACK TO EDITOR</b> puts the
-      film back to its own start; the level you are building is in this browser and is not
-      touched. Nothing here reaches a game on your own machine — the playtest happens in the
-      box on this page.
+      film back on its own menu and pauses it; the level you are building is in this browser
+      and is not touched. Nothing here reaches a game on your own machine — the playtest
+      happens in the box on this page.
     </p>
+    <p>
+      <b>One player, one film, one run at a time.</b> A player is a whole emulator with the
+      whole film inside it, and the memory it takes is never given back to the browser — so
+      mounting a fresh one for every playtest is a page that gets heavier with every run.
+      The film is mounted once and stays: a playtest is a level inside the player that is
+      already running, and going back to the editor puts it on its menu. Only
+      <b>SETTINGS → RESET THE GAME</b> throws a player away and fetches another.
+    </p>
+
+    <h2>Levels, IDs and boards</h2>
+    <ul>
+      <li><b>The game has no editor of its own any more.</b> A map is drawn here; the game
+          takes one as a code. Its level screen is a code box, a name, and the buttons that
+          play, keep, publish and update that map.</li>
+      <li><b>PUBLISH</b> gives a map a number anybody can type. <b>EXPLORE</b> on the game's
+          menu lists every published map — newest first — with its number, its name and who
+          made it, and the box at the top searches numbers, names and makers.</li>
+      <li><b>PUBLISH UPDATE</b> lists the maps this copy of the game published. Picking one
+          replaces its map with the pasted one and empties its <b>board</b>, because every
+          run on it was made on a map that no longer exists.</li>
+      <li><b>A map that was never published has no board anywhere.</b> Its times are kept on
+          the machine that played it, and the game says so instead of asking a board that
+          does not have it.</li>
+      <li>A run carries the code of the map it was made on as well as the number it belongs
+          to, and the board refuses a run whose code is not the code that number publishes —
+          so a run on one map can no longer appear on another map's board.</li>
+    </ul>
 
     <h2>Keys</h2>
     <dl>
@@ -621,7 +649,7 @@
 
 <div id="filmLog"></div>
 
-<div id="verBadge">Red Ball editor <b id="verText">v1.9.21</b> · <span id="verFilm">no film yet</span></div>
+<div id="verBadge">Red Ball editor <b id="verText">v1.10.0</b> · <span id="verFilm">no film yet</span></div>
 
 <div id="gameWrap">
   <div id="gameBar"><span id="barTitle">the game</span><b id="gameState">loading…</b>
@@ -820,7 +848,7 @@ window.RufflePlayer = window.RufflePlayer || {};
    * script and leaves a dead film and a black box.  In a Flash control the
    * LocalConnection is the whole point (it is how a playtest reaches the game
    * window that is already open), so that host keeps it. */
-  var PAGE_VERSION = "v1.9.21";
+  var PAGE_VERSION = "v1.10.0";
 
   /* Bumped only when the film's own library changes.  The kept library is keyed
      on this, not on the page version, so a page fix does not cost the visitor
@@ -1254,12 +1282,20 @@ window.RufflePlayer = window.RufflePlayer || {};
     });
   }
 
-  /** Out of a playtest and back to the map: the film is put back to its start. */
   /* ---------------------------------------------------------------- *
-   * The playtest: the film exists while it is being played, and not after
+   * The playtest: one film, one player, one run at a time
+   *
+   * A player is a wasm instance with the whole film inside it, and the memory
+   * it takes is never handed back to the browser -- not when it is destroyed,
+   * not when it is garbage collected.  Mounting a player per playtest is
+   * therefore a page that gets heavier with every run: the fifth playtest
+   * carries the first four around behind it.  So the film is mounted once,
+   * and a playtest is a level inside the film that is already there: BACK TO
+   * the editor puts the film back on its own menu and pauses it, and the next
+   * playtest starts in the same player.  Only RESET THE GAME throws a player
+   * away and fetches a new one.
    * ---------------------------------------------------------------- */
 
-  /** Bring the film up, run the level, and throw the film away on the way out. */
   function startPlaytest() {
     if (!state.layout.length) {
       hint.textContent = "there is nothing on the map yet";
@@ -1274,35 +1310,42 @@ window.RufflePlayer = window.RufflePlayer || {};
     expand(true);
     gameState.textContent = "starting…";
     setStatus("starting the game for the playtest…", "busy");
-    hint.textContent = "the film is starting — it takes a few seconds";
-    // a player that has already run a level keeps its world, its bodies and
-    // its listeners, and each run adds one more: that is why the game got
-    // slower every time it was restarted.  A new run gets a new player.
-    // every run gets a player of its own: one that has run a level holds its
-    // world, its bodies, its listeners and its wasm memory
-    if (runsDone > 0) hardResetFilm();
-    else if (gameReady && ruff) { /* the first run may reuse the read film */ }
+    hint.textContent = "the film is starting";
     if (gameReady && ruff) {
       var ready = pendingPlay;
       pendingPlay = null;
-      try { if (typeof ruff.play === "function") ruff.play(); } catch (ePlay) {}
-      offerPlay(ready);
+      resumeFilm();
+      // one frame of player before the first call: a paused film is not
+      // running the AVM2, and a call into one that is not running is a wait
+      setTimeout(function () { offerPlay(ready, 0); }, 90);
       return;
     }
     startBridge();
   }
 
-  function offerPlay(lvl) {
+  /**
+   * Hand the level over, again if the film was not listening the first time.
+   *
+   * A film that was paused answers nothing: the call sits in the player until
+   * something ticks it.  Three tries over about a second and a half covers a
+   * player that needed a frame to come back, and gives up in words if it did
+   * not.
+   */
+  function offerPlay(lvl, tries) {
     gameState.textContent = "handing over…";
     resumeFilm();
     unsilenceFilm();
     Game.ask("rbPlay", [JSON.stringify(lvl), playName], function (res, err) {
-      if (err) {
-        setStatus("could not reach the game: " + err.message, "");
+      if (err || !res) {
+        if (tries < 3) {
+          setTimeout(function () { offerPlay(lvl, tries + 1); }, 400);
+          return;
+        }
+        setStatus("could not reach the game: " + (err ? err.message : "no answer"), "");
         return;
       }
-      if (!res || !res.ok) {
-        setStatus("the game said no: " + (res ? res.error : "?"), "");
+      if (!res.ok) {
+        setStatus("the game said no: " + (res.error || "?"), "");
         return;
       }
       gameState.textContent = "playing";
@@ -1319,12 +1362,24 @@ window.RufflePlayer = window.RufflePlayer || {};
   function stopPlaytest() {
     expand(false);
     try { Game.ask("rbStopRun", [], function () {}); } catch (eStop) {}
+    // the film goes back to its own menu and stops running: the level, its
+    // world and its bodies are let go there, inside the one player that
+    // stays -- nothing is mounted and nothing is thrown away
+    try {
+      Game.ask("rbHome", [], function () {});
+    } catch (eHome) {}
+    if (ruff && typeof ruff.pause === "function") {
+      // not if a playtest started in the meantime: pausing then would freeze
+      // the run the visitor just asked for
+      setTimeout(function () {
+        if (isPlaying()) return;
+        try { ruff.pause(); } catch (ePause) {}
+      }, 140);
+    }
     paintSettings();
-    // a player left paused behind the editor still holds its wasm memory, its
-    // world and its frame loop, and the next run builds on top of it
-    hardResetFilm();
-    setStatus("back in the editor — the game was closed", "ok");
-    hint.textContent = "everything you drew is saved; PLAYTEST IN GAME starts a fresh game";
+    gameState.textContent = "on its menu";
+    setStatus("back in the editor — the game is on its menu", "ok");
+    hint.textContent = "everything you drew is saved; PLAYTEST IN GAME starts the next run in the same game";
     draw();
     return;
   }
@@ -2133,7 +2188,19 @@ window.RufflePlayer = window.RufflePlayer || {};
     setTimeout(step, 0);
   }
 
-  /** Pictures at their own size, kept for this visit only. */
+  /**
+   * Pictures at their own size, kept for this visit only.
+   *
+   * The palette row is a 40-pixel thumbnail and the map is not: a platform
+   * that is 300 wide on the map is 300 wide of picture, and drawing the
+   * thumbnail stretched over it is the soft, blocky edge that made a block
+   * look broken.  So every block that is on the map gets one picture drawn at
+   * the size it is being drawn at -- and, when the view is zoomed in, a
+   * sharper one, because the size that was enough at 100% is not enough at
+   * 300%.  `fullAsked` is the size the film was last asked for, and the ask is
+   * only worth making when the answer would be bigger than what is already
+   * in hand.
+   */
   var fullPics = {};
   var rawPics = {};
   var fullWant = {};
@@ -2143,15 +2210,20 @@ window.RufflePlayer = window.RufflePlayer || {};
   // The bridge carries text: a block at 900 pixels is a few hundred kilobytes
   // of base64, and asking for seventeen of those at once is the freeze the
   // first open had.  One at a time, and only for what is being drawn.
-  var SHARP = 700;
+  var SHARP = 900;
+
+  var fullTried = {};   // how many times the film was asked
+  var fullSize = {};    // the biggest size ever wanted for this block
+  var fullAsked = {};   // the size the last ask went out with
 
   function pumpFull() {
     if (fullBusy || !fullQueue.length || !gameReady || !ruffHandle) return;
     var k = fullQueue.shift();
-    if (rawPics[k]) { pumpFull(); return; }
+    if (rawPics[k]) { setTimeout(pumpFull, 0); return; }
     fullBusy = true;
-    fullTried[k] = true;
-    Game.ask("rbBlockIcon", [k, Math.min(SHARP, fullSize[k] || SHARP)], function (pic) {
+    fullTried[k] = (fullTried[k] || 0) + 1;
+    var want = Math.min(SHARP, Math.max(fullAsked[k] || 0, fullSize[k] || 0));
+    Game.ask("rbBlockIcon", [k, want], function (pic) {
       fullBusy = false;
       var waiters = fullWant[k] || [];
       fullWant[k] = [];
@@ -2159,25 +2231,44 @@ window.RufflePlayer = window.RufflePlayer || {};
         for (var i = 0; i < waiters.length; i++) {
           try { waiters[i](pic); } catch (e) {}
         }
+        setTimeout(pumpFull, 24);
+        pic = null;
+        return;
       }
-      // the base64 text of a full-size picture is hundreds of kilobytes and
-      // there is no reason to hold it once the pixels are in a canvas
+      // a miss is not forever: a block whose picture failed stays a thumbnail
+      // until the next look, and a thumbnail stretched over a map is exactly
+      // the soft edge this is here to fix
+      if ((fullTried[k] || 0) < 3) {
+        fullAsked[k] = 0;
+        if (fullQueue.indexOf(k) < 0) fullQueue.push(k);
+      }
       pic = null;
       setTimeout(pumpFull, 24);
     });
   }
 
-  var fullTried = {};
-  var fullSize = {};
-
   function askFullPic(k, cb, size) {
     if (fullPics[k]) { cb(fullPics[k].pic); return; }
-    if (fullTried[k]) return;          // asked once; a miss is a miss
     if (!gameReady || !ruffHandle) return;
+    var want = Math.round(size || 0);
+    if (want > SHARP) want = SHARP;
+    if (want < 96) want = 96;
+    fullSize[k] = Math.max(want, fullSize[k] || 0);
     if (!fullWant[k]) fullWant[k] = [];
     fullWant[k].push(cb);
-    fullSize[k] = Math.max(size || 0, fullSize[k] || 0);
-    if (fullQueue.indexOf(k) < 0) fullQueue.push(k);
+    if (fullQueue.indexOf(k) >= 0) {
+      if (want > (fullAsked[k] || 0)) {
+        fullAsked[k] = want;
+        fullQueue.splice(fullQueue.indexOf(k), 1);
+        fullQueue.unshift(k);
+      }
+      return;
+    }
+    // what is in hand is big enough for how it is being drawn: no ask
+    if (fullAsked[k] && fullAsked[k] >= want * 0.8) return;
+    if ((fullTried[k] || 0) >= 3) return;
+    fullAsked[k] = Math.max(want, fullAsked[k] || 0);
+    fullQueue.push(k);
     pumpFull();
   }
 
@@ -2189,12 +2280,31 @@ window.RufflePlayer = window.RufflePlayer || {};
     for (var key in fullPics) if (fullPics.hasOwnProperty(key)) keys.push(key);
     while (keys.length > FULL_KEEP) {
       var drop = keys.shift();
-      if (drop !== k) delete fullPics[drop];
+      if (drop !== k) {
+        delete fullPics[drop];
+        // dropped for room, not because it failed: it may be asked again
+        fullTried[drop] = 0;
+        fullAsked[drop] = 0;
+      }
     }
   }
 
-  function fullPicture(k) {
-    if (fullPics[k]) return fullPics[k];
+  /** The picture of a block at (at least) `need` pixels on its long side. */
+  function fullPicture(k, need) {
+    var have = fullPics[k];
+    if (have) {
+      if (!need || (have.pic && Math.max(have.pic.w, have.pic.h) >= need * 0.8)) return have;
+      // a sharper one is on its way; this one is what there is until then
+      askFullPic(k, function (pic) {
+        pictureToImage(pic, function (img) {
+          if (!img) return;
+          keepFull(k, { img: img, pic: pic, aw: pic.aw, ah: pic.ah, ox: pic.ox,
+            oy: pic.oy, w: pic.w, h: pic.h });
+          draw();
+        });
+      }, need);
+      return have;
+    }
     askFullPic(k, function (pic) {
       pictureToImage(pic, function (img) {
         if (!img) return;
@@ -2202,7 +2312,7 @@ window.RufflePlayer = window.RufflePlayer || {};
           oy: pic.oy, w: pic.w, h: pic.h });
         draw();
       });
-    });
+    }, need);
     return null;
   }
 
@@ -2458,13 +2568,18 @@ window.RufflePlayer = window.RufflePlayer || {};
     for (var i = 0; i < state.layout.length; i++) {
       var it = state.layout[i];
       var icon = state.icons[it.k];
-      var sharp = fullPicture(it.k);
+      var def = blockDef(it.k);
+      // how wide this block is on screen right now, in device pixels: the
+      // picture is asked for at that size, and asked again bigger when the
+      // view is zoomed in
+      var dprNow = Math.min(2, window.devicePixelRatio || 1);
+      var onScreen = Math.ceil(Math.max(def ? def.w : 64, def ? def.h : 64) * Math.abs(state.cam.z) * dprNow);
+      var sharp = fullPicture(it.k, Math.min(SHARP, Math.max(96, onScreen)));
       if (sharp) icon = sharp;
       var at = toScreen(it.x, it.y);
       ctx.save();
       ctx.translate(at[0], at[1]);
       ctx.rotate(it.rot * Math.PI / 180);
-      var def = blockDef(it.k);
       if (icon && icon.img && icon.aw && icon.ah) {
         // the art at its own size, on its own origin -- exactly where the game
         // puts it.  The catalogue's w/h is the collision shape, and stretching
@@ -3454,8 +3569,10 @@ window.RufflePlayer = window.RufflePlayer || {};
   if (filmResetBtn) filmResetBtn.onclick = function () {
     hardResetFilm();
     runsDone = 0;
-    setStatus("the game is closed and every player destroyed — " +
-      document.querySelectorAll("ruffle-player").length + " left", "ok");
+    if (isPlaying()) expand(false);
+    setStatus("the game is closed and its player destroyed — " +
+      document.querySelectorAll("ruffle-player").length + " left. The next playtest loads it again.",
+      "ok");
   };
 
   var libClearBtn = document.getElementById("libClearBtn");

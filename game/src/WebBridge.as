@@ -133,6 +133,7 @@ package
             ExternalInterface.addCallback("rbWarmAll",warmAll);
             ExternalInterface.addCallback("rbCool",cool);
             ExternalInterface.addCallback("rbStopRun",stopWebRun);
+            ExternalInterface.addCallback("rbHome",home);
             Diag.note("bridge: installed");
             // No call out to the page from here.  A page that answers while
             // this is still running calls straight back into a player that is
@@ -370,7 +371,7 @@ package
             var i:int = pre.numChildren - 1;
             while(i >= 0)
             {
-               if(pre.getChildAt(i) is EditorScreen)
+               if(pre.getChildAt(i) is CodeScreen)
                {
                   pre.removeChildAt(i);
                }
@@ -390,6 +391,38 @@ package
       private static function stopWebRun() : String
       {
          webRun = false;
+         return Json.stringify({"ok":true});
+      }
+
+      /**
+       * The page has closed the playtest: the film goes back to its menu and
+       * stays loaded.
+       *
+       * The page used to throw the whole player away and mount a new one for
+       * the next run.  A player is a wasm instance and a whole film: mounting
+       * one per run is a download, a parse and a new world every time, and the
+       * memory it leaves behind is never given back, which is a session that
+       * gets slower the longer it is played.  The film can put itself back to
+       * the menu it started on instead, and the next playtest starts in the
+       * player that is already there.
+       */
+      private static function home() : String
+      {
+         webRun = false;
+         try
+         {
+            var root:DisplayObject = Preloader.stageLink.getChildAt(0);
+            var pre:Preloader = root as Preloader;
+            if(pre != null)
+            {
+               pre.webHome();
+            }
+         }
+         catch(e:Error)
+         {
+            Diag.fail("bridge/home",e);
+            return Json.stringify({"ok":false,"error":String(e.message)});
+         }
          return Json.stringify({"ok":true});
       }
 
@@ -771,7 +804,7 @@ package
             var k:int = pre.numChildren - 1;
             while(k >= 0)
             {
-               if(pre.getChildAt(k) is EditorScreen)
+               if(pre.getChildAt(k) is CodeScreen)
                {
                   pre.removeChildAt(k);
                }
