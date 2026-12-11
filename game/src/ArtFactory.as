@@ -101,6 +101,28 @@ package
          return pool.pop() as MovieClip;
       }
 
+      /** Put down every level still standing: the read is over. */
+      public static function clearStaged() : void
+      {
+         for(var key:String in staged)
+         {
+            var lv:Level = staged[key] as Level;
+            staged[key] = null;
+            try
+            {
+               if(lv != null && lv.parent != null)
+               {
+                  lv.parent.removeChild(lv);
+               }
+            }
+            catch(e:Error)
+            {
+            }
+         }
+         staged = {};
+         stagedAt = {};
+      }
+
       /** A one-line account of what every level handed over, for `rbDiag`. */
       public static function status() : String
       {

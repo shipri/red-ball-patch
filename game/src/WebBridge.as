@@ -130,6 +130,7 @@ package
             ExternalInterface.addCallback("rbRemote",remote);
             ExternalInterface.addCallback("rbDiag",diagText);
             ExternalInterface.addCallback("rbWarmAll",warmAll);
+            ExternalInterface.addCallback("rbCool",cool);
             Diag.note("bridge: installed");
             // No call out to the page from here.  A page that answers while
             // this is still running calls straight back into a player that is
@@ -440,6 +441,14 @@ package
          return Json.stringify({"ok":true,"left":left,"stood":stood});
       }
 
+      /** The reading is done: put down every level that was stood up for it. */
+      private static function cool() : String
+      {
+         ArtFactory.clearStaged();
+         Diag.note("art: levels put down");
+         return Json.stringify({"ok":true});
+      }
+
       /** The film's own report: what ran, and the first thing that failed. */
       private static function diagText() : String
       {
@@ -713,6 +722,7 @@ package
                }
                k--;
             }
+            pre.markWebRun();
             pre.gotoAndStop("game");
             try
             {

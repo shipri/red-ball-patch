@@ -447,6 +447,22 @@ block that still has no picture, with the level and the symbol name.
 The boot read no longer fetches every library symbol's picture: the gallery is the
 block catalogue now, and symbol pictures are read on demand from ASSETS.
 
+### Finishing a library that came up short
+
+The first read cannot always reach every level in one go, so a short library is no longer
+cached as if it were complete: `fillMissingPictures` keeps asking (with `rbWarmAll` to
+give the film frames first) until every block has a picture, in the background, behind
+whatever the visitor is doing, and saves the library when it is done. `iconsComplete()`
+is what decides; a kept library that is short starts the fill 900 ms after boot, so the
+page is usable immediately.
+
+`rbCool` puts down every level that was stood up for a read — seventeen levels of Box2D
+worlds left on the stage is a great deal of frames spent on nothing.
+
+The page also keeps its own log (`#bootLog` on the loading screen, and
+`SETTINGS → READ THIS PAGE'S LOG` afterwards), which carries the film's `[rb]` lines
+verbatim: `art: level 15 gave 60 pieces` and so on.
+
 ### Standing the art up (`rbWarmAll`)
 
 A symbol's timeline is built over a frame in Ruffle, so a level constructed and taken

@@ -247,13 +247,17 @@ package
             this.webInGame = true;
             return;
          }
-         if(this.webInGame)
+         if(this.webInGame && !this.webLeaving)
          {
-            // the run is over: the film went back to a menu of its own, and the
-            // page's playtest has to end with it, straight away
-            this.webLeaving = true;
-            WebBridge.leave();
-            return;
+            // a run was started from the page and the film is on a menu: the
+            // visitor has left the level, and the playtest ends with it
+            if(label == "menu_main" || label == "menu_select_level" || label == "credits")
+            {
+               this.webLeaving = true;
+               Diag.note("web: left the level (" + label + "), closing the playtest");
+               WebBridge.leave();
+               return;
+            }
          }
          if(label != "menu_main")
          {
@@ -303,6 +307,13 @@ package
          btn.mouseChildren = false;
          btn.addEventListener(MouseEvent.CLICK,this.onWebExit);
          addChild(btn);
+      }
+
+      /** A run has been started from the page: from here, a menu means leaving. */
+      public function markWebRun() : void
+      {
+         this.webInGame = true;
+         this.webLeaving = false;
       }
 
       private function onWebExit(param1:MouseEvent) : void

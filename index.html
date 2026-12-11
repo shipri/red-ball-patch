@@ -214,6 +214,13 @@
   #bootTrack { height: 10px; background: #1b2731; border: 2px solid #33434f; border-radius: 6px; overflow: hidden; }
   #bootFill { height: 100%; width: 0%; background: #9be04f; transition: width .18s linear; }
   #bootStep { margin-top: 9px; color: #cfdae3; min-height: 1.6em; }
+  #bootLog {
+    margin-top: 10px; max-height: 190px; overflow: auto; text-align: left;
+    font: 11px/1.45 Consolas, monospace; color: #9fb3c2;
+    background: rgba(8, 13, 17, .55); border-radius: 8px; padding: 8px 10px;
+    white-space: pre-wrap; display: none;
+  }
+  #bootLog.on { display: block; }
   #bootErr { margin-top: 12px; color: #f4796b; display: none; }
 
   /* ---------- playtest: inside the map window, where the map is built ---------- */
@@ -222,7 +229,9 @@
     box-shadow: 0 14px 40px rgba(0, 0, 0, .45);
     border-color: #0a0d10;
   }
-  #gameWrap.playing #gameBar { display: flex; align-items: center; gap: 8px; padding: 5px 8px; }
+  #gameWrap.playing { display: flex; flex-direction: column; }
+  #gameWrap.playing #gameBar { display: flex; align-items: center; gap: 8px; padding: 5px 8px; flex: 0 0 auto; }
+  #gameWrap.playing #swfBox { flex: 1 1 auto; min-height: 0; height: auto; }
   #gameWrap.playing #backBtn, #gameWrap.playing #exitBtn {
     background: linear-gradient(180deg, #ff9d90, #e2564a); border-color: #3a120e; color: #2a0a07;
     font-weight: 800; letter-spacing: .04em; padding: 4px 12px;
@@ -492,7 +501,7 @@
 
 <div id="filmLog"></div>
 
-<div id="verBadge">Red Ball editor <b id="verText">v1.9.5</b> · <span id="verFilm">no film yet</span></div>
+<div id="verBadge">Red Ball editor <b id="verText">v1.9.6</b> · <span id="verFilm">no film yet</span></div>
 
 <div id="gameWrap">
   <div id="gameBar"><span id="barTitle">the game</span><b id="gameState">loading…</b>
@@ -509,6 +518,7 @@
        one-time job that makes everything after it instant.</p>
     <div id="bootTrack"><div id="bootFill"></div></div>
     <div id="bootStep">starting…</div>
+    <div id="bootLog"></div>
     <div id="bootErr"></div>
     <button class="tbtn" id="bootRetry" type="button" style="display:none;margin-top:12px">TRY AGAIN</button>
   </div>
@@ -576,10 +586,25 @@ window.RufflePlayer = window.RufflePlayer || {};
   var attempt = 0;
 
   var filmLines = [];
+  var runLog = [];
+
+  /** One line of the running account: what was done, when, and to what. */
+  function logLine(text) {
+    var t = new Date();
+    var stamp = ("0" + t.getMinutes()).slice(-2) + ":" + ("0" + t.getSeconds()).slice(-2);
+    runLog.push(stamp + "  " + text);
+    if (runLog.length > 200) runLog.shift();
+    var box = document.getElementById("bootLog");
+    if (!box) return;
+    box.className = "on";
+    box.textContent = runLog.slice(-40).join("\n");
+    box.scrollTop = box.scrollHeight;
+  }
 
   /** The film's own diary, on the page: a screenshot carries it. */
   function filmLog(text) {
     var line = String(text).replace(/^\[rb\]\s*/, "");
+    logLine("film: " + line);
     filmLines.push(line);
     if (filmLines.length > 6) filmLines.shift();
     var box = document.getElementById("filmLog");
@@ -665,12 +690,12 @@ window.RufflePlayer = window.RufflePlayer || {};
    * script and leaves a dead film and a black box.  In a Flash control the
    * LocalConnection is the whole point (it is how a playtest reaches the game
    * window that is already open), so that host keeps it. */
-  var PAGE_VERSION = "v1.9.5";
+  var PAGE_VERSION = "v1.9.6";
 
   /* Bumped only when the film's own library changes.  The kept library is keyed
      on this, not on the page version, so a page fix does not cost the visitor
      another full read of the game. */
-  var LIB_VERSION = "lib4";
+  var LIB_VERSION = "lib5";
 
   /* `wait` asks the film to stop on its first frame instead of building its
      menu.  There is no fallback to the menu: under Ruffle `gotoAndStop(3)`
@@ -2387,8 +2412,91 @@ window.RufflePlayer = window.RufflePlayer || {};
     extractLibrary(null);
   }
 
+  /** Whether every block in the kept library has its picture. */
+  function iconsComplete() {
+    if (!lib.blocks || !lib.blocks.length) return false;
+    for (var i = 0; i < lib.blocks.length; i++) {
+      if (!lib.icons || !lib.icons[lib.blocks[i].k]) return false;
+    }
+    return true;
+  }
+
+  var filling = false;
+
+  /**
+   * Finish a library that came up short.
+   *
+   * The first read cannot always reach every level in one go — the film builds
+   * a level's timeline over frames — so whatever is still missing is asked for
+   * again, quietly, with the film running off the side of the page.  The
+   * palette fills in as the pictures do.
+   */
+  function fillMissingPictures(whenDone) {
+    if (filling || iconsComplete()) {
+      if (whenDone) whenDone();
+      return;
+    }
+    filling = true;
+    logLine("filling in the missing pictures");
+    withFilm(function () {
+      warmLevels(function () {
+        var round = 0;
+
+        var missingNow = function () {
+          var left = [], i;
+          for (i = 0; i < lib.blocks.length; i++) {
+            if (!lib.icons || !lib.icons[lib.blocks[i].k]) left.push(lib.blocks[i].k);
+          }
+          return left;
+        };
+
+        var finish = function () {
+          saveLib();
+          applyLibrary();
+          var left = missingNow();
+          logLine("pictures: " + iconCount() + " of " + lib.blocks.length +
+            (left.length ? " (" + left.length + " still missing)" : " — complete"));
+          Game.ask("rbCool", [], function () {});
+          filling = false;
+          if (!settings.preload) releaseFilm();
+          if (whenDone) whenDone();
+        };
+
+        var step = function (queue) {
+          if (!queue.length) { again(); return; }
+          var k = queue.shift();
+          Game.ask("rbBlockIcon", [k], function (pic) {
+            if (pic && pic.ok) {
+              if (!lib.icons) lib.icons = {};
+              lib.icons[k] = pic;
+            }
+            setTimeout(function () { step(queue); }, 0);
+          });
+        };
+
+        var again = function () {
+          round++;
+          var left = missingNow();
+          if (!left.length || round > 8) { finish(); return; }
+          logLine("pass " + round + ": " + left.length + " pictures to go");
+          setTimeout(function () { step(left); }, 380);
+        };
+
+        step(missingNow());
+      });
+    });
+  }
+
   /** Ask again for every block picture that is not in hand. */
   function readMissingPictures() {
+    fillMissingPictures(function () {
+      var gallery = document.getElementById("gallery");
+      if (gallery) gallery.setAttribute("data-built", "");
+      loadAssets();
+    });
+  }
+
+  function readMissingPicturesOld() {
     withFilm(function () {
       var missing = [];
       var list = lib.blocks || [];
@@ -2599,6 +2707,7 @@ window.RufflePlayer = window.RufflePlayer || {};
     // be asked for it: stand them all up, wait, then read
     beginReading();
     bootProgress(0.02, "waking the game's art up");
+    logLine("reading the library from the film");
     var rounds = 0;
     var wake = function () {
       Game.ask("rbWarmAll", [], function (res, err) {
@@ -2657,6 +2766,7 @@ window.RufflePlayer = window.RufflePlayer || {};
         }
         if (!missing.length || rounds >= 3) {
           if (missing.length) {
+            logLine("first read: " + missing.length + " blocks without a picture");
             bootProgress(0.5, missing.length + " blocks came back without a picture");
           }
           readAssets();
@@ -2714,8 +2824,22 @@ window.RufflePlayer = window.RufflePlayer || {};
         step();
       };
 
+      var logLevels = function () {
+        Game.ask("rbDiag", [], function (res) {
+          if (!res || !res.report) return;
+          var lines = String(res.report).split("\n");
+          for (var i = 0; i < lines.length; i++) {
+            if (lines[i].indexOf("art: level") === 0 || lines[i].indexOf("art pools") === 0) {
+              note("film " + lines[i]);
+            }
+          }
+        });
+      };
+
       var readAssets = function () {
+        logLevels();
         lib.icons = icons;
+        logLine("block pictures: " + iconCount() + " of " + list.length);
         bootProgress(0.5, "reading the library names");
         Game.ask("rbAssets", [], function (names) {
           lib.names = names || [];
@@ -2729,7 +2853,16 @@ window.RufflePlayer = window.RufflePlayer || {};
             // with PRELOAD on the film that just read the library is the one
             // the first playtest will use, so it is kept rather than thrown away
             endReading();
-            releaseFilm();
+            Game.ask("rbCool", [], function () {});
+            // a first read that came up short is finished in the background:
+            // the film stays up for it, and is put away when the pictures are
+            // all in hand
+            if (!iconsComplete()) {
+              logLine("first read short of pictures: finishing them in the background");
+              setTimeout(function () { fillMissingPictures(); }, 250);
+            } else {
+              releaseFilm();
+            }
             if (extractThen) {
               var after = extractThen;
               extractThen = null;
@@ -2764,8 +2897,12 @@ window.RufflePlayer = window.RufflePlayer || {};
     resize();
     if (loadLib()) {
       bootProgress(1, "library ready — kept from the last visit (" + lib.blocks.length + " blocks)");
+      logLine("kept library: " + lib.blocks.length + " blocks, " + iconCount() + " pictures");
       setStatus("ready — " + lib.blocks.length + " blocks", "ok");
       setTimeout(finishBoot, 120);
+      // a library that came up short of pictures is finished off in the
+      // background, behind whatever the visitor is doing
+      if (!iconsComplete()) setTimeout(fillMissingPictures, 900);
       return;
     }
     bootProgress(0.02, "starting the game to read its library — this happens once");
