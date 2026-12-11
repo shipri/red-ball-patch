@@ -373,6 +373,41 @@ package
          {
             Diag.fail("bridge/install",eBridge);
          }
+         // `boot=wait`: a page that only ever hands this copy a level does not
+         // need the menu frame, and building it -- buttons, sounds, listeners,
+         // the King loader -- is the part of this film's start-up that a
+         // software-rendered player struggles with.  The film waits on frame 1
+         // instead; `rbPlay` sends it straight to the level.  Everything the
+         // level itself needs is set up here first, so a run behaves the same.
+         var wantedBoot:String = "";
+         try
+         {
+            if(this.loaderInfo.parameters.boot != null)
+            {
+               wantedBoot = String(this.loaderInfo.parameters.boot).toLowerCase();
+            }
+         }
+         catch(eBoot:Error)
+         {
+            wantedBoot = "";
+         }
+         if(wantedBoot == "wait")
+         {
+            try
+            {
+               overButtonSound = new OverButtonSound();
+               clickButtonSound = new ClickButtonSound();
+               transformSound = new SoundTransform(0.5,0);
+            }
+            catch(eSound:Error)
+            {
+               Diag.fail("boot/sounds",eSound);
+            }
+            Diag.note("boot: waiting for the editor");
+            stop();
+            return;
+         }
+         Diag.note("boot: menu");
          gotoAndStop(3);
       }
       

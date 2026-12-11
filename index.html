@@ -130,6 +130,13 @@
     padding: 3px 7px; border-top: 1px solid #22303c;
   }
   #gameWrap.collapsed #swfState { display: none; }
+  #filmLog {
+    position: fixed; left: 10px; bottom: 32px; z-index: 30; max-width: 46ch;
+    display: none; white-space: pre; overflow: hidden;
+    font: 10px/1.5 Consolas, "Courier New", monospace; color: #4a5a66;
+    background: rgba(237, 231, 216, .86); border: 1px solid #c9c2b2;
+    border-radius: 5px; padding: 3px 7px; pointer-events: none;
+  }
   #verBadge {
     position: fixed; left: 10px; bottom: 8px; z-index: 30;
     font: 11px/1.5 Consolas, "Courier New", monospace; color: #6d7b88;
@@ -283,6 +290,8 @@
   </section>
 </main>
 
+<div id="filmLog"></div>
+
 <div id="verBadge">Red Ball editor <b id="verText">v1.8.3</b> · <span id="verFilm">no film yet</span></div>
 
 <div id="gameWrap" class="collapsed">
@@ -313,7 +322,7 @@ if (window.RufflePlayer) {
     playerRuntime: "air",     /* the game is an AIR-era film; this is what runs it */
     /* the film's start-up is heavy and a wasm player is slow: 15 s (the
        default) is not enough room, and being cut off leaves a dead film */
-    maxExecutionDuration: 180,
+    maxExecutionDuration: 20,
     backgroundColor: "#0e141a",
     logLevel: "error"
   };
@@ -345,6 +354,19 @@ if (window.RufflePlayer) {
   var tried = [];      // SWF paths already attempted
   var candidates = [];
   var attempt = 0;
+
+  var filmLines = [];
+
+  /** The film's own diary, on the page: a screenshot carries it. */
+  function filmLog(text) {
+    var line = String(text).replace(/^\[rb\]\s*/, "");
+    filmLines.push(line);
+    if (filmLines.length > 6) filmLines.shift();
+    var box = document.getElementById("filmLog");
+    if (!box) return;
+    box.textContent = filmLines.join("\n");
+    box.style.display = "block";
+  }
 
   function note(line) {
     var stamp = new Date().toLocaleTimeString ? new Date().toLocaleTimeString() : "";
@@ -423,10 +445,21 @@ if (window.RufflePlayer) {
    * script and leaves a dead film and a black box.  In a Flash control the
    * LocalConnection is the whole point (it is how a playtest reaches the game
    * window that is already open), so that host keeps it. */
-  var PAGE_VERSION = "v1.8.3";
+  var PAGE_VERSION = "v1.8.4";
 
-  var FLASHVARS_RUFFLE = "bridge=1&remote=0";
-  var FLASHVARS_FLASH = "bridge=1";
+  /* `wait` asks the film to stop on its first frame instead of building its
+     menu; `menu` is the normal start-up.  The page tries `wait` first because
+     the menu is the heaviest part of this film and a software player is slow,
+     and falls back to `menu` once if the film never announces itself. */
+  var bootMode = "wait";
+
+  function flashvarsFor(isRuffle) {
+    if (!isRuffle) {
+      // a Flash control beside a real game: no site-only hints
+      return "bridge=1";
+    }
+    return "bridge=1&remote=0&boot=" + bootMode;
+  }
 
   /**
    * The film says when it is ready.
@@ -465,8 +498,19 @@ if (window.RufflePlayer) {
       filmEl.textContent = short;
     }
     control = null;
+    // A Ruffle player holds a wasm instance and the whole film.  Leaving one
+    // alive while another is mounted is what turns a slow start-up into a
+    // frozen tab and a memory figure that keeps climbing.
+    if (ruff) {
+      try { if (ruffHandle && typeof ruffHandle.destroy === "function") ruffHandle.destroy(); } catch (eKill) {}
+      try { if (ruff.parentNode) ruff.parentNode.removeChild(ruff); } catch (eKill2) {}
+    }
     ruff = null;
     ruffHandle = null;
+    filmAnnounced = false;
+    filmLines = [];
+    var box = document.getElementById("filmLog");
+    if (box) { box.textContent = ""; box.style.display = "none"; }
     var src = String(url).replace(/ /g, "%20");
     swfBox.innerHTML = "";
 
@@ -478,12 +522,13 @@ if (window.RufflePlayer) {
         player.style.height = "100%";
         // the bridge is only switched on for a page that implements it, and the
         // attribute is where a Ruffle player reads its flashvars from
-        player.setAttribute("flashvars", FLASHVARS_RUFFLE);
+        player.setAttribute("flashvars", flashvarsFor(true));
         try {
           ruffHandle = player.ruffle();
           ruffHandle.traceObserver = function (msg) {
             var text = typeof msg === "string" ? msg : (msg && msg.message ? String(msg.message) : "");
             if (!text) return;
+            filmLog(text);
             if (text.indexOf("bridge: installed") >= 0 || text.indexOf("bridge: no page asked") >= 0) {
               filmAnnounced = true;
             } else if (text.indexOf("!!") >= 0 || text.indexOf("bridge:") >= 0) {
@@ -496,7 +541,7 @@ if (window.RufflePlayer) {
         swfBox.appendChild(player);
         ruff = player;
         ruffHandle = player.ruffle();
-        var loading = ruffHandle.load(src + (src.indexOf("?") < 0 ? "?" : "&") + FLASHVARS_RUFFLE);
+        var loading = ruffHandle.load(src + (src.indexOf("?") < 0 ? "?" : "&") + flashvarsFor(true));
         if (loading && loading.catch) {
           loading.catch(function (e) {
             note("ruffle: " + (e && e.message ? e.message : e));
@@ -518,13 +563,13 @@ if (window.RufflePlayer) {
       '<object id="swf" classid="clsid:D27CDB6E-AE6D-11cf-96B8-444553540000" ' +
         'width="550" height="400" style="display:block">' +
         '<param name="movie" value="' + src + '">' +
-        '<param name="flashvars" value="' + FLASHVARS_FLASH + '">' +
+        '<param name="flashvars" value="' + flashvarsFor(false) + '">' +
         '<param name="allowScriptAccess" value="always">' +
         '<param name="allowFullScreen" value="false">' +
         '<param name="quality" value="high">' +
         '<param name="bgcolor" value="#0e141a">' +
         '<embed id="swfEmbed" name="swfEmbed" type="application/x-shockwave-flash" ' +
-          'src="' + src + '" width="550" height="400" flashvars="' + FLASHVARS_FLASH + '" ' +
+          'src="' + src + '" width="550" height="400" flashvars="' + flashvarsFor(false) + '" ' +
           'allowScriptAccess="always" quality="high" bgcolor="#0e141a">' +
         '</embed>' +
       '</object>';
@@ -626,26 +671,39 @@ if (window.RufflePlayer) {
     ask: function (name, args, done) {
       done = done || function () {};
       var list = args || [];
+      // A player that has been terminated says nothing at all -- neither a
+      // value nor a rejection -- so every ask gets a watchdog of its own.
+      // Without it one unanswered call stops the page from ever asking again.
+      var answered = false;
+      var guard = setTimeout(function () {
+        finish(null, new Error("no answer from the film"));
+      }, 4000);
+      var finish = function (value, error) {
+        if (answered) return;
+        answered = true;
+        clearTimeout(guard);
+        try { done(value, error); } catch (e) {}
+      };
 
       if (ruffHandle) {
         var sent = null;
         try {
           sent = ruffHandle.callExternalInterface.apply(ruffHandle, [name].concat(list));
         } catch (e) {
-          done(null, e);
+          finish(null, e);
           return;
         }
         if (sent && typeof sent.then === "function") {
-          sent.then(function (v) { done(parseAnswer(v), null); },
-                    function (e) { done(null, e || new Error("no answer")); });
+          sent.then(function (v) { finish(parseAnswer(v), null); },
+                    function (e) { finish(null, e || new Error("no answer")); });
         } else {
-          done(parseAnswer(sent), null);
+          finish(parseAnswer(sent), null);
         }
         return;
       }
 
       var el = control || findControl();
-      if (!el) { done(null, new Error("no player")); return; }
+      if (!el) { finish(null, new Error("no player")); return; }
       var xml = '<invoke name="' + name + '" returntype="xml">';
       if (list.length) {
         xml += "<arguments>";
@@ -660,9 +718,9 @@ if (window.RufflePlayer) {
       }
       xml += "</invoke>";
       try {
-        done(parseAnswer(unwrap(el.CallFunction(xml))), null);
+        finish(parseAnswer(unwrap(el.CallFunction(xml))), null);
       } catch (e2) {
-        done(null, e2);
+        finish(null, e2);
       }
     }
   };
@@ -748,7 +806,7 @@ if (window.RufflePlayer) {
       setTimeout(probe, 400);
       return;
     }
-    if (waited > 60000) {
+    if (waited > 15000) {
       giveUp();
       return;
     }
@@ -772,6 +830,13 @@ if (window.RufflePlayer) {
 
   function nextCandidate() {
     if (gameReady) return;
+    // one player at a time: with a Ruffle player in the box the film is the
+    // right one, it just has not answered -- mounting another would double the
+    // memory for nothing
+    if (ruff && attempt > 0) {
+      giveUp();
+      return;
+    }
     if (attempt < candidates.length) {
       var url = candidates[attempt];
       attempt++;
@@ -781,7 +846,8 @@ if (window.RufflePlayer) {
       // three different waits: for a control at all, for the film to finish
       // loading, and for the game to answer once it has
       var missing = 0, loading = 0, silent = 0;
-      appearedAt = 0;
+      // appearedAt belongs to mountSwf: zeroing it here made the film look like
+      // it had been loading since 1970, so probe() gave up on its first look
       var watch = function () {
         if (gameReady) return;
         var player = havePlayer();
@@ -814,13 +880,58 @@ if (window.RufflePlayer) {
           ", film ready: " + ready + ", missing " + missing + "ms, loading " + loading + "ms, silent " + silent + "ms)");
         nextCandidate();
       };
+      if (ruff) {
+        // A Ruffle player is watched by probe(), which knows when the film has
+        // announced itself.  The timers above are for a control that gives no
+        // such sign, and they count silence as failure at eight seconds -- a
+        // wasm player's first frame can honestly take longer than that.
+        return;
+      }
       setTimeout(watch, 500);
       return;
     }
     giveUp();
   }
 
+  /** `wait` did not come up: try the film's own start-up once, then report. */
+  function tryOtherBoot() {
+    if (!ruff || bootMode !== "wait") return false;
+    bootMode = "menu";
+    note("retry: boot=menu (the film's own start-up)");
+    gameReady = false;
+    setStatus("no answer in wait mode — trying the film's own start-up…", "busy");
+    bannerShow("");
+    mountSwf(currentUrl || "release/Red Ball - Tournament Edition.swf");
+    probe();
+    return true;
+  }
+
   function giveUp() {
+    if (tryOtherBoot()) return;
+    if (ruff) {
+      // the film was fetched by a Ruffle player and it either never announced
+      // its callbacks or announced them and then went quiet: both are the
+      // player's script watchdog, and both are named rather than guessed
+      var inBox = String(currentUrl || "").replace(/\?.*$/, "");
+      if (filmAnnounced) {
+        setStatus("the film is up and will not answer", "");
+        bannerShow(
+          "<b>The film is running and answers no calls.</b> Its callbacks went up " +
+          "(<code>bridge: installed</code> is in the console) and then nothing came back — that is the " +
+          "page's own calls failing, not the film's start-up. Reload once; the console shows which call " +
+          "stops.");
+        gameState.textContent = "no answer";
+      } else {
+        setStatus("no answer — the film's start-up was cut off", "");
+        bannerShow(
+          "<b>The film was loaded and never came up.</b> In <code>" + inBox + "</code>, under Ruffle, " +
+          "that is the player's script watchdog cutting a start-up step short (the console says " +
+          "<code>a script in this movie has taken too long to execute</code>). The last lines the film " +
+          "reached are in the box at the bottom left, and in the diary in HELP.");
+        gameState.textContent = "cut off";
+      }
+      return;
+    }
     var hasControl = havePlayer();
     if (hasControl) {
       setStatus("the SWF loaded but the game is not answering — it is probably the original game", "");
