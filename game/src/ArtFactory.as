@@ -1,6 +1,7 @@
 package
 {
    import flash.display.DisplayObject;
+   import flash.display.DisplayObjectContainer;
    import flash.display.MovieClip;
    import flash.events.Event;
    import Levels.Level;
@@ -40,6 +41,12 @@ package
    {
       private static var pools:Object = {};
 
+      /** Where a level can be stood up for a moment, set by `Preloader`. */
+      public static var holder:DisplayObjectContainer = null;
+
+      /** Levels waiting a frame on the stage before their art is read. */
+      private static var staged:Object = {};
+
       public static function take(level:int, name:String) : MovieClip
       {
          var star:Boolean = name.charAt(name.length - 1) == "*";
@@ -53,11 +60,47 @@ package
             }
             pool = poolFor(level, name);
          }
+         if(pool.length == 0 && holder != null && staged[level] == null)
+         {
+            // No art out of a level built and taken apart in the same tick.
+            // A player that builds a symbol's timeline lazily -- Ruffle does
+            // -- has nothing to hand over yet, so the level is stood up for a
+            // frame and the next caller gets everything it has.
+            stage(level);
+         }
          if(pool.length == 0)
          {
             return null;
          }
          return pool.pop() as MovieClip;
+      }
+
+      /** Stand a level up off to the side, for its art to exist one frame later. */
+      private static function stage(level:int) : void
+      {
+         try
+         {
+            var lv:Level = make(level);
+            if(lv == null)
+            {
+               return;
+            }
+            lv.x = -4000;
+            lv.y = -4000;
+            staged[level] = lv;
+            holder.addChild(lv);
+            Diag.note("art: level " + level + " stood up for a frame");
+         }
+         catch(e:Error)
+         {
+            Diag.fail("art/stage " + level,e);
+         }
+      }
+
+      /** Whether a level has been stood up and is waiting to be read. */
+      public static function waiting(level:int) : Boolean
+      {
+         return staged[level] != null;
       }
 
       /**
@@ -115,12 +158,34 @@ package
 
       private static function harvest(level:int) : void
       {
-         var lv:Level;
-         try
+         var lv:Level = staged[level] as Level;
+         var wasStaged:Boolean = lv != null;
+         if(wasStaged)
          {
-            lv = make(level);
+            staged[level] = null;
+            try
+            {
+               if(lv.parent != null)
+               {
+                  lv.parent.removeChild(lv);
+               }
+            }
+            catch(left:Error)
+            {
+            }
          }
-         catch(e:Error)
+         else
+         {
+            try
+            {
+               lv = make(level);
+            }
+            catch(e:Error)
+            {
+               return;
+            }
+         }
+         if(lv == null)
          {
             return;
          }
@@ -135,6 +200,11 @@ package
                poolFor(level,name).push(child);
             }
             i--;
+         }
+         if(poolFor(level, "levelNil").length >= 0 && lv.numChildren > 0)
+         {
+            // a level stood up on the stage keeps its un-named children: they
+            // are of no use as blocks, but they must not stay attached
          }
          try
          {

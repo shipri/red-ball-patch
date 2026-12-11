@@ -428,6 +428,25 @@ its start.  Nothing on the page can reach a game on your own machine --
   tab or map) destroys it again — a wasm instance is 14 MB and keeps its own frame
   loop, so nothing of it is left running behind the editor.
 
+### Getting the pictures out of a player that builds symbols lazily
+
+`rbBlockIcon` draws a block by making a throwaway `Level_N`, pulling its named
+children out and pooling them (`ArtFactory`). Flash hands those children over the
+moment the level is constructed; a player that instantiates a symbol's timeline
+lazily — Ruffle — has nothing to give in the same tick, which is why every block
+came back as "no picture" and the editor drew squares.
+
+`ArtFactory.take` now keeps its synchronous path (Flash, and the in-game editor,
+are unaffected) and, when that yields nothing, **stands the level up on the stage
+for a frame** (`ArtFactory.holder`, set by `Preloader`) and returns null for that
+ask. The next ask harvests it. Both readers — the first-visit library read and the
+palette — retry what came back empty (three passes at boot, four asks per palette
+row), so the pictures arrive a frame later instead of never. `rbDiag` names any
+block that still has no picture, with the level and the symbol name.
+
+The boot read no longer fetches every library symbol's picture: the gallery is the
+block catalogue now, and symbol pictures are read on demand from ASSETS.
+
 ### Blocks are drawn where the game draws them
 
 The catalogue's `w`/`h` for a block is its **collision shape**, not the size of its

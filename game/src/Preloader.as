@@ -26,6 +26,10 @@ package
 
       
       public static var startLevelNum:int = 1;
+
+      /** Web only: whether a run has started here, and whether we have left it. */
+      private var webInGame:Boolean = false;
+      private var webLeaving:Boolean = false;
       
       public var highscoreButton:SimpleButton;
       
@@ -202,6 +206,7 @@ package
          this.addChild(particles);
          addEventListener(Event.ENTER_FRAME,onEnterFrame);
          this.watchWebMenu();
+         ArtFactory.holder = this;
       }
 
       /**
@@ -231,6 +236,23 @@ package
          }
          catch(e:Error)
          {
+            return;
+         }
+         if(this.webLeaving)
+         {
+            return;
+         }
+         if(label == "game")
+         {
+            this.webInGame = true;
+            return;
+         }
+         if(this.webInGame)
+         {
+            // the run is over: the film went back to a menu of its own, and the
+            // page's playtest has to end with it, straight away
+            this.webLeaving = true;
+            WebBridge.leave();
             return;
          }
          if(label != "menu_main")

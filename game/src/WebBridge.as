@@ -561,6 +561,7 @@ package
          }
          if(bmp == null)
          {
+            Diag.note("art: level " + int(def.l) + " has no \"" + String(def.n) + "\"");
             return fail("that block has no picture");
          }
          var shape:Object = {

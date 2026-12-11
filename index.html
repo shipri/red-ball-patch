@@ -318,8 +318,8 @@
       first time a level is played, or on demand below.
     </p>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0 12px">
-      <button class="tbtn" id="assetsReload" type="button">RELOAD THE LIST</button>
-      <button class="tbtn go" id="assetsImages" type="button">LOAD IMAGES</button>
+      <button class="tbtn go" id="assetsRefetch" type="button">REFETCH EVERYTHING</button>
+      <button class="tbtn" id="assetsImages" type="button">READ MISSING PICTURES</button>
       <span id="assetsNote" style="font-size:12px;color:var(--muted)">—</span>
     </div>
     <div id="gallery"></div>
@@ -374,7 +374,9 @@
       <li><b>PLAYTEST IN GAME</b> starts the film for the run and puts it in the map window
           you are drawing in, fitted. <b>EXIT PLAYTEST</b>, Escape, <b>SAVE &amp; EXIT</b>, or
           switching tab or map throws the film away again, so nothing of it is left running
-          behind the editor.</li>
+          behind the editor. On the web the film's own menu is reduced to one chip,
+          <b>BACK TO THE EDITOR</b>; going anywhere else in the film ends the playtest by
+          itself.</li>
     </ol>
     <p>
       <b>MY MAPS → READ THE GAME'S LIBRARY AGAIN</b> forces the once-only read again, for
@@ -399,8 +401,10 @@
       <li><b>SETTINGS → PRELOAD THE GAME</b> starts the film once and keeps it loaded, so every
           playtest after the first opens instantly instead of loading again. It costs about
           fifteen megabytes of memory while the page is open.</li>
-      <li><b>ASSETS</b> lists every symbol in the game's library. <b>RELOAD THE LIST</b> asks the
-          film for the list again; <b>LOAD IMAGES</b> reads the pictures, four at a time.</li>
+      <li><b>ASSETS</b> is the game's own block catalogue: every block's picture, its name and
+          its size, which is what the palette and the board use. <b>REFETCH EVERYTHING</b>
+          throws the kept library away and reads names, sizes and pictures again;
+          <b>READ MISSING PICTURES</b> asks again only for the ones that came back empty.</li>
       <li><b>SETTINGS → THE GAME'S OWN REPORT</b> reads back what the film noted while it ran,
           which is what to look at when a playtest did not look like the map.</li>
     </ul>
@@ -477,7 +481,7 @@
 
 <div id="filmLog"></div>
 
-<div id="verBadge">Red Ball editor <b id="verText">v1.9.2</b> · <span id="verFilm">no film yet</span></div>
+<div id="verBadge">Red Ball editor <b id="verText">v1.9.3</b> · <span id="verFilm">no film yet</span></div>
 
 <div id="gameWrap">
   <div id="gameBar"><span id="barTitle">the game</span><b id="gameState">loading…</b>
@@ -650,12 +654,12 @@ window.RufflePlayer = window.RufflePlayer || {};
    * script and leaves a dead film and a black box.  In a Flash control the
    * LocalConnection is the whole point (it is how a playtest reaches the game
    * window that is already open), so that host keeps it. */
-  var PAGE_VERSION = "v1.9.2";
+  var PAGE_VERSION = "v1.9.3";
 
   /* Bumped only when the film's own library changes.  The kept library is keyed
      on this, not on the page version, so a page fix does not cost the visitor
      another full read of the game. */
-  var LIB_VERSION = "lib1";
+  var LIB_VERSION = "lib2";
 
   /* `wait` asks the film to stop on its first frame instead of building its
      menu.  There is no fallback to the menu: under Ruffle `gotoAndStop(3)`
@@ -1554,7 +1558,12 @@ window.RufflePlayer = window.RufflePlayer || {};
       var icon = state.icons[job.k];
       if (icon) { paintIcon(job.canvas, icon); setTimeout(step, 0); return; }
       Game.ask("rbBlockIcon", [job.k], function (pic) {
-        if (!pic || !pic.ok) { setTimeout(step, 0); return; }
+        if (!pic || !pic.ok) {
+          job.tries = (job.tries || 0) + 1;
+          if (job.tries <= 4) { queue.unshift(job); setTimeout(step, 220); return; }
+          setTimeout(step, 0);
+          return;
+        }
         pictureToImage(pic, function (img) {
           if (img) {
             var made = { img: img, bx: pic.bx, by: pic.by, w: pic.w, h: pic.h,
@@ -2273,127 +2282,159 @@ window.RufflePlayer = window.RufflePlayer || {};
 
   var assetsNote = document.getElementById("assetsNote");
 
-  function noteAssets() {
-    if (!assetsNote) return;
-    var total = lib.names ? lib.names.length : 0;
-    var have = 0;
-    for (var i = 0; i < total; i++) {
-      if (lib.art && lib.art[i] && lib.art[i].ok) have++;
+  function iconCount() {
+    var n = 0;
+    if (lib.icons) {
+      for (var k in lib.icons) {
+        if (lib.icons.hasOwnProperty(k) && lib.icons[k] && lib.icons[k].ok) n++;
+      }
     }
-    assetsNote.textContent = total
-      ? have + " of " + total + " pictures loaded"
-      : "the library has not been read yet";
+    return n;
   }
 
-  /** Ask the game for its list of symbols again. */
-  function reloadAssetList() {
-    withFilm(function () {
-      Game.ask("rbAssets", [], function (names, err) {
-        if (err || !names) {
-          if (assetsNote) assetsNote.textContent = "the game would not list its library";
-          releaseFilm();
-          return;
-        }
-        lib.names = names;
-        var art = [];
-        for (var i = 0; i < names.length; i++) {
-          art.push(lib.art && lib.art[i] && lib.art[i].ok ? lib.art[i] : null);
-        }
-        lib.art = art;
-        saveLib();
+  function noteAssets() {
+    if (!assetsNote) return;
+    var blocks = lib.blocks ? lib.blocks.length : 0;
+    var symbols = lib.names ? lib.names.length : 0;
+    var withPics = iconCount();
+    assetsNote.textContent = blocks
+      ? blocks + " blocks, " + withPics + " with a picture · " + symbols + " symbols in the library"
+      : (symbols ? symbols + " symbols in the library, no blocks read"
+                 : "the library has not been read yet");
+  }
+
+  /** Throw the kept library away and read the whole thing out of the game again. */
+  function refetchEverything() {
+    if (!gameReady || !ruff) {
+      lib = { stamp: "", blocks: null, icons: null, names: null, art: null };
+      try { localStorage.removeItem(LIB_KEY); } catch (eCl) {}
+      var boot = document.getElementById("boot");
+      if (boot) boot.className = "";
+      pendingExtract = extractLibrary;
+      pendingPlay = null;
+      extractThen = function () {
         var gallery = document.getElementById("gallery");
         if (gallery) gallery.setAttribute("data-built", "");
         loadAssets();
         noteAssets();
-        releaseFilm();
-      });
-    });
+        showTab("assets");
+      };
+      startBridge();
+      return;
+    }
+    lib = { stamp: "", blocks: null, icons: null, names: null, art: null };
+    try { localStorage.removeItem(LIB_KEY); } catch (eCl2) {}
+    if (assetsNote) assetsNote.textContent = "reading the whole library again…";
+    extractThen = function () {
+      var gallery = document.getElementById("gallery");
+      if (gallery) gallery.setAttribute("data-built", "");
+      loadAssets();
+      noteAssets();
+    };
+    extractLibrary(null);
   }
 
-  /** Read every picture in the library, four at a time. */
-  function loadAssetImages() {
+  /** Ask again for every block picture that is not in hand. */
+  function readMissingPictures() {
     withFilm(function () {
-      if (!lib.names || !lib.names.length) {
-        reloadAssetList();
+      var missing = [];
+      var list = lib.blocks || [];
+      for (var i = 0; i < list.length; i++) {
+        var k = list[i].k;
+        if (!lib.icons || !lib.icons[k]) missing.push(k);
+      }
+      if (!missing.length) {
+        noteAssets();
+        if (assetsNote) assetsNote.textContent += " — nothing missing";
+        releaseFilm();
         return;
       }
-      if (!lib.art) lib.art = [];
       var at = 0;
+      var round = 0;
       var step = function () {
-        if (at >= lib.names.length) {
-          saveLib();
-          var gallery = document.getElementById("gallery");
-          if (gallery) gallery.setAttribute("data-built", "");
-          loadAssets();
-          noteAssets();
-          releaseFilm();
-          return;
-        }
-        var from = at;
-        var count = Math.min(4, lib.names.length - at);
-        at += count;
-        if (assetsNote) assetsNote.textContent = "reading pictures — " + at + " of " + lib.names.length;
-        Game.ask("rbAssetsRange", [from, count], function (res, err) {
-          if (!err && res && res.items) {
-            for (var i = 0; i < res.items.length; i++) {
-              var art = res.items[i];
-              lib.art[from + i] = art && art.ok ? art : null;
-            }
-            setTimeout(step, 0);
+        if (at >= missing.length) {
+          round++;
+          if (round > 2) {
+            if (assetsNote) assetsNote.textContent = "read again; " + iconCount() + " pictures in hand";
+            saveLib();
+            var gallery = document.getElementById("gallery");
+            if (gallery) gallery.setAttribute("data-built", "");
+            loadAssets();
+            releaseFilm();
             return;
           }
-          // a film from before the runs: one at a time
-          var j = 0;
-          var one = function () {
-            if (j >= count) { setTimeout(step, 0); return; }
-            var which = from + j;
-            j++;
-            Game.ask("rbAsset", [which], function (a) {
-              lib.art[which] = a && a.ok ? a : null;
-              one();
-            });
-          };
-          one();
+          at = 0;
+          var again = [];
+          for (var j = 0; j < missing.length; j++) {
+            if (!lib.icons || !lib.icons[missing[j]]) again.push(missing[j]);
+          }
+          missing = again;
+          if (!missing.length) { round = 99; setTimeout(step, 60); return; }
+          setTimeout(step, 120);
+          return;
+        }
+        var k = missing[at++];
+        Game.ask("rbBlockIcon", [k], function (pic) {
+          if (pic && pic.ok) {
+            if (!lib.icons) lib.icons = {};
+            lib.icons[k] = pic;
+          }
+          setTimeout(step, 0);
         });
       };
       step();
     });
   }
 
-  var assetsReload = document.getElementById("assetsReload");
-  if (assetsReload) assetsReload.onclick = function () { reloadAssetList(); };
+  var assetsRefetch = document.getElementById("assetsRefetch");
+  if (assetsRefetch) assetsRefetch.onclick = function () { refetchEverything(); };
   var assetsImages = document.getElementById("assetsImages");
-  if (assetsImages) assetsImages.onclick = function () { loadAssetImages(); };
+  if (assetsImages) assetsImages.onclick = function () { readMissingPictures(); };
 
+  /** The gallery is the game's own blocks: name, size and the picture. */
   function loadAssets() {
     var gallery = document.getElementById("gallery");
-    if (!lib.names || !lib.names.length) {
-      gallery.textContent = lib.blocks
-        ? "the library has no names in it — press RELOAD THE LIST"
-        : "the library has not been read yet; press RELOAD THE LIST to read it now";
+    if (!lib.blocks || !lib.blocks.length) {
+      gallery.innerHTML = "";
+      var p = document.createElement("p");
+      p.textContent = lib.names && lib.names.length
+        ? "the block list is not in the kept library — press REFETCH EVERYTHING"
+        : "the library has not been read yet — press REFETCH EVERYTHING";
+      gallery.appendChild(p);
       noteAssets();
       return;
     }
-    if (gallery.getAttribute("data-built") === lib.stamp) { noteAssets(); return; }
+    var stamp = (lib.stamp || "") + ":" + iconCount();
+    if (gallery.getAttribute("data-built") === stamp) { noteAssets(); return; }
     gallery.innerHTML = "";
-    gallery.setAttribute("data-built", lib.stamp);
-    for (var i = 0; i < lib.names.length; i++) {
+    gallery.setAttribute("data-built", stamp);
+    for (var i = 0; i < lib.blocks.length; i++) {
+      var b = lib.blocks[i];
       var card = document.createElement("div");
       card.className = "asset";
       var pic = document.createElement("div");
       pic.className = "pic";
-      var nm = document.createElement("div");
-      nm.className = "nm";
-      nm.textContent = lib.names[i];
-      card.appendChild(pic);
-      card.appendChild(nm);
-      var art = lib.art ? lib.art[i] : null;
-      if (art && art.ok) {
-        pic.appendChild(pictureToCanvas(art, 96));
-        card.title = art.name + " — " + art.w + "×" + art.h;
+      var icon = lib.icons ? lib.icons[b.k] : null;
+      if (icon && icon.ok) {
+        try {
+          pic.appendChild(pictureToCanvas(icon, 96));
+        } catch (ePic) {
+          pic.textContent = "could not draw it";
+          if (window.console && console.warn) console.warn("gallery: " + b.name, ePic);
+        }
       } else {
         pic.textContent = "—";
+        pic.style.color = "var(--muted)";
       }
+      var nm = document.createElement("div");
+      nm.className = "nm";
+      nm.textContent = b.name;
+      var sz = document.createElement("div");
+      sz.className = "sz";
+      sz.textContent = Math.round(b.w) + "×" + Math.round(b.h) + (icon && icon.ok ? "" : " · no picture");
+      card.appendChild(pic);
+      card.appendChild(nm);
+      card.appendChild(sz);
       gallery.appendChild(card);
     }
     noteAssets();
@@ -2415,6 +2456,9 @@ window.RufflePlayer = window.RufflePlayer || {};
   var LIB_KEY = "redball.lib.v1";
   var lib = { stamp: "", blocks: null, icons: null, names: null, art: null };
   var pendingExtract = null;
+
+  /** What to do when a re-read finishes, instead of landing on the maps. */
+  var extractThen = null;
   var pendingPlay = null;
   var playName = "";
   var booted = false;
@@ -2522,8 +2566,41 @@ window.RufflePlayer = window.RufflePlayer || {};
         step();
       };
 
+      var rounds = 0;
+
+      /* A player that builds a symbol's timeline lazily has no art to hand
+         over the first time it is asked for a level, so anything that came
+         back empty is asked for again -- up to three times -- before the read
+         gives up on it. */
+      var iconsDone = function () {
+        var missing = [], i;
+        for (i = 0; i < list.length; i++) {
+          if (!icons[list[i].k]) missing.push(list[i].k);
+        }
+        if (!missing.length || rounds >= 3) {
+          if (missing.length) {
+            bootProgress(0.5, missing.length + " blocks came back without a picture");
+          }
+          readAssets();
+          return;
+        }
+        rounds++;
+        bootProgress(0.05 + 0.45 * (1 - missing.length / list.length),
+          "second pass over " + missing.length + " block pictures");
+        var at2 = 0;
+        var step2 = function () {
+          if (at2 >= missing.length) { setTimeout(iconsDone, 80); return; }
+          var k = missing[at2++];
+          Game.ask("rbBlockIcon", [k], function (pic) {
+            if (pic && pic.ok) icons[k] = pic;
+            setTimeout(step2, 0);
+          });
+        };
+        step2();
+      };
+
       var iconsNext = function () {
-        if (at >= list.length) { readAssets(); return; }
+        if (at >= list.length) { iconsDone(); return; }
         var from = at;
         var count = Math.min(6, list.length - at);
         at += count;
@@ -2569,25 +2646,17 @@ window.RufflePlayer = window.RufflePlayer || {};
             // with PRELOAD on the film that just read the library is the one
             // the first playtest will use, so it is kept rather than thrown away
             releaseFilm();
-            setTimeout(finishBoot, 120);
+            if (extractThen) {
+              var after = extractThen;
+              extractThen = null;
+              setTimeout(after, 0);
+            } else {
+              setTimeout(finishBoot, 120);
+            }
           };
-          var artNext = function () {
-            if (artAt >= lib.names.length) { finish(); return; }
-            var from = artAt;
-            var count = Math.min(4, lib.names.length - artAt);
-            artAt += count;
-            bootProgress(0.5 + 0.5 * (artAt / Math.max(1, lib.names.length)),
-              "reading pictures — " + artAt + " of " + lib.names.length);
-            Game.ask("rbAssetsRange", [from, count], function (res, errR) {
-              if (errR || !res || !res.items) { oneArt(from, count, artNext); return; }
-              for (var i = 0; i < res.items.length; i++) {
-                var art = res.items[i];
-                arts.push(art && art.ok ? art : null);
-              }
-              setTimeout(artNext, 0);
-            });
-          };
-          artNext();
+          // the pictures of the library's own symbols are read on demand from
+          // the ASSETS page; the boot only needs their names
+          finish();
         });
       };
 
