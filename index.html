@@ -2298,7 +2298,8 @@ window.RufflePlayer = window.RufflePlayer || {};
     var symbols = lib.names ? lib.names.length : 0;
     var withPics = iconCount();
     assetsNote.textContent = blocks
-      ? blocks + " blocks, " + withPics + " with a picture · " + symbols + " symbols in the library"
+      ? blocks + " blocks, " + withPics + " with a picture · " + symbols + " symbols in the library" +
+        (withPics < blocks ? " — press READ MISSING PICTURES; if they stay empty, SETTINGS → READ IT says why" : "")
       : (symbols ? symbols + " symbols in the library, no blocks read"
                  : "the library has not been read yet");
   }
