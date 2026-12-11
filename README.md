@@ -408,10 +408,17 @@ and jumps to its own level frame, and **BACK TO EDITOR** puts the film back to
 its start.  Nothing on the page can reach a game on your own machine --
 `rbRemote` asks, gets nothing, and the playtest stays in the page.
 
-The film is loaded with `flashvars="bridge=1"`.  That flashvar is the whole
-handshake: without it the game installs no callbacks and is silent, which is
-what kept the `rb*` dialogs from appearing in a plain browser.  `?swf=` (or
-HELP → **swf path**) still overrides which film the page loads.
+The film is loaded with `flashvars="bridge=1&remote=0"`.  That flashvar is the
+whole handshake: without `bridge=1` the game installs no callbacks and is silent,
+which is what kept the `rb*` dialogs from appearing in a plain browser.
+`remote=0` says *there is no game on this machine to hand a level to*: without
+it the film asks over `LocalConnection` whether a desktop copy is listening, and
+under Ruffle that ask is a synchronous wait longer than the player's script
+watchdog — the frame script is terminated and the film is dead before it draws
+anything (`a script in this movie has taken too long to execute` in the
+console).  A Flash control keeps `remote` on, because there the handoff to the
+open game window is the point.  `?swf=` (or HELP → **swf path**) still overrides
+which film the page loads.
 
 ## Running the web editor
 

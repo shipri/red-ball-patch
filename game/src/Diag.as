@@ -38,6 +38,17 @@ package
                lines = [];
             }
             lines.push(param1);
+            try
+            {
+               // A page cannot read this until the film answers, and a film
+               // whose start-up was cut short never answers -- so the line
+               // also goes to the player's own console, where it survives the
+               // film being killed mid-script.
+               trace("[rb] " + param1);
+            }
+            catch(thrown:Error)
+            {
+            }
             if(lines.length > 12)
             {
                lines.shift();

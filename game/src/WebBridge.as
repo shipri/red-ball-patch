@@ -58,6 +58,19 @@ package
             return;
          }
          installed = true;
+         try
+         {
+            var want:String = params == null ? "" : String(params.remote == null ? "" : params.remote);
+            remoteOff = want == "0" || want == "false";
+            if(remoteOff)
+            {
+               Diag.note("bridge: no local game wanted");
+            }
+         }
+         catch(paramError:Error)
+         {
+            remoteOff = false;
+         }
          var there:Boolean = false;
          try
          {
@@ -212,6 +225,18 @@ package
       private static var sender:LocalConnection = null;
       private static var senderName:String = "";
       private static var heard:Boolean = false;
+      /**
+       * `remote=0`: there is no game on this machine to hand a level to.
+       *
+       * A page sets it.  `LocalConnection` is a player-to-player call: in a
+       * browser it is a socket that no page is on the other end of, and asking
+       * it -- which `rbRemote` does -- costs a synchronous wait.  Under Ruffle
+       * that wait outlasts the player's script watchdog, the frame script is
+       * terminated and the film is dead before it has drawn anything, which is
+       * a black box and a console line about AVM2.  Nothing on a page needs it:
+       * the playtest happens in the copy in the page.
+       */
+      private static var remoteOff:Boolean = false;
 
       /** Standalone: wait for a page to hand a level over. */
       private static function listen() : void
@@ -275,6 +300,11 @@ package
       /** Ask once whether a game is running beside this page. */
       private static function ping() : void
       {
+         if(remoteOff)
+         {
+            heard = false;
+            return;
+         }
          heard = false;
          try
          {

@@ -302,6 +302,9 @@ if (window.RufflePlayer) {
     warnOnUnsupportedContent: false,
     openUrlMode: "deny",
     playerRuntime: "air",     /* the game is an AIR-era film; this is what runs it */
+    /* the film's start-up is heavy and a wasm player is slow: 15 s (the
+       default) is not enough room, and being cut off leaves a dead film */
+    maxExecutionDuration: 180,
     backgroundColor: "#0e141a",
     logLevel: "error"
   };
@@ -401,6 +404,19 @@ if (window.RufflePlayer) {
    * The SWF in the corner
    * ---------------------------------------------------------------- */
 
+  /* What the film is told when a page puts it up.
+   *
+   * `bridge=1` is the opt-in the game looks for before it installs any
+   * callbacks at all.  A Ruffle player also gets `remote=0`: that says there is
+   * no game on this machine to hand a level to, so it must not go looking for
+   * one over LocalConnection -- and under Ruffle that look is a synchronous
+   * wait that outlasts the player's script watchdog, which terminates the frame
+   * script and leaves a dead film and a black box.  In a Flash control the
+   * LocalConnection is the whole point (it is how a playtest reaches the game
+   * window that is already open), so that host keeps it. */
+  var FLASHVARS_RUFFLE = "bridge=1&remote=0";
+  var FLASHVARS_FLASH = "bridge=1";
+
   var ruff = null;
   var ruffHandle = null;
 
@@ -431,11 +447,11 @@ if (window.RufflePlayer) {
         player.style.height = "100%";
         // the bridge is only switched on for a page that implements it, and the
         // attribute is where a Ruffle player reads its flashvars from
-        player.setAttribute("flashvars", "bridge=1");
+        player.setAttribute("flashvars", FLASHVARS_RUFFLE);
         swfBox.appendChild(player);
         ruff = player;
         ruffHandle = player.ruffle();
-        var loading = ruffHandle.load(src + (src.indexOf("?") < 0 ? "?bridge=1" : "&bridge=1"));
+        var loading = ruffHandle.load(src + (src.indexOf("?") < 0 ? "?" : "&") + FLASHVARS_RUFFLE);
         if (loading && loading.catch) {
           loading.catch(function (e) {
             note("ruffle: " + (e && e.message ? e.message : e));
@@ -457,13 +473,13 @@ if (window.RufflePlayer) {
       '<object id="swf" classid="clsid:D27CDB6E-AE6D-11cf-96B8-444553540000" ' +
         'width="550" height="400" style="display:block">' +
         '<param name="movie" value="' + src + '">' +
-        '<param name="flashvars" value="bridge=1">' +
+        '<param name="flashvars" value="' + FLASHVARS_FLASH + '">' +
         '<param name="allowScriptAccess" value="always">' +
         '<param name="allowFullScreen" value="false">' +
         '<param name="quality" value="high">' +
         '<param name="bgcolor" value="#0e141a">' +
         '<embed id="swfEmbed" name="swfEmbed" type="application/x-shockwave-flash" ' +
-          'src="' + src + '" width="550" height="400" flashvars="bridge=1" ' +
+          'src="' + src + '" width="550" height="400" flashvars="' + FLASHVARS_FLASH + '" ' +
           'allowScriptAccess="always" quality="high" bgcolor="#0e141a">' +
         '</embed>' +
       '</object>';
@@ -747,6 +763,17 @@ if (window.RufflePlayer) {
         "is the original Red Ball — the patched one has the bridge inside. Point the page at the patched " +
         "file in HELP → <i>swf path</i> (or <code>?swf=release/Red%20Ball%20-%20Tournament%20Edition.swf</code>).");
       gameState.textContent = "no bridge";
+    } else if (ruff) {
+      // Ruffle is there, the film was fetched, and it still said nothing: the
+      // player's script watchdog cut its start-up short (the console says so).
+      setStatus("no answer — the film was loaded but its start-up was cut off", "");
+      bannerShow(
+        "<b>The film was loaded and never came up.</b> That is Ruffle's script watchdog: a start-up " +
+        "step ran longer than the player allows and was terminated — the console says " +
+        "<code>a script in this movie has taken too long to execute</code>, and everything after that " +
+        "line is a dead film. Reload the page once; if it happens again the diary in HELP names the " +
+        "last step the game reached.");
+      gameState.textContent = "cut off";
     } else {
       setStatus("no player — the film could not be loaded", "");
       bannerShow(
