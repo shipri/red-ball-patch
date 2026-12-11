@@ -620,7 +620,7 @@
 
 <div id="filmLog"></div>
 
-<div id="verBadge">Red Ball editor <b id="verText">v1.9.18</b> · <span id="verFilm">no film yet</span></div>
+<div id="verBadge">Red Ball editor <b id="verText">v1.9.19</b> · <span id="verFilm">no film yet</span></div>
 
 <div id="gameWrap">
   <div id="gameBar"><span id="barTitle">the game</span><b id="gameState">loading…</b>
@@ -819,7 +819,7 @@ window.RufflePlayer = window.RufflePlayer || {};
    * script and leaves a dead film and a black box.  In a Flash control the
    * LocalConnection is the whole point (it is how a playtest reaches the game
    * window that is already open), so that host keeps it. */
-  var PAGE_VERSION = "v1.9.18";
+  var PAGE_VERSION = "v1.9.19";
 
   /* Bumped only when the film's own library changes.  The kept library is keyed
      on this, not on the page version, so a page fix does not cost the visitor
@@ -1277,9 +1277,10 @@ window.RufflePlayer = window.RufflePlayer || {};
     // a player that has already run a level keeps its world, its bodies and
     // its listeners, and each run adds one more: that is why the game got
     // slower every time it was restarted.  A new run gets a new player.
-    if (gameReady && ruff && runsDone > 0) {
-      destroyFilm();
-    }
+    // every run gets a player of its own: one that has run a level holds its
+    // world, its bodies, its listeners and its wasm memory
+    if (runsDone > 0) hardResetFilm();
+    else if (gameReady && ruff) { /* the first run may reuse the read film */ }
     if (gameReady && ruff) {
       var ready = pendingPlay;
       pendingPlay = null;
@@ -1341,8 +1342,35 @@ window.RufflePlayer = window.RufflePlayer || {};
     }, 200);
   }
 
+  /**
+   * Kill every player on the page, remembered or not.
+   *
+   * A Ruffle element that was taken out of the document but never destroyed
+   * keeps its wasm instance and its frame loop: a playtest that leaves one
+   * behind is a playtest that gets slower than the one before it.
+   */
+  function hardResetFilm() {
+    var all = [];
+    try { all = document.querySelectorAll("ruffle-player, ruffle-container, .ruffle-container"); } catch (eQ) {}
+    for (var i = 0; i < all.length; i++) {
+      try { if (typeof all[i].destroy === "function") all[i].destroy(); } catch (eD) {}
+      try { if (all[i].parentNode) all[i].parentNode.removeChild(all[i]); } catch (eR) {}
+    }
+    var box = document.getElementById("swfBox");
+    if (box) box.innerHTML = "";
+    if (window.console && console.log) {
+      console.log("[page] players on the page after a reset: " +
+        document.querySelectorAll("ruffle-player").length);
+    }
+    ruff = null;
+    ruffHandle = null;
+    gameReady = false;
+    warmed = false;
+  }
+
   /** Free the player: a wasm instance is 14 MB and it keeps its own frame loop. */
   function destroyFilm() {
+    hardResetFilm();
     warmed = false;
     readingFilm = false;
     wantFilm = false;
@@ -1811,7 +1839,12 @@ window.RufflePlayer = window.RufflePlayer || {};
 
   function sortForPalette(list) {
     var out = list.slice(0);
+    var recent = settings.recent || [];
     out.sort(function (a, b) {
+      var ra = recent.indexOf(a.k), rb = recent.indexOf(b.k);
+      if (ra >= 0 && rb < 0) return -1;
+      if (rb >= 0 && ra < 0) return 1;
+      if (ra >= 0 && rb >= 0) return ra - rb;
       var ga = GROUP_ORDER.indexOf(groupOf(a));
       var gb = GROUP_ORDER.indexOf(groupOf(b));
       if (ga < 0) ga = 99;
@@ -1826,8 +1859,19 @@ window.RufflePlayer = window.RufflePlayer || {};
   }
 
   function renderBlocks(list) {
+    // the palette is built once for a library: rebuilding it whenever a
+    // picture lands threw away every picture already on screen
+    var sig = list.length + ":" + (list.length ? list[0].k + "-" + list[list.length - 1].k : "");
+    var had = document.getElementById("blocks");
+    if (state.blocksSig === sig && had && had.childNodes.length) {
+      state.blocks = list;
+      repaintRows();
+      return;
+    }
+    state.blocksSig = sig;
     list = sortForPalette(list);
     state.blocks = list;
+    var recent = (settings.recent || []).slice(0, 8);
     var holderEl = document.getElementById("blocks");
     holderEl.innerHTML = "";
     var i, b, row, cv, nm, sz, title, lastGroup = "";
@@ -1836,7 +1880,7 @@ window.RufflePlayer = window.RufflePlayer || {};
     var collapsed = settings.collapsed || (settings.collapsed = {});
     for (i = 0; i < list.length; i++) {
       b = list[i];
-      var grp = groupOf(b);
+      var grp = recent.indexOf(b.k) >= 0 ? "recently used" : groupOf(b);
       if (grp !== lastGroup) {
         lastGroup = grp;
         section = document.createElement("div");
@@ -1967,6 +2011,37 @@ window.RufflePlayer = window.RufflePlayer || {};
   }
 
   /** Ask for the pictures of the rows that are actually on screen. */
+  /**
+   * Rows that are on screen without a picture get asked again.
+   *
+   * A picture request can be lost — a player that answered nothing, a row
+   * that was queued while the film was starting — and a blank row that stays
+   * blank is the thing that makes the palette look broken.
+   */
+  function repaintRows() {
+    var box = document.getElementById("blocks");
+    if (!box) return;
+    var rows = box.getElementsByTagName("div");
+    var misses = 0;
+    for (var i = 0; i < rows.length; i++) {
+      var row = rows[i];
+      if (row.className.indexOf("block") !== 0) continue;
+      if (row.style.display === "none") continue;
+      var k = Number(row.getAttribute("data-k"));
+      if (row._img && row._img.src) continue;
+      var icon = state.icons[k] || (lib.icons ? lib.icons[k] : null);
+      if (icon) {
+        paintIcon(row, icon);
+        continue;
+      }
+      misses++;
+      row.setAttribute("data-done", "0");
+    }
+    if (misses) wantIcons();
+  }
+
+  setInterval(repaintRows, 2500);
+
   function wantIcons() {
     if (!gameReady) return;
     var box = document.getElementById("blocks");
@@ -2185,6 +2260,12 @@ window.RufflePlayer = window.RufflePlayer || {};
 
   function pickBlock(k) {
     state.picked = k;
+    var recent = settings.recent || (settings.recent = []);
+    var at = recent.indexOf(k);
+    if (at >= 0) recent.splice(at, 1);
+    recent.unshift(k);
+    if (recent.length > 8) recent.length = 8;
+    saveSettings();
     state.tool = "place";
     syncTools();
     var rows = document.getElementById("blocks").getElementsByTagName("div");
@@ -2340,13 +2421,16 @@ window.RufflePlayer = window.RufflePlayer || {};
     // choosing is a click
     var chosen = selectedItems();
     for (var m = 0; m < chosen.length; m++) {
-      var rr = artRect(chosen[m]);
-      var sp = toScreen(rr.x, rr.y);
+      var cit = chosen[m];
+      var lr = localRect(cit);
+      var cp = toScreen(cit.x, cit.y);
       ctx.save();
+      ctx.translate(cp[0], cp[1]);
+      ctx.rotate(cit.rot * Math.PI / 180);
       ctx.strokeStyle = "#f2a71c";
       ctx.lineWidth = 2;
       if (ctx.setLineDash) ctx.setLineDash([6, 4]);
-      ctx.strokeRect(sp[0] - 4, sp[1] - 4, rr.w * z + 8, rr.h * z + 8);
+      ctx.strokeRect(lr.x * z - 4, lr.y * z - 4, lr.w * z + 8, lr.h * z + 8);
       ctx.restore();
     }
     if (state.marquees) {
@@ -2470,6 +2554,25 @@ window.RufflePlayer = window.RufflePlayer || {};
   /* ---- the mouse ---- */
 
   /** The rectangle a block really covers, in world pixels. */
+  /** A block's own rectangle, before it is turned: what it looks like. */
+  function localRect(it) {
+    var icon = state.icons[it.k];
+    var def = blockDef(it.k);
+    if (icon && icon.aw && icon.ah) {
+      return { x: icon.ox || 0, y: icon.oy || 0, w: icon.aw, h: icon.ah };
+    }
+    var w = def ? def.w : (icon ? icon.w : 40);
+    var h = def ? def.h : (icon ? icon.h : 20);
+    return { x: -w / 2, y: -h / 2, w: w, h: h };
+  }
+
+  /** The world point, in a block's own unturned frame. */
+  function toLocal(it, wx, wy) {
+    var a = -it.rot * Math.PI / 180;
+    var dx = wx - it.x, dy = wy - it.y;
+    return [dx * Math.cos(a) - dy * Math.sin(a), dx * Math.sin(a) + dy * Math.cos(a)];
+  }
+
   function artRect(it) {
     var icon = state.icons[it.k];
     var def = blockDef(it.k);
@@ -2495,8 +2598,12 @@ window.RufflePlayer = window.RufflePlayer || {};
     var out = [];
     for (var i = state.layout.length - 1; i >= 0; i--) {
       var it = state.layout[i];
-      var r = artRect(it);
-      if (wx >= r.x - 3 && wx <= r.x + r.w + 3 && wy >= r.y - 3 && wy <= r.y + r.h + 3) out.push(it);
+      // a turned block is tested in its own frame: the rectangle you can see
+      // is the rectangle that answers, whatever angle it is at
+      var p = it.rot ? toLocal(it, wx, wy) : [wx - it.x, wy - it.y];
+      var r = localRect(it);
+      if (p[0] >= r.x - 3 && p[0] <= r.x + r.w + 3 &&
+          p[1] >= r.y - 3 && p[1] <= r.y + r.h + 3) out.push(it);
     }
     return out;
   }
@@ -2546,8 +2653,8 @@ window.RufflePlayer = window.RufflePlayer || {};
       if (hitR) {
         if (state.multi.indexOf(hitR) < 0) setSelection([hitR]);
         else syncOpts();
-        openMenu(ev.clientX, ev.clientY);
       }
+      openMenu(ev.clientX, ev.clientY, !!hitR);
       return;
     }
     if (state.tool === "start") {
@@ -2812,22 +2919,66 @@ window.RufflePlayer = window.RufflePlayer || {};
     return row;
   }
 
-  function openMenu(x, y) {
+  function copySelection() {
+    var list = selectedItems();
+    if (!list.length) return;
+    var copy = [];
+    for (var i = 0; i < list.length; i++) {
+      var rec = { k: list[i].k, x: list[i].x, y: list[i].y, rot: list[i].rot };
+      if (list[i].s) rec.s = JSON.parse(JSON.stringify(list[i].s));
+      copy.push(rec);
+    }
+    state.clip = copy;
+    setStatus(copy.length + " copied", "ok");
+  }
+
+  function pasteClip() {
+    if (!state.clip || !state.clip.length) return;
+    pushUndo();
+    var pasted = [];
+    for (var i = 0; i < state.clip.length; i++) {
+      var from = state.clip[i];
+      var fresh = { k: from.k, x: from.x + 24, y: from.y + 24, rot: from.rot };
+      if (from.s) fresh.s = JSON.parse(JSON.stringify(from.s));
+      state.layout.push(fresh);
+      pasted.push(fresh);
+    }
+    setSelection(pasted);
+    saveLocal();
+    setStatus(pasted.length + " pasted", "ok");
+  }
+
+  function selectAll() {
+    setSelection(state.layout.slice(0));
+    setStatus(state.layout.length + " blocks chosen", "ok");
+  }
+
+  function openMenu(x, y, onBlock) {
     closeMenu();
     var box = document.createElement("div");
     box.id = "blockMenu";
-    box.appendChild(menuItem("Duplicate", duplicateSelection));
-    box.appendChild(menuItem("Delete", deleteSelection));
-    box.appendChild(menuItem("Turn left 15\u00b0", function () { rotateSelection(-1, false); }));
-    box.appendChild(menuItem("Turn right 15\u00b0", function () { rotateSelection(1, false); }));
-    box.appendChild(menuItem("Bring forward", function () { moveLayer(state.sel, 1); }));
-    box.appendChild(menuItem("Send back", function () { moveLayer(state.sel, -1); }));
-    box.appendChild(menuItem("Safe / deadly", function () {
-      if (state.sel) setOpt(state.sel, "k", optOf(state.sel).k ? 0 : 1);
-    }));
-    box.appendChild(menuItem("Anchored / free", function () {
-      if (state.sel) setOpt(state.sel, "a", optOf(state.sel).a ? 0 : 1);
-    }));
+    var count = selectedItems().length;
+    if (onBlock && count) {
+      box.appendChild(menuItem("Duplicate" + (count > 1 ? " " + count : ""), duplicateSelection));
+    }
+    box.appendChild(menuItem("Copy" + (count ? " " + count : ""), copySelection));
+    box.appendChild(menuItem("Paste", pasteClip));
+    box.appendChild(menuItem("Select all", selectAll));
+    if (onBlock && count) {
+      box.appendChild(menuItem("Delete", deleteSelection));
+    }
+    if (onBlock && count) {
+      box.appendChild(menuItem("Turn left 15\u00b0", function () { rotateSelection(-1, false); }));
+      box.appendChild(menuItem("Turn right 15\u00b0", function () { rotateSelection(1, false); }));
+      box.appendChild(menuItem("Bring forward", function () { moveLayer(state.sel, 1); }));
+      box.appendChild(menuItem("Send back", function () { moveLayer(state.sel, -1); }));
+      box.appendChild(menuItem("Safe / deadly", function () {
+        if (state.sel) setOpt(state.sel, "k", optOf(state.sel).k ? 0 : 1);
+      }));
+      box.appendChild(menuItem("Anchored / free", function () {
+        if (state.sel) setOpt(state.sel, "a", optOf(state.sel).a ? 0 : 1);
+      }));
+    }
     box.style.position = "fixed";
     box.style.left = "-9999px";
     document.body.appendChild(box);
@@ -3017,34 +3168,9 @@ window.RufflePlayer = window.RufflePlayer || {};
       deleteSelection();
       return;
     }
-    if ((ev.ctrlKey || ev.metaKey) && (k === "c" || k === "C")) {
-      var copy = [];
-      var selNow = selectedItems();
-      for (var qi = 0; qi < selNow.length; qi++) {
-        var rec = { k: selNow[qi].k, x: selNow[qi].x, y: selNow[qi].y, rot: selNow[qi].rot };
-        if (selNow[qi].s) rec.s = JSON.parse(JSON.stringify(selNow[qi].s));
-        copy.push(rec);
-      }
-      state.clip = copy;
-      setStatus(copy.length + " copied", "ok");
-      return;
-    }
-    if ((ev.ctrlKey || ev.metaKey) && (k === "v" || k === "V")) {
-      if (!state.clip || !state.clip.length) return;
-      pushUndo();
-      var pasted = [];
-      for (var pi = 0; pi < state.clip.length; pi++) {
-        var from = state.clip[pi];
-        var fresh = { k: from.k, x: from.x + 24, y: from.y + 24, rot: from.rot };
-        if (from.s) fresh.s = JSON.parse(JSON.stringify(from.s));
-        state.layout.push(fresh);
-        pasted.push(fresh);
-      }
-      setSelection(pasted);
-      saveLocal();
-      setStatus(pasted.length + " pasted", "ok");
-      return;
-    }
+    if ((ev.ctrlKey || ev.metaKey) && (k === "c" || k === "C")) { copySelection(); return; }
+    if ((ev.ctrlKey || ev.metaKey) && (k === "v" || k === "V")) { pasteClip(); return; }
+    if ((ev.ctrlKey || ev.metaKey) && (k === "a" || k === "A")) { selectAll(); return; }
     if (k === "f" || k === "F") { fit(); return; }
     if ((ev.ctrlKey || ev.metaKey) && (k === "z" || k === "Z" || ev.keyCode === 90)) {
       undo(); return;
