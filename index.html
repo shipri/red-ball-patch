@@ -508,7 +508,7 @@
 
 <div id="filmLog"></div>
 
-<div id="verBadge">Red Ball editor <b id="verText">v1.9.7</b> · <span id="verFilm">no film yet</span></div>
+<div id="verBadge">Red Ball editor <b id="verText">v1.9.8</b> · <span id="verFilm">no film yet</span></div>
 
 <div id="gameWrap">
   <div id="gameBar"><span id="barTitle">the game</span><b id="gameState">loading…</b>
@@ -697,12 +697,12 @@ window.RufflePlayer = window.RufflePlayer || {};
    * script and leaves a dead film and a black box.  In a Flash control the
    * LocalConnection is the whole point (it is how a playtest reaches the game
    * window that is already open), so that host keeps it. */
-  var PAGE_VERSION = "v1.9.7";
+  var PAGE_VERSION = "v1.9.8";
 
   /* Bumped only when the film's own library changes.  The kept library is keyed
      on this, not on the page version, so a page fix does not cost the visitor
      another full read of the game. */
-  var LIB_VERSION = "lib6";
+  var LIB_VERSION = "lib7";
 
   /* `wait` asks the film to stop on its first frame instead of building its
      menu.  There is no fallback to the menu: under Ruffle `gotoAndStop(3)`
@@ -1447,9 +1447,12 @@ window.RufflePlayer = window.RufflePlayer || {};
     dst.width = Math.max(1, Math.round(w * scale));
     dst.height = Math.max(1, Math.round(h * scale));
     var dctx = dst.getContext("2d");
-    dctx.imageSmoothingEnabled = false;
-    dctx.mozImageSmoothingEnabled = false;
-    dctx.webkitImageSmoothingEnabled = false;
+    // stepping down: keep every pixel that is dropped weighted in, or a
+    // 1592-wide block arrives as a handful of hard edges
+    dctx.imageSmoothingEnabled = true;
+    dctx.mozImageSmoothingEnabled = true;
+    dctx.webkitImageSmoothingEnabled = true;
+    if ("imageSmoothingQuality" in dctx) dctx.imageSmoothingQuality = "high";
     dctx.drawImage(src, 0, 0, dst.width, dst.height);
     return dst;
   }
@@ -1630,6 +1633,15 @@ window.RufflePlayer = window.RufflePlayer || {};
     drain();
   }
 
+  var saveSoonTimer = null;
+  function saveLibSoon() {
+    if (saveSoonTimer) return;
+    saveSoonTimer = setTimeout(function () {
+      saveSoonTimer = null;
+      try { saveLib(); } catch (e) {}
+    }, 1500);
+  }
+
   function drain() {
     if (draining) return;
     draining = true;
@@ -1642,6 +1654,10 @@ window.RufflePlayer = window.RufflePlayer || {};
         if (!pic || !pic.ok) {
           job.tries = (job.tries || 0) + 1;
           if (job.tries <= 6) { queue.unshift(job); setTimeout(step, 260); return; }
+          // unanswered, not answered-and-empty: let the next visit ask again
+          if (job.canvas && job.canvas.parentNode) {
+            job.canvas.parentNode.setAttribute("data-done", "0");
+          }
           setTimeout(step, 0);
           return;
         }
@@ -1652,6 +1668,11 @@ window.RufflePlayer = window.RufflePlayer || {};
             state.icons[job.k] = made;
             paintIcon(job.canvas, made);
             draw();
+            // a picture that came through is a picture worth keeping: every
+            // row that fills in makes the next visit cheaper
+            if (!lib.icons) lib.icons = {};
+            lib.icons[job.k] = pic;
+            saveLibSoon();
           }
           setTimeout(step, 0);
         });
@@ -1663,19 +1684,40 @@ window.RufflePlayer = window.RufflePlayer || {};
   /** Pictures at their own size, kept for this visit only. */
   var fullPics = {};
   var rawPics = {};
-  var fullAsking = {};
+  var fullWant = {};
+  var fullQueue = [];
+  var fullBusy = false;
+
+  // The bridge carries text: a block at 900 pixels is a few hundred kilobytes
+  // of base64, and asking for seventeen of those at once is the freeze the
+  // first open had.  One at a time, and only for what is being drawn.
+  var SHARP = 900;
+
+  function pumpFull() {
+    if (fullBusy || !fullQueue.length || !gameReady) return;
+    var k = fullQueue.shift();
+    if (rawPics[k]) { pumpFull(); return; }
+    fullBusy = true;
+    Game.ask("rbBlockIcon", [k, SHARP], function (pic) {
+      fullBusy = false;
+      var waiters = fullWant[k] || [];
+      fullWant[k] = [];
+      if (pic && pic.ok && pic.w * pic.h <= 1600000) {
+        rawPics[k] = pic;
+        for (var i = 0; i < waiters.length; i++) {
+          try { waiters[i](pic); } catch (e) {}
+        }
+      }
+      setTimeout(pumpFull, 24);
+    });
+  }
 
   function askFullPic(k, cb) {
     if (rawPics[k]) { cb(rawPics[k]); return; }
-    if (fullAsking[k] || !gameReady) return;
-    fullAsking[k] = true;
-    Game.ask("rbBlockIcon", [k, 0], function (pic) {
-      fullAsking[k] = false;
-      if (!pic || !pic.ok) return;
-      if (pic.w * pic.h > 2500000) return;   // a whole level in one picture
-      rawPics[k] = pic;
-      cb(pic);
-    });
+    if (!fullWant[k]) fullWant[k] = [];
+    fullWant[k].push(cb);
+    if (fullQueue.indexOf(k) < 0) fullQueue.push(k);
+    pumpFull();
   }
 
   function fullPicture(k) {
@@ -2504,14 +2546,25 @@ window.RufflePlayer = window.RufflePlayer || {};
 
         var step = function (queue) {
           if (!queue.length) { again(); return; }
-          var k = queue.shift();
-          Game.ask("rbBlockIcon", [k], function (pic) {
-            if (pic && pic.ok) {
-              if (!lib.icons) lib.icons = {};
-              lib.icons[k] = pic;
+          var bite = queue.splice(0, 4);
+          var left = bite.length;
+          var one = function () {
+            if (!bite.length) {
+              // four pictures, then let the page have its frames back: a
+              // hundred crossings in a row is the freeze this page started as
+              setTimeout(function () { step(queue); }, 140);
+              return;
             }
-            setTimeout(function () { step(queue); }, 0);
-          });
+            var k = bite.shift();
+            Game.ask("rbBlockIcon", [k], function (pic) {
+              if (pic && pic.ok) {
+                if (!lib.icons) lib.icons = {};
+                lib.icons[k] = pic;
+              }
+              one();
+            });
+          };
+          one();
         };
 
         var again = function () {
@@ -2808,10 +2861,17 @@ window.RufflePlayer = window.RufflePlayer || {};
          over the first time it is asked for a level, so anything that came
          back empty is asked for again -- up to three times -- before the read
          gives up on it. */
+      var BOOT_ICONS = 20;   // the first screenful and a bit; the rest comes later
+
       var iconsDone = function () {
         var missing = [], i;
         for (i = 0; i < list.length; i++) {
           if (!icons[list[i].k]) missing.push(list[i].k);
+        }
+        if (missing.length) {
+          logLine("first read: " + missing.length + " pictures left for later");
+          readAssets();
+          return;
         }
         if (!missing.length || rounds >= 3) {
           if (missing.length) {
@@ -2842,9 +2902,9 @@ window.RufflePlayer = window.RufflePlayer || {};
       };
 
       var iconsNext = function () {
-        if (at >= list.length) { setTimeout(iconsDone, 260); return; }
+        if (at >= list.length || at >= BOOT_ICONS) { setTimeout(iconsDone, 160); return; }
         var from = at;
-        var count = Math.min(6, list.length - at);
+        var count = Math.min(4, list.length - at);
         at += count;
         bootProgress(0.05 + 0.45 * (at / list.length),
           "reading block pictures — " + at + " of " + list.length);
@@ -2951,7 +3011,11 @@ window.RufflePlayer = window.RufflePlayer || {};
       setTimeout(finishBoot, 120);
       // a library that came up short of pictures is finished off in the
       // background, behind whatever the visitor is doing
-      if (!iconsComplete()) setTimeout(fillMissingPictures, 900);
+      // A kept library that is short is filled in as you use it -- a row that
+      // scrolls into view, a picture a playtest leaves behind -- rather than
+      // by starting a player on a page that does not need one.  With PRELOAD
+      // on there is a player anyway, so it can be done properly.
+      if (!iconsComplete() && settings.preload) setTimeout(fillMissingPictures, 1200);
       return;
     }
     bootProgress(0.02, "starting the game to read its library — this happens once");

@@ -1060,12 +1060,12 @@ package
          var out:String = "";
          var i:int = 0;
          var n:int = param1.length;
-         param1.position = 0;
+         var raw:ByteArray = param1;
          while(i + 2 < n)
          {
-            var a:int = param1.readUnsignedByte();
-            var b:int = param1.readUnsignedByte();
-            var c:int = param1.readUnsignedByte();
+            var a:int = raw[i] & 255;
+            var b:int = raw[i + 1] & 255;
+            var c:int = raw[i + 2] & 255;
             out += table.charAt(a >> 2);
             out += table.charAt((a & 3) << 4 | b >> 4);
             out += table.charAt((b & 15) << 2 | c >> 6);
@@ -1074,15 +1074,15 @@ package
          }
          if(n - i == 1)
          {
-            var a2:int = param1.readUnsignedByte();
+            var a2:int = raw[i] & 255;
             out += table.charAt(a2 >> 2);
             out += table.charAt((a2 & 3) << 4);
             out += "==";
          }
          else if(n - i == 2)
          {
-            var b2:int = param1.readUnsignedByte();
-            var c2:int = param1.readUnsignedByte();
+            var b2:int = raw[i] & 255;
+            var c2:int = raw[i + 1] & 255;
             out += table.charAt(b2 >> 2);
             out += table.charAt((b2 & 3) << 4 | c2 >> 4);
             out += table.charAt((c2 & 15) << 2);
