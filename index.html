@@ -401,7 +401,9 @@
       <li><b>SETTINGS → PRELOAD THE GAME</b> starts the film once and keeps it loaded, so every
           playtest after the first opens instantly instead of loading again. It costs about
           fifteen megabytes of memory while the page is open.</li>
-      <li><b>ASSETS</b> is the game's own block catalogue: every block's picture, its name and
+      <li><b>The first visit stands every level up for a moment</b> before it asks for the
+          pictures: a player like Ruffle builds a symbol's timeline over a frame, so a level
+          made and taken apart in the same tick has nothing in it. <b>ASSETS</b> is the game's own block catalogue: every block's picture, its name and
           its size, which is what the palette and the board use. <b>REFETCH EVERYTHING</b>
           throws the kept library away and reads names, sizes and pictures again;
           <b>READ MISSING PICTURES</b> asks again only for the ones that came back empty.</li>
@@ -481,7 +483,7 @@
 
 <div id="filmLog"></div>
 
-<div id="verBadge">Red Ball editor <b id="verText">v1.9.3</b> · <span id="verFilm">no film yet</span></div>
+<div id="verBadge">Red Ball editor <b id="verText">v1.9.4</b> · <span id="verFilm">no film yet</span></div>
 
 <div id="gameWrap">
   <div id="gameBar"><span id="barTitle">the game</span><b id="gameState">loading…</b>
@@ -654,12 +656,12 @@ window.RufflePlayer = window.RufflePlayer || {};
    * script and leaves a dead film and a black box.  In a Flash control the
    * LocalConnection is the whole point (it is how a playtest reaches the game
    * window that is already open), so that host keeps it. */
-  var PAGE_VERSION = "v1.9.3";
+  var PAGE_VERSION = "v1.9.4";
 
   /* Bumped only when the film's own library changes.  The kept library is keyed
      on this, not on the page version, so a page fix does not cost the visitor
      another full read of the game. */
-  var LIB_VERSION = "lib2";
+  var LIB_VERSION = "lib3";
 
   /* `wait` asks the film to stop on its first frame instead of building its
      menu.  There is no fallback to the menu: under Ruffle `gotoAndStop(3)`
@@ -1144,6 +1146,7 @@ window.RufflePlayer = window.RufflePlayer || {};
 
   /** Free the player: a wasm instance is 14 MB and it keeps its own frame loop. */
   function destroyFilm() {
+    warmed = false;
     wantFilm = false;
     gameReady = false;
     filmAnnounced = false;
@@ -1522,11 +1525,23 @@ window.RufflePlayer = window.RufflePlayer || {};
     applyFilter();
     draw();
     note("blocks: " + list.length);
-    wantIcons();
+    warmLevels(wantIcons);
   }
 
   var queue = [];
   var draining = false;
+
+  var warmed = false;
+
+  /** Stand every level up once, so the palette's pictures have something to come from. */
+  function warmLevels(then) {
+    if (warmed) { if (then) then(); return; }
+    if (!gameReady || !ruff) { if (then) then(); return; }
+    warmed = true;
+    Game.ask("rbWarmAll", [], function () {
+      setTimeout(function () { if (then) then(); }, 420);
+    });
+  }
 
   /** Ask for the pictures of the rows that are actually on screen. */
   function wantIcons() {
@@ -1560,7 +1575,7 @@ window.RufflePlayer = window.RufflePlayer || {};
       Game.ask("rbBlockIcon", [job.k], function (pic) {
         if (!pic || !pic.ok) {
           job.tries = (job.tries || 0) + 1;
-          if (job.tries <= 4) { queue.unshift(job); setTimeout(step, 220); return; }
+          if (job.tries <= 6) { queue.unshift(job); setTimeout(step, 260); return; }
           setTimeout(step, 0);
           return;
         }
@@ -2539,8 +2554,20 @@ window.RufflePlayer = window.RufflePlayer || {};
   /* One crossing of the Ruffle boundary per picture is what made a first visit
      crawl: thirty blocks meant thirty round trips. The film answers a run of
      them now, and the one-at-a-time shape is kept for a film that predates it. */
+  var readStart = 0;
+
   function extractLibrary(info) {
-    bootProgress(0.03, "reading the block list");
+    readStart = new Date().getTime();
+    // the film needs a moment to build the art of every level before it can
+    // be asked for it: stand them all up, wait, then read
+    bootProgress(0.02, "waking the game's art up");
+    Game.ask("rbWarmAll", [], function () {
+      setTimeout(readBlocks, 420);
+    });
+  }
+
+  function readBlocks() {
+    bootProgress(0.08, "reading the block list");
     Game.ask("rbBlocks", [], function (list, err) {
       if (err || !list || !list.length) {
         bootFail("the game did not list its blocks: " + (err ? err.message : "nothing came back"));
@@ -2586,11 +2613,16 @@ window.RufflePlayer = window.RufflePlayer || {};
           return;
         }
         rounds++;
+        if (new Date().getTime() - readStart > 12000) {
+          bootProgress(0.5, missing.length + " blocks came back without a picture");
+          readAssets();
+          return;
+        }
         bootProgress(0.05 + 0.45 * (1 - missing.length / list.length),
-          "second pass over " + missing.length + " block pictures");
+          "another pass over " + missing.length + " block pictures");
         var at2 = 0;
         var step2 = function () {
-          if (at2 >= missing.length) { setTimeout(iconsDone, 80); return; }
+          if (at2 >= missing.length) { setTimeout(iconsDone, 260); return; }
           var k = missing[at2++];
           Game.ask("rbBlockIcon", [k], function (pic) {
             if (pic && pic.ok) icons[k] = pic;
@@ -2601,7 +2633,7 @@ window.RufflePlayer = window.RufflePlayer || {};
       };
 
       var iconsNext = function () {
-        if (at >= list.length) { iconsDone(); return; }
+        if (at >= list.length) { setTimeout(iconsDone, 260); return; }
         var from = at;
         var count = Math.min(6, list.length - at);
         at += count;
@@ -2892,7 +2924,7 @@ window.RufflePlayer = window.RufflePlayer || {};
     if (name === "assets") loadAssets();
     if (name === "settings") paintSettings();
     if (name === "maps") renderMaps();
-    if (name === "editor") resize();
+    if (name === "editor") { resize(); warmLevels(); }
   }
 
   (function () {

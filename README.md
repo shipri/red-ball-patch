@@ -447,6 +447,20 @@ block that still has no picture, with the level and the symbol name.
 The boot read no longer fetches every library symbol's picture: the gallery is the
 block catalogue now, and symbol pictures are read on demand from ASSETS.
 
+### Standing the art up (`rbWarmAll`)
+
+A symbol's timeline is built over a frame in Ruffle, so a level constructed and taken
+apart in one tick hands over children with nothing drawn in them — which reads as "that
+block has no picture" for **every** block in the game, and is exactly what the console
+showed. `ArtFactory` now refuses to take a staged level apart until `getBounds` says it
+has drawn something (at least 2×2), leaving it standing and trying again.
+
+The page asks `rbWarmAll` before it reads anything: that stands up one throwaway level
+for every level the catalogue uses, waits ~420 ms for a few frames, and then the block
+pictures come back in one pass. The palette does the same on first use. Every failure is
+still retried (three passes at boot with a 12 s ceiling, six asks per palette row at
+260 ms), and `SETTINGS → READ IT` names any block that never arrived.
+
 ### Blocks are drawn where the game draws them
 
 The catalogue's `w`/`h` for a block is its **collision shape**, not the size of its

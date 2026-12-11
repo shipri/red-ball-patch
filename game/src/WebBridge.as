@@ -129,6 +129,7 @@ package
             ExternalInterface.addCallback("rbReady",ready);
             ExternalInterface.addCallback("rbRemote",remote);
             ExternalInterface.addCallback("rbDiag",diagText);
+            ExternalInterface.addCallback("rbWarmAll",warmAll);
             Diag.note("bridge: installed");
             // No call out to the page from here.  A page that answers while
             // this is still running calls straight back into a player that is
@@ -406,6 +407,33 @@ package
          return info();
       }
 
+      /**
+       * Stand up one level at a time for every level the block catalogue uses.
+       *
+       * The page asks for this once before it reads the palette: a player that
+       * builds a symbol's timeline over a frame has no art to give in the tick
+       * the level is made, and this is what gives it the frames.
+       */
+      private static function warmAll() : String
+      {
+         var seen:Object = {};
+         var i:int = 0;
+         var n:int = 0;
+         while(i < EditorBlocks.ALL.length)
+         {
+            var l:int = int(EditorBlocks.ALL[i].l);
+            if(seen[l] == null)
+            {
+               seen[l] = true;
+               ArtFactory.stand(l);
+               n++;
+            }
+            i++;
+         }
+         Diag.note("art: " + n + " levels stood up");
+         return Json.stringify({"ok":true,"levels":n});
+      }
+
       /** The film's own report: what ran, and the first thing that failed. */
       private static function diagText() : String
       {
@@ -561,8 +589,7 @@ package
          }
          if(bmp == null)
          {
-            Diag.note("art: level " + int(def.l) + " has no \"" + String(def.n) + "\"");
-            return fail("that block has no picture");
+            return fail("that block has no picture yet");
          }
          var shape:Object = {
             "aw":bmp.width,

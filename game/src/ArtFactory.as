@@ -2,8 +2,10 @@ package
 {
    import flash.display.DisplayObject;
    import flash.display.DisplayObjectContainer;
+   import flash.utils.getTimer;
    import flash.display.MovieClip;
    import flash.events.Event;
+   import flash.geom.Rectangle;
    import Levels.Level;
    import Levels.Level_1;
    import Levels.Level_2;
@@ -44,35 +46,87 @@ package
       /** Where a level can be stood up for a moment, set by `Preloader`. */
       public static var holder:DisplayObjectContainer = null;
 
-      /** Levels waiting a frame on the stage before their art is read. */
+      /** Levels waiting on the stage before their art is read. */
       private static var staged:Object = {};
+
+      /** When each of them was stood up, so it is not read too soon. */
+      private static var stagedAt:Object = {};
+
+      /** How long a level must have been on the stage before its art exists. */
+      private static var WARM_MS:int = 120;
 
       public static function take(level:int, name:String) : MovieClip
       {
-         var star:Boolean = name.charAt(name.length - 1) == "*";
          var pool:Array = poolFor(level, name);
-         if(pool.length == 0)
+         if(pool.length > 0)
          {
-            harvest(level);
-            if(star)
-            {
-               gather(level, name.substring(0, name.length - 1));
-            }
-            pool = poolFor(level, name);
+            return pool.pop() as MovieClip;
          }
-         if(pool.length == 0 && holder != null && staged[level] == null)
+         if(holder == null)
          {
-            // No art out of a level built and taken apart in the same tick.
-            // A player that builds a symbol's timeline lazily -- Ruffle does
-            // -- has nothing to hand over yet, so the level is stood up for a
-            // frame and the next caller gets everything it has.
-            stage(level);
+            // A player that builds a symbol's timeline eagerly -- Flash -- can
+            // be harvested the moment the level exists.
+            pool = collect(level, name);
+         }
+         else
+         {
+            // Ruffle builds a symbol's timeline over a frame, not in the tick
+            // it is constructed: a level made and taken apart in one go has
+            // children with no art in them, which reads as "that block has no
+            // picture" for every block in the game.  So the level is stood up
+            // on the stage first and read once it has had frames to build.
+            if(staged[level] == null)
+            {
+               stage(level);
+               return null;
+            }
+            if(!warm(level))
+            {
+               return null;
+            }
+            pool = collect(level, name);
+            if(pool.length == 0)
+            {
+               // its art may still be a frame behind: stand it up once more
+               stage(level);
+            }
          }
          if(pool.length == 0)
          {
             return null;
          }
          return pool.pop() as MovieClip;
+      }
+
+      /** Stand a level up now, so a later ask has something to read. */
+      public static function stand(level:int) : void
+      {
+         if(holder != null && staged[level] == null)
+         {
+            stage(level);
+         }
+      }
+
+      /** Whether a staged level has been on the stage long enough to have art. */
+      private static function warm(level:int) : Boolean
+      {
+         if(staged[level] == null)
+         {
+            return false;
+         }
+         var since:int = int(stagedAt[level] == null ? 0 : stagedAt[level]);
+         return getTimer() - since >= WARM_MS;
+      }
+
+      /** Empty one level into the pools, then hand back its pool for `name`. */
+      private static function collect(level:int, name:String) : Array
+      {
+         harvest(level);
+         if(name.charAt(name.length - 1) == "*")
+         {
+            gather(level, name.substring(0, name.length - 1));
+         }
+         return poolFor(level, name);
       }
 
       /** Stand a level up off to the side, for its art to exist one frame later. */
@@ -88,8 +142,9 @@ package
             lv.x = -4000;
             lv.y = -4000;
             staged[level] = lv;
+            stagedAt[level] = getTimer();
             holder.addChild(lv);
-            Diag.note("art: level " + level + " stood up for a frame");
+            Diag.note("art: level " + level + " stood up");
          }
          catch(e:Error)
          {
@@ -160,21 +215,7 @@ package
       {
          var lv:Level = staged[level] as Level;
          var wasStaged:Boolean = lv != null;
-         if(wasStaged)
-         {
-            staged[level] = null;
-            try
-            {
-               if(lv.parent != null)
-               {
-                  lv.parent.removeChild(lv);
-               }
-            }
-            catch(left:Error)
-            {
-            }
-         }
-         else
+         if(!wasStaged)
          {
             try
             {
@@ -189,7 +230,40 @@ package
          {
             return;
          }
+         if(wasStaged)
+         {
+            // Only a level that has actually drawn something is worth taking
+            // apart.  A player that builds a symbol's timeline over a frame
+            // will hand over children with nothing in them, and a pool of
+            // those is a palette of empty pictures.
+            var area:Rectangle = null;
+            try
+            {
+               area = lv.getBounds(lv);
+            }
+            catch(measure:Error)
+            {
+               area = null;
+            }
+            if(area == null || area.width < 2 || area.height < 2)
+            {
+               stagedAt[level] = getTimer();
+               return;
+            }
+            staged[level] = null;
+            try
+            {
+               if(lv.parent != null)
+               {
+                  lv.parent.removeChild(lv);
+               }
+            }
+            catch(left:Error)
+            {
+            }
+         }
          var i:int = lv.numChildren - 1;
+         Diag.note("art: level " + level + " gave " + lv.numChildren + " pieces");
          while(i >= 0)
          {
             var child:DisplayObject = lv.getChildAt(i);
