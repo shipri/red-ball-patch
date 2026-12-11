@@ -329,14 +329,28 @@
           your maps with no film running at all.</li>
       <li><b>MAPS</b> is your list: new map, open, rename, delete. Every edit is saved as
           you draw, into the map you have open.</li>
-      <li><b>PLAYTEST IN GAME</b> starts the film for the run and puts it in the middle of
-          the window, fitted and as large as the window allows. <b>BACK TO EDITOR</b> throws
-          the film away again, so nothing of it is left running behind the editor.</li>
+      <li><b>PLAYTEST IN GAME</b> starts the film for the run and puts it in the map window
+          you are drawing in, fitted. <b>EXIT PLAYTEST</b>, Escape, <b>SAVE &amp; EXIT</b>, or
+          switching tab or map throws the film away again, so nothing of it is left running
+          behind the editor.</li>
     </ol>
     <p>
       <b>MY MAPS → READ THE GAME'S LIBRARY AGAIN</b> forces the once-only read again, for
       after a new build of the film.
     </p>
+
+    <h2>Moving things</h2>
+    <ul>
+      <li><b>PLACE</b> drops the picked block where you click; <b>MOVE</b> drags blocks or
+          the map; the wheel zooms and <b>F</b> fits everything.</li>
+      <li><b>Arrow keys nudge</b> whatever is under the pointer by one pixel — ten with
+          Shift — so a seam can be lined up by eye. <b>R</b> turns it, <b>Delete</b> erases it.</li>
+      <li><b>BALL</b> puts the spawn: click the top of a block and the ball lands <i>on</i>
+          it, because the film hangs the ball under the point it is given. <b>EXIT</b> puts
+          the flag the same way.</li>
+      <li><b>SNAP</b> rounds to a 10px grid; turn it off for pixel work.</li>
+      <li><b>DARK</b> in the corner switches the theme and remembers the choice.</li>
+    </ul>
 
     <h2>What is happening right now</h2>
     <p>This is the same thing the line in the corner says, in more words:</p>
@@ -1785,9 +1799,9 @@ window.RufflePlayer = window.RufflePlayer || {};
       } else if (state.tool === "place") {
         hint.textContent = "click to place the picked block  ·  right click erases  ·  R turns";
       } else if (state.tool === "move") {
-        hint.textContent = "drag a block, or the map  ·  wheel zooms  ·  F fits";
+        hint.textContent = "drag a block or the map  ·  arrows nudge 1px (shift 10)  ·  wheel zooms  ·  F fits";
       } else if (state.tool === "start") {
-        hint.textContent = "click to put the ball's start here";
+        hint.textContent = "click a block's top to stand the ball on it, or anywhere else";
       } else {
         hint.textContent = "click to put the exit here";
       }
