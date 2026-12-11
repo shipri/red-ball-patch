@@ -121,6 +121,8 @@ package
             ExternalInterface.addCallback("rbAsset",asset);
             ExternalInterface.addCallback("rbBlocks",blocks);
             ExternalInterface.addCallback("rbBlockIcon",blockIcon);
+            ExternalInterface.addCallback("rbBlockIcons",blockIcons);
+            ExternalInterface.addCallback("rbAssetsRange",assetsRange);
             ExternalInterface.addCallback("rbCode",code);
             ExternalInterface.addCallback("rbParse",parse);
             ExternalInterface.addCallback("rbPlay",play);
@@ -437,6 +439,52 @@ package
          var bmp:BitmapData = artOf(String(list[i]));
          var at:Rectangle = origins[String(list[i])] as Rectangle;
          return picture(String(list[i]),bmp,at == null ? 0 : at.x - 1,at == null ? 0 : at.y - 1,128);
+      }
+
+      /**
+       * A run of block pictures in one answer.
+       *
+       * Each picture costs a render and a base64 of the result; a palette is
+       * thirty of them, and thirty crossings of the Ruffle boundary is what
+       * made a first visit feel slow.  This hands the same objects back as one
+       * array, so the page pays one crossing for a screenful.
+       */
+      private static function blockIcons(param1:Number, param2:Number) : String
+      {
+         var from:int = int(param1);
+         var count:int = int(param2);
+         if(from < 0 || count < 1 || count > 64)
+         {
+            return fail("bad range");
+         }
+         var parts:Array = [];
+         var i:int = from;
+         while(i < from + count && i < EditorBlocks.ALL.length)
+         {
+            parts.push(blockIcon(i));
+            i++;
+         }
+         return "{\"ok\":true,\"from\":" + from + ",\"items\":[" + parts.join(",") + "]}";
+      }
+
+      /** The same trick for the picture gallery: a run of symbols, one cross. */
+      private static function assetsRange(param1:Number, param2:Number) : String
+      {
+         var from:int = int(param1);
+         var count:int = int(param2);
+         var list:Array = names();
+         if(from < 0 || count < 1 || count > 32)
+         {
+            return fail("bad range");
+         }
+         var parts:Array = [];
+         var i:int = from;
+         while(i < from + count && i < list.length)
+         {
+            parts.push(asset(i));
+            i++;
+         }
+         return "{\"ok\":true,\"from\":" + from + ",\"items\":[" + parts.join(",") + "]}";
       }
 
       /** The blocks the editor can place, with their names and their sizes. */

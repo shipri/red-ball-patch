@@ -412,16 +412,30 @@ its start.  Nothing on the page can reach a game on your own machine --
 
 - **The first visit** starts the film once and reads the whole library out of it —
   every block picture, every symbol — behind the loading screen, then **throws the
-  player away**. That library is kept in the browser (`localStorage`, `redball.lib.v1`,
+  player away**.  The reading is done in **runs**: `rbBlockIcons(from, count)` and
+  `rbAssetsRange(from, count)` hand back six block pictures or four symbols in one
+  answer, because a picture costs a base64 of raw pixels and every one of them used
+  to be a separate crossing of the Ruffle boundary.  A film without those two
+  callbacks falls back to `rbBlockIcon`/`rbAsset` one at a time. That library is kept in the browser (`localStorage`, `redball.lib.v1`,
   keyed on `LIB_VERSION`), so later visits open **straight into your maps with no film
   running at all**. `MY MAPS → READ THE GAME'S LIBRARY AGAIN` forces the read after a
   new build of the film.
 - **Maps** live in `localStorage` (`redball.maps.v1`): new map, open, rename, delete,
   and every edit is saved into the map you have open as you draw.
 - **A playtest is the only time a player exists.** `PLAYTEST IN GAME` mounts the film
-  in the middle of the window (fitted, as large as the window allows, never stretched),
-  hands it the level, and `BACK TO EDITOR` destroys it again — a wasm instance is 14 MB
-  and keeps its own frame loop, so nothing of it is left running behind the editor.
+  **inside the map window** — the same rectangle you build in, fitted, never stretched —
+  hands it the level, and `EXIT PLAYTEST` (or Escape, or `SAVE & EXIT`, or switching
+  tab or map) destroys it again — a wasm instance is 14 MB and keeps its own frame
+  loop, so nothing of it is left running behind the editor.
+
+### Where things sit on the map
+
+The point a spawn is placed at is the **top of the ball**, not its middle: the film's
+own editor drops a spawn that lands inside a block to `block top - 34`, and the ball
+hangs under that point.  Clicking the top of a block here therefore snaps the spawn to
+`block top - 34` on that block, which is what stops Box2D shoving a half-buried ball
+out sideways.  Arrow keys nudge whatever is under the pointer by one pixel (ten with
+Shift) when the grid is off, so a seam can be lined up by eye.
 
 The film is loaded with `flashvars="bridge=1&remote=0"`.  That flashvar is the
 whole handshake: without `bridge=1` the game installs no callbacks and is silent,

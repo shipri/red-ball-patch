@@ -17,7 +17,32 @@
     --sky: #8fd3ff;
     --slate: #16212a;
     --line: rgba(36, 31, 27, .18);
+    --page: #f3eee1;
+    --panel: #fdfaf1;
+    --gloss1: #ffffff;
+    --gloss2: #e4ddcb;
+    --shadow: rgba(36, 31, 27, .22);
   }
+
+  /* ---------- dark ---------- */
+  body.dark {
+    --paper: #12171b;
+    --bone: #232b31;
+    --ink: #e9e5d9;
+    --muted: #98a2ab;
+    --line: rgba(233, 229, 217, .16);
+    --slate: #0b1116;
+    --page: #0e1317;
+    --panel: #171e24;
+    --gloss1: #3a464f;
+    --gloss2: #222b32;
+    --shadow: rgba(0, 0, 0, .55);
+  }
+  body.dark #hint { background: rgba(23, 30, 36, .94); }
+  body.dark #code { background: #0d1216; color: #e9e5d9; }
+  body.dark nav button { color: #cfd8de; }
+  body.dark nav button.on { color: #10161a; }
+  body.dark #maps .card, body.dark #assets .tile { background: var(--panel); }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; }
   body {
@@ -71,7 +96,19 @@
   #stageWrap { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; background: var(--sky); }
   #tools { display: flex; gap: 6px; align-items: center; padding: 6px 10px; background: var(--paper); border-bottom: 3px solid var(--ink); flex-wrap: wrap; }
   .spacer { flex: 1 1 auto; }
-  .tbtn { border: 2px solid var(--ink); background: var(--bone); border-radius: 7px; padding: 4px 10px; font: inherit; font-weight: bold; cursor: pointer; }
+  .tbtn {
+    border: 2px solid var(--ink); border-radius: 9px; padding: 5px 12px;
+    font: inherit; font-weight: bold; cursor: pointer; color: var(--ink);
+    background: linear-gradient(180deg, var(--gloss1), var(--gloss2));
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .65), 0 2px 0 var(--shadow), 0 4px 10px rgba(0, 0, 0, .12);
+    transition: transform .06s ease, box-shadow .06s ease, filter .12s ease;
+  }
+  .tbtn:hover { filter: brightness(1.05); }
+  .tbtn:active {
+    transform: translateY(2px);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35), 0 0 0 var(--shadow);
+  }
+  body.dark .tbtn { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18), 0 2px 0 #05090c, 0 4px 12px rgba(0, 0, 0, .5); }
   .tbtn.on { background: var(--sky); }
   .tbtn.go { background: var(--green); }
   .tbtn.warn { background: var(--red); }
@@ -86,6 +123,7 @@
   /* ---------- assets ---------- */
   #assets { flex: 1 1 auto; overflow: auto; padding: 14px 16px 40px; background: var(--bone); display: none; }
   #assets.on { display: block; }
+  #assets.on, #help.on, #maps.on { flex: 1 1 auto; min-width: 0; min-height: 0; overflow: auto; }
   #gallery { display: flex; flex-wrap: wrap; gap: 10px; }
   .asset { width: 124px; background: var(--paper); border: 2px solid var(--ink); border-radius: 10px; padding: 6px; }
   .asset .pic {
@@ -176,11 +214,16 @@
   #bootStep { margin-top: 9px; color: #cfdae3; min-height: 1.6em; }
   #bootErr { margin-top: 12px; color: #f4796b; display: none; }
 
-  /* ---------- playtest, front and centre ---------- */
+  /* ---------- playtest: inside the map window, where the map is built ---------- */
   #gameWrap.playing {
-    left: 50%; right: auto; top: 50%; bottom: auto; transform: translate(-50%, -50%);
-    width: min(94vw, 1180px); height: min(88vh, 860px); border-radius: 12px; z-index: 60;
-    box-shadow: 0 0 0 100vmax rgba(8, 12, 16, .72), 0 18px 50px rgba(0, 0, 0, .5);
+    right: auto; bottom: auto; transform: none; border-radius: 10px; z-index: 60;
+    box-shadow: 0 14px 40px rgba(0, 0, 0, .45);
+    border-color: #0a0d10;
+  }
+  #gameWrap.playing #gameBar { display: flex; align-items: center; gap: 8px; padding: 5px 8px; }
+  #gameWrap.playing #backBtn, #gameWrap.playing #exitBtn {
+    background: linear-gradient(180deg, #ff9d90, #e2564a); border-color: #3a120e; color: #2a0a07;
+    font-weight: 800; letter-spacing: .04em; padding: 4px 12px;
   }
   #gameWrap.playing #swfBox { width: 100%; height: 100%; }
   #gameWrap.playing #swfState { display: none; }
@@ -205,6 +248,7 @@
     <button data-tab="help" type="button">HELP</button>
   </nav>
   <div id="status"><i id="dot"></i><span id="statusText">starting…</span></div>
+  <button class="tbtn" id="themeBtn" type="button" title="dark or light">DARK</button>
 </header>
 
 <div id="badBanner">
@@ -229,6 +273,7 @@
       <span class="spacer"></span>
       <button class="tbtn" id="codeBtn" type="button">CODE</button>
       <button class="tbtn go" id="playBtn" type="button">PLAYTEST IN GAME</button>
+      <button class="tbtn" id="saveExitBtn" type="button">SAVE &amp; EXIT</button>
     </div>
     <div id="canvasHolder">
       <canvas id="board"></canvas>
@@ -365,11 +410,11 @@
 
 <div id="filmLog"></div>
 
-<div id="verBadge">Red Ball editor <b id="verText">v1.8.3</b> · <span id="verFilm">no film yet</span></div>
+<div id="verBadge">Red Ball editor <b id="verText">v1.9.1</b> · <span id="verFilm">no film yet</span></div>
 
 <div id="gameWrap">
   <div id="gameBar"><span id="barTitle">the game</span><b id="gameState">loading…</b>
-    <button id="backBtn" class="tbtn" type="button">BACK TO EDITOR</button></div>
+    <button id="exitBtn" class="tbtn" type="button">EXIT PLAYTEST</button></div>
   <div id="swfBox"><!-- the SWF is written here as real markup by mountSwf(); IE only
        instantiates the ActiveX control from markup, never from createElement --></div>
   <div id="swfState">the game: not loaded yet</div>
@@ -538,7 +583,7 @@ window.RufflePlayer = window.RufflePlayer || {};
    * script and leaves a dead film and a black box.  In a Flash control the
    * LocalConnection is the whole point (it is how a playtest reaches the game
    * window that is already open), so that host keeps it. */
-  var PAGE_VERSION = "v1.9.0";
+  var PAGE_VERSION = "v1.9.1";
 
   /* Bumped only when the film's own library changes.  The kept library is keyed
      on this, not on the page version, so a page fix does not cost the visitor
@@ -1163,8 +1208,31 @@ window.RufflePlayer = window.RufflePlayer || {};
     probe();
   }
 
+  /** The playtest lives where the map is drawn: sit it exactly on the canvas. */
+  function placeGameWrap() {
+    if (gameWrap.className.indexOf("playing") < 0) return;
+    var box = document.getElementById("canvasHolder");
+    if (!box || !box.getBoundingClientRect) return;
+    var r = box.getBoundingClientRect();
+    gameWrap.style.left = Math.round(r.left) + "px";
+    gameWrap.style.top = Math.round(r.top) + "px";
+    gameWrap.style.width = Math.round(r.width) + "px";
+    gameWrap.style.height = Math.round(r.height) + "px";
+  }
+
+  function isPlaying() {
+    return gameWrap && gameWrap.className.indexOf("playing") >= 0;
+  }
+
   function expand(open) {
     gameWrap.className = open ? "playing" : "";
+    if (open) {
+      placeGameWrap();
+      // the stage may still be settling after the tab switch
+      window.setTimeout(placeGameWrap, 60);
+    } else {
+      gameWrap.style.left = gameWrap.style.top = gameWrap.style.width = gameWrap.style.height = "";
+    }
   }
 
   document.getElementById("gameBar").onclick = function () {
@@ -1334,8 +1402,8 @@ window.RufflePlayer = window.RufflePlayer || {};
       row.setAttribute("data-k", b.k);
       row.setAttribute("data-name", (b.name + " " + b.level).toLowerCase());
       cv = document.createElement("canvas");
-      cv.width = 26;
-      cv.height = 26;
+      cv.width = 40;
+      cv.height = 40;
       row.appendChild(cv);
       nm = document.createElement("div");
       nm.className = "nm";
@@ -1408,9 +1476,10 @@ window.RufflePlayer = window.RufflePlayer || {};
     if (!canvas || !icon || !icon.img) return;
     var c = canvas.getContext("2d");
     c.imageSmoothingEnabled = false;
-    var scale = Math.min(26 / icon.img.width, 26 / icon.img.height, 1);
-    c.clearRect(0, 0, 26, 26);
-    c.drawImage(icon.img, (26 - icon.img.width * scale) / 2, (26 - icon.img.height * scale) / 2,
+    var box = canvas.width || 40;
+    var scale = Math.min(box / icon.img.width, box / icon.img.height, 1);
+    c.clearRect(0, 0, box, box);
+    c.drawImage(icon.img, (box - icon.img.width * scale) / 2, (box - icon.img.height * scale) / 2,
       icon.img.width * scale, icon.img.height * scale);
   }
 
@@ -1463,6 +1532,29 @@ window.RufflePlayer = window.RufflePlayer || {};
   function toWorld(sx, sy) {
     return [sx / state.cam.z + state.cam.x, sy / state.cam.z + state.cam.y];
   }
+  /* How far under the point the film draws its ball. Its own editor drops a
+     spawn that lands inside a block to `block top - 34`, so that is the gap to
+     keep: the point you click is the top of the ball, not its middle. */
+  var BALL_DROP = 34;
+
+  /** The surface of the highest block under (or just below) this point. */
+  function surfaceAt(wx, wy) {
+    var best = null, i, it, def, hw, hh, top;
+    for (i = 0; i < state.layout.length; i++) {
+      it = state.layout[i];
+      def = blockDef(it.k);
+      if (!def) continue;
+      hw = def.w / 2;
+      hh = def.h / 2;
+      if (Math.abs(it.rot % 180) === 90) { hw = def.h / 2; hh = def.w / 2; }
+      if (wx < it.x - hw - 2 || wx > it.x + hw + 2) continue;
+      top = it.y - hh;
+      if (wy < top - 26 || wy > it.y + hh) continue;
+      if (best == null || top < best) best = top;
+    }
+    return best;
+  }
+
   function snap(v) {
     return state.snap ? Math.round(v / GRID) * GRID : Math.round(v);
   }
@@ -1525,7 +1617,16 @@ window.RufflePlayer = window.RufflePlayer || {};
     if (state.start) {
       // the spawn: the ball itself, with a ring so it reads on any background
       var st = toScreen(state.start.x, state.start.y);
-      var r = Math.max(7, 13 * z);
+      var r = Math.max(7, 10 * z);
+      // the ball hangs below the point: mark the point itself
+      ctx.strokeStyle = "rgba(244, 121, 107, .9)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(st[0] - r, st[1]);
+      ctx.lineTo(st[0] + r, st[1]);
+      ctx.stroke();
+      st = [st[0], st[1] + r];
+      ctx.strokeStyle = "rgba(244, 121, 107, .55)";
       ctx.beginPath();
       ctx.arc(st[0], st[1], r * 2.1, 0, Math.PI * 2);
       ctx.strokeStyle = "rgba(244, 121, 107, .55)";
@@ -1622,12 +1723,14 @@ window.RufflePlayer = window.RufflePlayer || {};
     }
     if (state.tool === "start") {
       pushUndo();
-      state.start = { x: snap(wx), y: snap(wy) };
+      var topS = surfaceAt(wx, wy);
+      state.start = { x: snap(wx), y: snap(topS != null ? topS - BALL_DROP : wy) };
       draw(); saveLocal(); return;
     }
     if (state.tool === "goal") {
       pushUndo();
-      state.goal = { x: snap(wx), y: snap(wy) };
+      var topG = surfaceAt(wx, wy);
+      state.goal = { x: snap(wx), y: snap(topG != null ? topG : wy) };
       draw(); saveLocal(); return;
     }
     var hit = blockAt(wx, wy);
@@ -1726,6 +1829,25 @@ window.RufflePlayer = window.RufflePlayer || {};
     if (target && /input|textarea/i.test(target.tagName || "")) return;
     var k = ev.key || "";
     if (!k && ev.keyCode) k = String.fromCharCode(ev.keyCode);
+    if (ev.keyCode === 27 || k === "Escape") {
+      if (isPlaying()) { stopPlaytest(); return; }
+    }
+    /* nudge: the thing under the pointer moves one pixel at a time,
+       ten with shift — for lining a block up on a seam by eye */
+    if (state.hover && /^(Arrow|Left|Right|Up|Down)/.test(k)) {
+      var stepN = ev.shiftKey ? 10 : 1, nx = state.hover.x, ny = state.hover.y;
+      if (k === "ArrowLeft" || k === "Left") nx -= stepN;
+      else if (k === "ArrowRight" || k === "Right") nx += stepN;
+      else if (k === "ArrowUp" || k === "Up") ny -= stepN;
+      else if (k === "ArrowDown" || k === "Down") ny += stepN;
+      else return;
+      if (ev.preventDefault) ev.preventDefault();
+      pushUndo();
+      state.hover.x = state.snap ? Math.round(nx / GRID) * GRID : nx;
+      state.hover.y = state.snap ? Math.round(ny / GRID) * GRID : ny;
+      draw(); saveLocal();
+      return;
+    }
     if (k === "r" || k === "R") {
       if (state.hover) {
         pushUndo();
@@ -1872,11 +1994,38 @@ window.RufflePlayer = window.RufflePlayer || {};
     checkDeployedVersion();
   }, 0);
 
-  document.getElementById("backBtn").onclick = function (ev) {
+  var exitBtn = document.getElementById("exitBtn");
+  if (exitBtn) exitBtn.onclick = function (ev) {
     if (ev && ev.stopPropagation) ev.stopPropagation();
     stopPlaytest();
     return false;
   };
+
+  /* ---- leaving the builder: the map is already saved, close the playtest too ---- */
+  var saveExit = document.getElementById("saveExitBtn");
+  if (saveExit) saveExit.onclick = function () {
+    try { saveStore(); } catch (eSave) {}
+    stopPlaytest();
+    renderMaps();
+    showTab("maps");
+  };
+
+  /* ---- dark, remembered ---- */
+  function applyTheme(dark) {
+    document.body.className = dark ? "dark" : "";
+    var tb = document.getElementById("themeBtn");
+    if (tb) tb.textContent = dark ? "LIGHT" : "DARK";
+    try { localStorage.setItem("redball.theme", dark ? "dark" : "light"); } catch (eT) {}
+  }
+
+  var themeBtn = document.getElementById("themeBtn");
+  if (themeBtn) themeBtn.onclick = function () {
+    applyTheme(document.body.className.indexOf("dark") < 0);
+  };
+
+  try { if (localStorage.getItem("redball.theme") === "dark") applyTheme(true); } catch (eT2) {}
+
+  window.onresize = function () { placeGameWrap(); };
 
   document.getElementById("newMap").onclick = function () { newMap(); };
 
@@ -2071,6 +2220,9 @@ window.RufflePlayer = window.RufflePlayer || {};
   }
 
   /** Everything the film knows, once, with a progress bar. */
+  /* One crossing of the Ruffle boundary per picture is what made a first visit
+     crawl: thirty blocks meant thirty round trips. The film answers a run of
+     them now, and the one-at-a-time shape is kept for a film that predates it. */
   function extractLibrary(info) {
     bootProgress(0.03, "reading the block list");
     Game.ask("rbBlocks", [], function (list, err) {
@@ -2081,47 +2233,92 @@ window.RufflePlayer = window.RufflePlayer || {};
       lib.blocks = list;
       lib.stamp = "";
       var icons = {};
-      var i = 0;
+      var at = 0;
+      var arts = [];
+      var artAt = 0;
+
+      var oneIcon = function (from, count, done) {
+        var i = 0;
+        var step = function () {
+          if (i >= count) { done(); return; }
+          var b = list[from + i];
+          i++;
+          Game.ask("rbBlockIcon", [b.k], function (pic) {
+            if (pic && pic.ok) icons[b.k] = pic;
+            setTimeout(step, 0);
+          });
+        };
+        step();
+      };
+
+      var iconsNext = function () {
+        if (at >= list.length) { readAssets(); return; }
+        var from = at;
+        var count = Math.min(6, list.length - at);
+        at += count;
+        bootProgress(0.05 + 0.45 * (at / list.length),
+          "reading block pictures — " + at + " of " + list.length);
+        Game.ask("rbBlockIcons", [from, count], function (res, errB) {
+          if (errB || !res || !res.items) { oneIcon(from, count, iconsNext); return; }
+          for (var i = 0; i < res.items.length; i++) {
+            var pic = res.items[i];
+            var b = list[from + i];
+            if (pic && pic.ok && b) icons[b.k] = pic;
+          }
+          setTimeout(iconsNext, 0);
+        });
+      };
+
+      var oneArt = function (from, count, done) {
+        var i = 0;
+        var step = function () {
+          if (i >= count) { done(); return; }
+          var which = from + i;
+          i++;
+          Game.ask("rbAsset", [which], function (art) {
+            arts.push(art && art.ok ? art : null);
+            setTimeout(step, 0);
+          });
+        };
+        step();
+      };
+
       var readAssets = function () {
         lib.icons = icons;
         bootProgress(0.5, "reading the library names");
         Game.ask("rbAssets", [], function (names) {
           lib.names = names || [];
-          var arts = [];
-          var j = 0;
           var finish = function () {
             lib.art = arts;
             lib.stamp = LIB_VERSION;
             saveLib();
             applyLibrary();
-            bootProgress(1, "library read — " + lib.blocks.length + " blocks, " + lib.names.length + " pictures");
+            bootProgress(1, "library read — " + lib.blocks.length + " blocks, " +
+              lib.names.length + " pictures");
             destroyFilm();
-            setTimeout(finishBoot, 150);
+            setTimeout(finishBoot, 120);
           };
-          var one = function () {
-            if (j >= lib.names.length) { finish(); return; }
-            var at = j++;
-            bootProgress(0.5 + 0.5 * (j / Math.max(1, lib.names.length)),
-              "reading pictures — " + j + " of " + lib.names.length);
-            Game.ask("rbAsset", [at], function (art) {
-              arts.push(art && art.ok ? art : null);
-              setTimeout(one, 0);
+          var artNext = function () {
+            if (artAt >= lib.names.length) { finish(); return; }
+            var from = artAt;
+            var count = Math.min(4, lib.names.length - artAt);
+            artAt += count;
+            bootProgress(0.5 + 0.5 * (artAt / Math.max(1, lib.names.length)),
+              "reading pictures — " + artAt + " of " + lib.names.length);
+            Game.ask("rbAssetsRange", [from, count], function (res, errR) {
+              if (errR || !res || !res.items) { oneArt(from, count, artNext); return; }
+              for (var i = 0; i < res.items.length; i++) {
+                var art = res.items[i];
+                arts.push(art && art.ok ? art : null);
+              }
+              setTimeout(artNext, 0);
             });
           };
-          one();
+          artNext();
         });
       };
-      var blockIcon = function () {
-        if (i >= list.length) { readAssets(); return; }
-        var b = list[i++];
-        bootProgress(0.05 + 0.45 * (i / list.length),
-          "reading block pictures — " + i + " of " + list.length);
-        Game.ask("rbBlockIcon", [b.k], function (pic) {
-          if (pic && pic.ok) icons[b.k] = pic;
-          setTimeout(blockIcon, 0);
-        });
-      };
-      blockIcon();
+
+      iconsNext();
     });
   }
 
@@ -2129,12 +2326,8 @@ window.RufflePlayer = window.RufflePlayer || {};
     var boot = document.getElementById("boot");
     if (boot) boot.className = "gone";
     renderMaps();
-    if (state.blocks.length) setStatus("ready — " + state.blocks.length + " blocks", "ok");
-    if (store.current >= 0 && store.maps[store.current]) {
-      openMap(store.current);
-    } else {
-      showTab("maps");
-    }
+    if (store.current >= 0 && store.maps[store.current]) openMap(store.current);
+    showTab("maps");
   }
 
   function bootStart() {
@@ -2332,14 +2525,21 @@ window.RufflePlayer = window.RufflePlayer || {};
     else { showTab("maps"); draw(); }
   }
 
+  var mainTab = "editor";
+
   function showTab(name) {
+    if (isPlaying() && name !== "editor") {
+      stopPlaytest();
+    }
     var buttons = document.getElementsByTagName("nav")[0].getElementsByTagName("button");
     for (var i = 0; i < buttons.length; i++) {
       var on = buttons[i].getAttribute("data-tab") === name;
       buttons[i].className = on ? "on" : "";
     }
-    var full = (name === "assets" || name === "help" || name === "maps");
-    document.getElementById("main").className = full ? "" : "on";
+    // `main` is display:none unless it has .on -- which is why every tab but
+    // the editor drew an empty page
+    document.getElementById("main").className = "on";
+    mainTab = name;
     document.getElementById("palette").style.display = name === "editor" ? "flex" : "none";
     document.getElementById("stageWrap").style.display = name === "editor" ? "flex" : "none";
     document.getElementById("assets").className = name === "assets" ? "on" : "";
