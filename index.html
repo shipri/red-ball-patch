@@ -302,12 +302,13 @@
   <div id="swfState">the game: not loaded yet</div>
 </div>
 
-<script src="player/ruffle/ruffle.js"></script>
 <script>
-/* Ruffle runs the film on the page.  `letterbox: on` is the important one:
-   the stage keeps its 550x400 shape and the spare edge stays black -- the
-   game is fitted, never stretched. */
-if (window.RufflePlayer) {
+/* Ruffle reads this before it initialises, so it is set before the script tag
+   that loads it -- afterwards is the same as never.  `letterbox: on` is the
+   important one: the stage keeps its 550x400 shape and the spare edge stays
+   black -- the game is fitted, never stretched. */
+window.RufflePlayer = window.RufflePlayer || {};
+{
   window.RufflePlayer.config = {
     autoplay: "on",
     unmuteOverlay: "hidden",
@@ -320,14 +321,17 @@ if (window.RufflePlayer) {
     warnOnUnsupportedContent: false,
     openUrlMode: "deny",
     playerRuntime: "air",     /* the game is an AIR-era film; this is what runs it */
-    /* the film's start-up is heavy and a wasm player is slow: 15 s (the
+    /* the film's start-up is heavy and a wasm player is slow; 15 s (the
        default) is not enough room, and being cut off leaves a dead film */
-    maxExecutionDuration: 20,
+    maxExecutionDuration: 60,
     backgroundColor: "#0e141a",
-    logLevel: "error"
+    /* info, not error: the film traces what it is doing, and those lines are
+       the only account of a start-up that never finishes */
+    logLevel: "info"
   };
 }
 </script>
+<script src="player/ruffle/ruffle.js"></script>
 <script>
 /* ------------------------------------------------------------------ *
  * Plain ES5 on purpose.
@@ -445,7 +449,7 @@ if (window.RufflePlayer) {
    * script and leaves a dead film and a black box.  In a Flash control the
    * LocalConnection is the whole point (it is how a playtest reaches the game
    * window that is already open), so that host keeps it. */
-  var PAGE_VERSION = "v1.8.4";
+  var PAGE_VERSION = "v1.8.5";
 
   /* `wait` asks the film to stop on its first frame instead of building its
      menu; `menu` is the normal start-up.  The page tries `wait` first because
@@ -1628,6 +1632,7 @@ if (window.RufflePlayer) {
   }
 
   document.getElementById("barTitle").textContent = "the game · " + PAGE_VERSION;
+  try { document.title = "Red Ball level editor " + PAGE_VERSION; } catch (eTitle) {}
   window.setTimeout(function () { note("page " + PAGE_VERSION); }, 0);
 
   document.getElementById("backBtn").onclick = function (ev) {
