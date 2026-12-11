@@ -311,6 +311,10 @@ window.RufflePlayer = window.RufflePlayer || {};
 {
   window.RufflePlayer.config = {
     autoplay: "on",
+    /* THE switch: without it Ruffle reports ExternalInterface.available as
+       false, the film takes its "nobody asked" path, registers no callbacks at
+       all, and every rb* call is "unknown internal interface" */
+    allowScriptAccess: true,
     unmuteOverlay: "hidden",
     letterbox: "on",          /* fitted, never stretched */
     scale: "showAll",
@@ -452,9 +456,9 @@ window.RufflePlayer = window.RufflePlayer || {};
   var PAGE_VERSION = "v1.8.5";
 
   /* `wait` asks the film to stop on its first frame instead of building its
-     menu; `menu` is the normal start-up.  The page tries `wait` first because
-     the menu is the heaviest part of this film and a software player is slow,
-     and falls back to `menu` once if the film never announces itself. */
+     menu.  There is no fallback to the menu: under Ruffle `gotoAndStop(3)`
+     re-enters frame 1 and the film spins there, spamming its own diary into the
+     console forever -- one more reason the site's copy only ever waits. */
   var bootMode = "wait";
 
   function flashvarsFor(isRuffle) {
@@ -545,7 +549,11 @@ window.RufflePlayer = window.RufflePlayer || {};
         swfBox.appendChild(player);
         ruff = player;
         ruffHandle = player.ruffle();
-        var loading = ruffHandle.load(src + (src.indexOf("?") < 0 ? "?" : "&") + flashvarsFor(true));
+        // Ruffle compares the film's domain to the page's before it allows
+        // script access, and it cannot do that with a relative path
+        var abs = src;
+        try { abs = new URL(src, document.baseURI).href; } catch (eUrl) { abs = src; }
+        var loading = ruffHandle.load(abs + (abs.indexOf("?") < 0 ? "?" : "&") + flashvarsFor(true));
         if (loading && loading.catch) {
           loading.catch(function (e) {
             note("ruffle: " + (e && e.message ? e.message : e));
@@ -897,21 +905,7 @@ window.RufflePlayer = window.RufflePlayer || {};
     giveUp();
   }
 
-  /** `wait` did not come up: try the film's own start-up once, then report. */
-  function tryOtherBoot() {
-    if (!ruff || bootMode !== "wait") return false;
-    bootMode = "menu";
-    note("retry: boot=menu (the film's own start-up)");
-    gameReady = false;
-    setStatus("no answer in wait mode — trying the film's own start-up…", "busy");
-    bannerShow("");
-    mountSwf(currentUrl || "release/Red Ball - Tournament Edition.swf");
-    probe();
-    return true;
-  }
-
   function giveUp() {
-    if (tryOtherBoot()) return;
     if (ruff) {
       // the film was fetched by a Ruffle player and it either never announced
       // its callbacks or announced them and then went quiet: both are the

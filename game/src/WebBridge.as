@@ -87,6 +87,13 @@ package
             // can hand its levels to: it listens on a local connection and
             // starts what the web editor sends.
             Diag.note("bridge: no ExternalInterface");
+            if(remoteOff)
+            {
+               // a page that says there is no local game means it: opening a
+               // LocalConnection for nobody is a stub call and a warning
+               Diag.note("bridge: not listening");
+               return;
+            }
             listen();
             return;
          }
@@ -99,6 +106,11 @@ package
             // error in the host, ten dialogs the player has to dismiss for a
             // bridge nobody wanted.  A page opts in with flashvars="bridge=1".
             Diag.note("bridge: no page asked");
+            if(remoteOff)
+            {
+               Diag.note("bridge: not listening");
+               return;
+            }
             listen();
             return;
          }
