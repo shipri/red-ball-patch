@@ -458,6 +458,17 @@ and the settings page can read the library again or clear it.
 `LIB_VERSION` is part of the stamp: change it and every visit re-reads. It stays at `lib7`
 until the shape of a library actually changes.
 
+### Pictures are `<img>`, never `<canvas>`
+
+A palette of ninety-two rows was ninety-two canvases — ninety-two bitmaps the browser can
+never take back, which is what crashed the left menu when it was scrolled. Every picture in
+the palette and in ASSETS is an `<img>` with a data URL now: the browser decodes what is on
+screen and throws the rest away.
+
+A block's picture is also cropped to the pixels that are actually drawn
+(`getColorBoundsRect`), so a sparse block no longer carries a big empty box — which was
+the oversized hitbox as well as the oversized picture.
+
 ### Block settings
 
 The film has always had per-block behaviour — `PartSettings` gives every block a kill

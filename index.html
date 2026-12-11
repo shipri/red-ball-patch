@@ -122,9 +122,30 @@
     color: var(--ink);
   }
   #blockOpts .optHint { color: var(--muted); margin-left: auto; }
+  #blockOpts .optSep { width: 1px; height: 18px; background: var(--ink); opacity: .3; margin: 0 4px; }
+  #blockOpts #optLayer { color: var(--muted); font-size: 11px; min-width: 9ch; }
   .tbtn.sm { padding: 3px 9px; font-size: 11px; }
   .tbtn.on { background: #2f7d4f; color: #fff; border-color: #1e5435; }
   .tbtn.dim { opacity: .45; }
+  #edSheet {
+    position: fixed; inset: 0; background: rgba(6, 10, 13, .72); z-index: 70;
+    display: none; align-items: center; justify-content: center;
+  }
+  #edSheet.on { display: flex; }
+  #edSheet .card {
+    width: min(460px, 92vw); background: var(--paper); border: 3px solid var(--ink);
+    border-radius: 14px; padding: 18px 20px; box-shadow: 0 18px 40px rgba(0,0,0,.45);
+  }
+  #edSheet h3 { margin: 0 0 12px; font-size: 16px; }
+  #edSheet .row {
+    display: flex; align-items: center; gap: 10px; padding: 7px 0;
+    border-top: 1px solid rgba(0,0,0,.12);
+  }
+  #edSheet .row b { min-width: 12ch; font-size: 12px; }
+  #edSheet .row .note { flex: 1; font-size: 11px; color: var(--muted); }
+  #canvasHolder.nogrid #board { background-image: none !important; }
+  .block .thumb { width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; flex: 0 0 40px; }
+  .block .thumb img { width: 40px; height: 40px; object-fit: contain; display: block; }
   #canvasHolder { flex: 1 1 auto; min-height: 0; position: relative; overflow: hidden; }
   #board { display: block; width: 100%; height: 100%; cursor: crosshair; }
   #hint {
@@ -321,6 +342,25 @@
       <button class="tbtn" id="codeBtn" type="button">CODE</button>
       <button class="tbtn go" id="playBtn" type="button">PLAYTEST IN GAME</button>
       <button class="tbtn" id="saveExitBtn" type="button">SAVE &amp; EXIT</button>
+      <button class="tbtn" id="edSetBtn" type="button">EDITOR SETTINGS</button>
+    </div>
+    <div id="edSheet">
+      <div class="card">
+        <h3>Editor settings</h3>
+        <div class="row"><b>GRID</b><span class="note">what SNAP rounds to, in game pixels</span>
+          <button class="tbtn sm" id="edGrid" type="button">25</button></div>
+        <div class="row"><b>SNAP</b><span class="note">start with snapping on</span>
+          <button class="tbtn sm" id="edSnap" type="button">ON</button></div>
+        <div class="row"><b>SHARP BLOCKS</b><span class="note">draw a block from the game's own picture, not the thumbnail</span>
+          <button class="tbtn sm" id="edHd" type="button">ON</button></div>
+        <div class="row"><b>SHOW GRID</b><span class="note">the lines on the map</span>
+          <button class="tbtn sm" id="edGridOn" type="button">ON</button></div>
+        <div class="row"><b>BALL DROP</b><span class="note">how far above a surface the spawn is put</span>
+          <button class="tbtn sm" id="edDrop" type="button">34</button></div>
+        <div style="display:flex;gap:8px;margin-top:14px">
+          <button class="tbtn go" id="edClose" type="button">DONE</button>
+        </div>
+      </div>
     </div>
     <div id="blockOpts">
       <span id="optName">no block selected</span>
@@ -328,6 +368,10 @@
       <button class="tbtn sm" id="optAnchor" type="button">FREE</button>
       <button class="tbtn sm" id="optMove" type="button">STILL</button>
       <button class="tbtn sm" id="optSpeed" type="button">SPEED 2</button>
+      <span class="optSep"></span>
+      <button class="tbtn sm" id="optFront" type="button">BRING FORWARD</button>
+      <button class="tbtn sm" id="optBack" type="button">SEND BACK</button>
+      <span id="optLayer">layer 1</span>
       <span class="optHint">click a block on the map</span>
     </div>
     <div id="canvasHolder">
@@ -567,7 +611,7 @@
 
 <div id="filmLog"></div>
 
-<div id="verBadge">Red Ball editor <b id="verText">v1.9.11</b> · <span id="verFilm">no film yet</span></div>
+<div id="verBadge">Red Ball editor <b id="verText">v1.9.12</b> · <span id="verFilm">no film yet</span></div>
 
 <div id="gameWrap">
   <div id="gameBar"><span id="barTitle">the game</span><b id="gameState">loading…</b>
@@ -765,7 +809,7 @@ window.RufflePlayer = window.RufflePlayer || {};
    * script and leaves a dead film and a black box.  In a Flash control the
    * LocalConnection is the whole point (it is how a playtest reaches the game
    * window that is already open), so that host keeps it. */
-  var PAGE_VERSION = "v1.9.11";
+  var PAGE_VERSION = "v1.9.12";
 
   /* Bumped only when the film's own library changes.  The kept library is keyed
      on this, not on the page version, so a page fix does not cost the visitor
@@ -1641,27 +1685,70 @@ window.RufflePlayer = window.RufflePlayer || {};
   }
 
   /** Draw the palette the game just described. */
+  /**
+   * What a block is for, by what it is called.
+   *
+   * The catalogue comes out of the film grouped by the level each block was
+   * first seen in, which says nothing about what it does.  A level is not a
+   * kind of block; a spike is a spike wherever it came from.
+   */
+  var GROUPS = [
+    { name: "the ball and the exit", test: function (n, d) {
+        return n.indexOf("ball") >= 0 || n.indexOf("aim") >= 0 || n.indexOf("exit") >= 0 ||
+          n.indexOf("goal") >= 0 || n.indexOf("spawn") >= 0 || n.indexOf("finish") >= 0;
+      } },
+    { name: "spikes, saws and killers", test: function (n, d) {
+        return n.indexOf("kill") >= 0 || n.indexOf("star") >= 0 || n.indexOf("axe") >= 0 ||
+          n.indexOf("boom") >= 0 || n.indexOf("danger") >= 0 || n.indexOf("voronka") >= 0 ||
+          n.indexOf("saw") >= 0 || n.indexOf("spike") >= 0 || n.indexOf("thorn") >= 0;
+      } },
+    { name: "things that move", test: function (n, d) {
+        return n.indexOf("move") >= 0 || n.indexOf("lift") >= 0 || n.indexOf("crank") >= 0 ||
+          n.indexOf("catapult") >= 0 || n.indexOf("drop") >= 0 || n.indexOf("jump") >= 0 ||
+          n.indexOf("spusk") >= 0 || n.indexOf("elevator") >= 0;
+      } },
+    { name: "wheels, carts and vehicles", test: function (n, d) {
+        return n.indexOf("koleso") >= 0 || n.indexOf("vagon") >= 0 || n.indexOf("wanna") >= 0 ||
+          n.indexOf("vanna") >= 0 || n.indexOf("car") >= 0 || n.indexOf("wheel") >= 0 ||
+          n.indexOf("train") >= 0 || n.indexOf("platform2") >= 0 && n.indexOf("jump") >= 0;
+      } },
+    { name: "the ground", test: function (n, d) {
+        return n.indexOf("platform") >= 0 || n.indexOf("cell") >= 0 || n.indexOf("ground") >= 0 ||
+          n.indexOf("floor") >= 0 || n.indexOf("bridge") >= 0 || n.indexOf("block") >= 0 ||
+          n.indexOf("box") >= 0 || n.indexOf("wall") >= 0 || n.indexOf("ramp") >= 0 ||
+          n.indexOf("triangle") >= 0 || n.indexOf("step") >= 0 || n.indexOf("barrier") >= 0;
+      } }
+  ];
+
+  function groupOf(def) {
+    var n = String(def && def.name ? def.name : "").toLowerCase();
+    for (var i = 0; i < GROUPS.length; i++) {
+      if (GROUPS[i].test(n, def)) return GROUPS[i].name;
+    }
+    return "everything else";
+  }
+
   function renderBlocks(list) {
     state.blocks = list;
     var holderEl = document.getElementById("blocks");
     holderEl.innerHTML = "";
-    var i, b, row, cv, nm, sz, title, lastLevel = -1;
+    var i, b, row, cv, nm, sz, title, lastGroup = "";
     for (i = 0; i < list.length; i++) {
       b = list[i];
-      if (b.level !== lastLevel) {
-        lastLevel = b.level;
+      var grp = groupOf(b);
+      if (grp !== lastGroup) {
+        lastGroup = grp;
         title = document.createElement("div");
         title.className = "groupTitle";
-        title.textContent = "level " + b.level;
+        title.textContent = grp;
         holderEl.appendChild(title);
       }
       row = document.createElement("div");
       row.className = "block";
       row.setAttribute("data-k", b.k);
-      row.setAttribute("data-name", (b.name + " " + b.level).toLowerCase());
-      cv = document.createElement("canvas");
-      cv.width = 40;
-      cv.height = 40;
+      row.setAttribute("data-name", (b.name + " " + b.level + " " + grp).toLowerCase());
+      cv = document.createElement("span");
+      cv.className = "thumb";
       row.appendChild(cv);
       nm = document.createElement("div");
       nm.className = "nm";
@@ -1673,7 +1760,7 @@ window.RufflePlayer = window.RufflePlayer || {};
       row.appendChild(sz);
       row.onclick = (function (k) { return function () { pickBlock(k); }; })(b.k);
       row.setAttribute("data-done", "0");
-      row._canvas = cv;
+      row._canvas = cv;   // the thumb slot; the <img> goes in when it is painted
       holderEl.appendChild(row);
     }
     applyFilter();
@@ -1768,7 +1855,7 @@ window.RufflePlayer = window.RufflePlayer || {};
         }
         pictureToImage(pic, function (img) {
           if (img) {
-            var made = { img: img, bx: pic.bx, by: pic.by, w: pic.w, h: pic.h,
+            var made = { img: img, pic: pic, bx: pic.bx, by: pic.by, w: pic.w, h: pic.h,
               aw: pic.aw, ah: pic.ah, ox: pic.ox, oy: pic.oy };
             state.icons[job.k] = made;
             paintIcon(job.canvas, made);
@@ -1861,15 +1948,46 @@ window.RufflePlayer = window.RufflePlayer || {};
     return null;
   }
 
-  function paintIcon(canvas, icon) {
-    if (!canvas || !icon || !icon.img) return;
-    var c = canvas.getContext("2d");
-    c.imageSmoothingEnabled = false;
-    var box = canvas.width || 40;
-    var scale = Math.min(box / icon.img.width, box / icon.img.height, 1);
-    c.clearRect(0, 0, box, box);
-    c.drawImage(icon.img, (box - icon.img.width * scale) / 2, (box - icon.img.height * scale) / 2,
-      icon.img.width * scale, icon.img.height * scale);
+  /**
+   * A block's picture as an <img>, not a <canvas>.
+   *
+   * Ninety-two canvases in a scrolling list is ninety-two bitmaps the browser
+   * can never take back: that is what made the left menu crash when it was
+   * scrolled.  An <img> with a data URL is the browser's own business, and it
+   * throws away what is not on screen.
+   */
+  var iconURLs = {};
+
+  function iconURL(pic) {
+    if (!pic || !pic.ok || !pic.data) return "";
+    var key = pic.w + "x" + pic.h + "x" + (pic.data.length) + "x" + pic.data.charAt(0) +
+      pic.data.charAt(pic.data.length - 1);
+    if (iconURLs[key]) return iconURLs[key];
+    try {
+      var cv = pictureToCanvas(pic, 0);
+      var url = cv.toDataURL("image/png");
+      if (Object.keys(iconURLs).length > 140) iconURLs = {};
+      iconURLs[key] = url;
+      return url;
+    } catch (eURL) {
+      return "";
+    }
+  }
+
+  function paintIcon(row, icon) {
+    if (!row || !icon) return;
+    var img = row._img;
+    if (!img) {
+      img = document.createElement("img");
+      row._img = img;
+      img.width = 40;
+      img.height = 40;
+      img.alt = "";
+      row.insertBefore(img, row.firstChild);
+    }
+    var pic = icon.pic || icon;
+    var url = iconURL(pic);
+    if (url && img.src !== url) img.src = url;
   }
 
   function pickBlock(k) {
@@ -1950,6 +2068,11 @@ window.RufflePlayer = window.RufflePlayer || {};
   }
 
   function draw() {
+    var holder = document.getElementById("canvasHolder");
+    if (holder) {
+      if (settings.showGrid === false) holder.className = "nogrid";
+      else if (holder.className === "nogrid") holder.className = "";
+    }
     var size = viewSize();
     var w = size[0], h = size[1], z = state.cam.z;
     ctx.save();
@@ -2138,7 +2261,10 @@ window.RufflePlayer = window.RufflePlayer || {};
     if (state.tool === "start") {
       pushUndo();
       var topS = surfaceAt(wx, wy);
-      state.start = { x: snap(wx), y: snap(topS != null ? topS - BALL_DROP : wy) };
+      // the ball sits on top of a block: its own height, plus a margin, above
+      // the surface -- the setting moves the margin, not the rule
+      var drop = Number(settings.ballDrop) || BALL_DROP;
+      state.start = { x: snap(wx), y: snap(topS != null ? topS - drop : wy) };
       draw(); saveLocal(); return;
     }
     if (state.tool === "goal") {
@@ -2217,6 +2343,28 @@ window.RufflePlayer = window.RufflePlayer || {};
     if (typeof scheduleSave === "function") scheduleSave();
   }
 
+  /**
+   * Layering.
+   *
+   * The map is an ordered list and the film builds it in that order, so a
+   * block later in the list is drawn over one earlier in it.  FRONT and BACK
+   * move the selected block one place, which is all the layering there is.
+   */
+  function moveLayer(it, dir) {
+    if (!it) return;
+    var at = state.layout.indexOf(it);
+    if (at < 0) return;
+    var to = at + dir;
+    if (to < 0 || to >= state.layout.length) return;
+    pushUndo();
+    state.layout[at] = state.layout[to];
+    state.layout[to] = it;
+    syncOpts();
+    draw();
+    saveLocal();
+    setStatus("layer " + (to + 1) + " of " + state.layout.length, "ok");
+  }
+
   function syncOpts() {
     var it = state.sel;
     var name = document.getElementById("optName");
@@ -2244,6 +2392,11 @@ window.RufflePlayer = window.RufflePlayer || {};
     move.className = "tbtn sm" + (o.m ? " on" : "");
     speed.textContent = "SPEED " + (o.v + 1);
     speed.className = "tbtn sm" + (o.m ? "" : " dim");
+    var layer = document.getElementById("optLayer");
+    if (layer) {
+      var at = state.layout.indexOf(it);
+      layer.textContent = "layer " + ((at < 0 ? 0 : at) + 1) + "/" + state.layout.length;
+    }
   }
 
   (function () {
@@ -2252,6 +2405,10 @@ window.RufflePlayer = window.RufflePlayer || {};
     var move = document.getElementById("optMove");
     var speed = document.getElementById("optSpeed");
     if (!kill) return;
+    var front = document.getElementById("optFront");
+    var back = document.getElementById("optBack");
+    if (front) front.onclick = function () { moveLayer(state.sel, 1); };
+    if (back) back.onclick = function () { moveLayer(state.sel, -1); };
     kill.onclick = function () { if (state.sel) setOpt(state.sel, "k", optOf(state.sel).k ? 0 : 1); };
     anch.onclick = function () { if (state.sel) setOpt(state.sel, "a", optOf(state.sel).a ? 0 : 1); };
     move.onclick = function () {
@@ -2544,7 +2701,7 @@ window.RufflePlayer = window.RufflePlayer || {};
   try { if (localStorage.getItem("redball.theme") === "dark") applyTheme(true); } catch (eT2) {}
 
   /* ---- settings ---- */
-  var settings = { preload: false, hd: true, grid: 25 };
+  var settings = { preload: false, hd: true, grid: 25, snapDefault: true, showGrid: true, ballDrop: 34 };
 
   function loadSettings() {
     try {
@@ -2554,6 +2711,9 @@ window.RufflePlayer = window.RufflePlayer || {};
         settings.preload = !!o.preload;
         if (typeof o.hd === "boolean") settings.hd = o.hd;
         if (o.grid) settings.grid = Number(o.grid) || 25;
+        if (typeof o.snapDefault === "boolean") settings.snapDefault = o.snapDefault;
+        if (typeof o.showGrid === "boolean") settings.showGrid = o.showGrid;
+        if (o.ballDrop) settings.ballDrop = Number(o.ballDrop) || 34;
       }
     } catch (eSt) {}
   }
@@ -2596,6 +2756,64 @@ window.RufflePlayer = window.RufflePlayer || {};
       draw();
     }
   };
+
+  /* The editor's own sheet: everything you change while drawing, without
+     leaving the map for the settings tab. */
+  function paintEdSheet() {
+    var find = function (id) { return document.getElementById(id); };
+    var grid = find("edGrid");
+    if (grid) grid.textContent = String(settings.grid || 25);
+    var snap = find("edSnap");
+    if (snap) {
+      snap.textContent = settings.snapDefault === false ? "OFF" : "ON";
+      snap.className = "tbtn sm" + (settings.snapDefault === false ? "" : " on");
+    }
+    var hd = find("edHd");
+    if (hd) {
+      hd.textContent = settings.hd ? "ON" : "OFF";
+      hd.className = "tbtn sm" + (settings.hd ? " on" : "");
+    }
+    var g = find("edGridOn");
+    if (g) {
+      g.textContent = settings.showGrid === false ? "OFF" : "ON";
+      g.className = "tbtn sm" + (settings.showGrid === false ? "" : " on");
+    }
+    var drop = find("edDrop");
+    if (drop) drop.textContent = String(settings.ballDrop || 34);
+  }
+
+  var edSetBtn = document.getElementById("edSetBtn");
+  var edSheet = document.getElementById("edSheet");
+  if (edSetBtn && edSheet) {
+    edSetBtn.onclick = function () { paintEdSheet(); edSheet.className = "on"; };
+    document.getElementById("edClose").onclick = function () { edSheet.className = ""; draw(); };
+    edSheet.onclick = function (ev) { if (ev.target === edSheet) edSheet.className = ""; };
+    document.getElementById("edGrid").onclick = function () {
+      var options = [10, 25, 50];
+      settings.grid = options[(options.indexOf(settings.grid || 25) + 1) % options.length];
+      saveSettings(); paintEdSheet(); paintSettings(); draw();
+    };
+    document.getElementById("edSnap").onclick = function () {
+      settings.snapDefault = settings.snapDefault === false;
+      state.snap = settings.snapDefault !== false;
+      saveSettings(); paintEdSheet(); syncTools();
+    };
+    document.getElementById("edHd").onclick = function () {
+      settings.hd = !settings.hd;
+      saveSettings(); paintEdSheet(); paintSettings();
+      if (!settings.hd) { fullPics = {}; fullTried = {}; }
+      draw();
+    };
+    document.getElementById("edGridOn").onclick = function () {
+      settings.showGrid = settings.showGrid === false;
+      saveSettings(); paintEdSheet(); draw();
+    };
+    document.getElementById("edDrop").onclick = function () {
+      var steps = [20, 34, 50];
+      settings.ballDrop = steps[(steps.indexOf(settings.ballDrop || 34) + 1) % steps.length];
+      saveSettings(); paintEdSheet();
+    };
+  }
 
   var gridBtn = document.getElementById("gridBtn");
   if (gridBtn) gridBtn.onclick = function () {
@@ -3019,12 +3237,15 @@ window.RufflePlayer = window.RufflePlayer || {};
       return;
     }
     if (card._painted === icon) return;
-    try {
-      card._pic.innerHTML = "";
-      card._pic.style.color = "";
-      card._pic.appendChild(pictureToCanvas(icon, 120));
-      card._painted = icon;
-    } catch (ePic) {}
+    var url = iconURL(icon);
+    if (!url) return;
+    card._pic.innerHTML = "";
+    card._pic.style.color = "";
+    var img = document.createElement("img");
+    img.src = url;
+    img.alt = "";
+    card._pic.appendChild(img);
+    card._painted = icon;
   }
 
   /** Ask for the pictures of the asset cards that are on screen. */
@@ -3052,7 +3273,10 @@ window.RufflePlayer = window.RufflePlayer || {};
           if (!el.parentNode) return;
           try {
             el.innerHTML = "";
-            el.appendChild(pictureToCanvas(full, 176));
+            var big = document.createElement("img");
+            big.src = pictureToCanvas(full, 176).toDataURL("image/png");
+            big.alt = "";
+            el.appendChild(big);
           } catch (eFull) {}
         }, 420);
       })(card._pic, card._key);
@@ -3242,8 +3466,8 @@ window.RufflePlayer = window.RufflePlayer || {};
         if (!pic || !pic.ok) return;
         pictureToImage(pic, function (img) {
           if (img) {
-            state.icons[key] = { img: img, bx: pic.bx, by: pic.by, w: pic.w, h: pic.h,
-              aw: pic.aw, ah: pic.ah, ox: pic.ox, oy: pic.oy };
+            state.icons[key] = { img: img, pic: pic, bx: pic.bx, by: pic.by, w: pic.w,
+              h: pic.h, aw: pic.aw, ah: pic.ah, ox: pic.ox, oy: pic.oy };
             draw();
           }
         });

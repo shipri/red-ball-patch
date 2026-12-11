@@ -8,6 +8,7 @@ package
    import flash.display.Sprite;
    import flash.external.ExternalInterface;
    import flash.geom.Matrix;
+   import flash.geom.Point;
    import flash.geom.Rectangle;
    import flash.net.LocalConnection;
    import flash.net.URLRequest;
@@ -605,6 +606,29 @@ package
          if(bmp == null)
          {
             return fail("that block has no picture yet");
+         }
+         // A block's picture is the bounds of its clip, not the pixels that
+         // are actually drawn: a sparse block hands back a big empty box, and
+         // the page then draws -- and picks -- a rectangle much larger than
+         // the thing on screen.  Cropping to the pixels that are there fixes
+         // both the picture and the hitbox.
+         var vis:Rectangle = null;
+         try
+         {
+            vis = bmp.getColorBoundsRect(4278190080,0,false);
+         }
+         catch(v:Error)
+         {
+            vis = null;
+         }
+         if(vis != null && vis.width >= 1 && vis.height >= 1 &&
+            (vis.width != bmp.width || vis.height != bmp.height))
+         {
+            var cropped:BitmapData = new BitmapData(vis.width,vis.height,true,0);
+            cropped.copyPixels(bmp,vis,new Point(0,0));
+            originX += vis.x;
+            originY += vis.y;
+            bmp = cropped;
          }
          var shape:Object = {
             "aw":bmp.width,
