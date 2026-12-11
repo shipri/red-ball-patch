@@ -557,7 +557,7 @@ package
       }
 
       /** One block's own artwork, drawn the way the in-game editor draws it. */
-      private static function blockIcon(param1:Number) : String
+      private static function blockIcon(param1:Number, param2:Number = 64) : String
       {
          var k:int = int(param1);
          if(k < 0 || k >= EditorBlocks.ALL.length)
@@ -612,7 +612,19 @@ package
             "ox":originX,
             "oy":originY
          };
-         return picture(String(def.n),bmp,originX,originY,64,shape);
+         // a size of 0 means the picture at its own size: the page asks for
+         // that when it is drawing a block on the board, and for a thumbnail
+         // when it is drawing a palette row
+         var cap:int = int(param2);
+         if(cap < 0)
+         {
+            cap = 0;
+         }
+         if(cap > 1024)
+         {
+            cap = 1024;
+         }
+         return picture(String(def.n),bmp,originX,originY,cap,shape);
       }
 
       /** A level from the page, as the game's own map code. */

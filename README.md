@@ -447,6 +447,22 @@ block that still has no picture, with the level and the symbol name.
 The boot read no longer fetches every library symbol's picture: the gallery is the
 block catalogue now, and symbol pictures are read on demand from ASSETS.
 
+### Picture quality
+
+`rbBlockIcon(block, size)` takes a size: the palette's thumbnails are read once at 64
+pixels and kept, and everything that is *drawn* — a block on the board, a tile in
+ASSETS — asks for the picture at its own size (`size = 0`), keeps it for the visit and
+throws it away at the end. That is why the board is sharp while the kept library stays
+small enough for `localStorage`.
+
+### The film has to be visible to be read from
+
+The reading player is the full 550×400 canvas at the top of the page, with `#main` and
+`header` painted over it at a higher stacking level and the loading overlay above that.
+A player that is `display:none`, a couple of hundred pixels wide, or parked off the page
+is not asked to draw — and art that is not drawn is not built, which is why the pictures
+only ever appeared during a playtest, when the film was on screen at full size.
+
 ### Finishing a library that came up short
 
 The first read cannot always reach every level in one go, so a short library is no longer
