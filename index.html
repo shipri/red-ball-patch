@@ -85,7 +85,13 @@
   #palette .search { padding: 8px; border-bottom: 2px solid var(--line); }
   #palette input { width: 100%; border: 2px solid var(--ink); border-radius: 6px; padding: 5px 7px; font: inherit; background: #fff; }
   #blocks { overflow: auto; padding: 6px 8px 20px; min-height: 0; }
-  .groupTitle { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 10px 0 4px; }
+  .groupTitle {
+    font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted);
+    margin: 10px 0 4px; cursor: pointer; user-select: none;
+  }
+  .groupTitle:before { content: "\25BE  "; font-size: 10px; opacity: .8; }
+  .groupTitle.shut:before { content: "\25B8  "; }
+  .groupTitle:hover { color: var(--ink); }
   .block { display: flex; align-items: center; gap: 8px; padding: 3px 6px; border: 2px solid transparent; border-radius: 8px; cursor: pointer; }
   .block:hover { background: var(--bone); }
   .block.on { background: var(--yellow); border-color: var(--ink); }
@@ -356,8 +362,6 @@
           <button class="tbtn sm" id="edGrid" type="button">25</button></div>
         <div class="row"><b>SNAP</b><span class="note">start with snapping on</span>
           <button class="tbtn sm" id="edSnap" type="button">ON</button></div>
-        <div class="row"><b>SHARP BLOCKS</b><span class="note">draw a block from the game's own picture, not the thumbnail</span>
-          <button class="tbtn sm" id="edHd" type="button">ON</button></div>
         <div class="row"><b>SHOW GRID</b><span class="note">the lines on the map</span>
           <button class="tbtn sm" id="edGridOn" type="button">ON</button></div>
         <div class="row"><b>BALL DROP</b><span class="note">how far above a surface the spawn is put</span>
@@ -443,17 +447,6 @@
         </div>
       </div>
       <button class="tbtn" id="preloadBtn" type="button">OFF</button>
-    </div>
-
-    <div style="border:2px solid var(--ink);border-radius:10px;background:var(--panel);padding:12px 14px;margin:14px 0;display:flex;gap:14px;align-items:center;flex-wrap:wrap">
-      <div style="flex:1 1 320px">
-        <b>SHARP BLOCKS</b>
-        <div style="font-size:12px;color:var(--muted);margin-top:3px">
-          Draw a block on the map at the picture's own size instead of the palette
-          thumbnail. Sharper, and it costs one trip to the game per block the first time.
-        </div>
-      </div>
-      <button class="tbtn" id="hdBtn" type="button">ON</button>
     </div>
 
     <div style="border:2px solid var(--ink);border-radius:10px;background:var(--panel);padding:12px 14px;margin:14px 0;display:flex;gap:14px;align-items:center;flex-wrap:wrap">
@@ -616,7 +609,7 @@
 
 <div id="filmLog"></div>
 
-<div id="verBadge">Red Ball editor <b id="verText">v1.9.14</b> · <span id="verFilm">no film yet</span></div>
+<div id="verBadge">Red Ball editor <b id="verText">v1.9.15</b> · <span id="verFilm">no film yet</span></div>
 
 <div id="gameWrap">
   <div id="gameBar"><span id="barTitle">the game</span><b id="gameState">loading…</b>
@@ -815,7 +808,7 @@ window.RufflePlayer = window.RufflePlayer || {};
    * script and leaves a dead film and a black box.  In a Flash control the
    * LocalConnection is the whole point (it is how a playtest reaches the game
    * window that is already open), so that host keeps it. */
-  var PAGE_VERSION = "v1.9.14";
+  var PAGE_VERSION = "v1.9.15";
 
   /* Bumped only when the film's own library changes.  The kept library is keyed
      on this, not on the page version, so a page fix does not cost the visitor
@@ -1746,15 +1739,36 @@ window.RufflePlayer = window.RufflePlayer || {};
     holderEl.innerHTML = "";
     var i, b, row, cv, nm, sz, title, lastGroup = "";
     var famCount = {};
+    var section = null, body = null;
+    var collapsed = settings.collapsed || (settings.collapsed = {});
     for (i = 0; i < list.length; i++) {
       b = list[i];
       var grp = groupOf(b);
       if (grp !== lastGroup) {
         lastGroup = grp;
+        section = document.createElement("div");
+        section.className = "grp";
         title = document.createElement("div");
         title.className = "groupTitle";
+        title.setAttribute("data-group", grp);
         title.textContent = grp;
-        holderEl.appendChild(title);
+        if (collapsed[grp]) title.className += " shut";
+        title.onclick = (function (g, head) {
+          return function () {
+            collapsed[g] = !collapsed[g];
+            head.className = "groupTitle" + (collapsed[g] ? " shut" : "");
+            var bd = head.nextSibling;
+            if (bd) bd.style.display = collapsed[g] ? "none" : "";
+            saveSettings();
+            wantIcons();
+          };
+        })(grp, title);
+        body = document.createElement("div");
+        body.className = "groupBody";
+        if (collapsed[grp]) body.style.display = "none";
+        section.appendChild(title);
+        section.appendChild(body);
+        holderEl.appendChild(section);
       }
       row = document.createElement("div");
       row.className = "block";
@@ -1778,7 +1792,7 @@ window.RufflePlayer = window.RufflePlayer || {};
       row.onclick = (function (k) { return function () { pickBlock(k); }; })(b.k);
       row.setAttribute("data-done", "0");
       row._canvas = cv;   // the thumb slot; the <img> goes in when it is painted
-      holderEl.appendChild(row);
+      if (body) body.appendChild(row); else holderEl.appendChild(row);
     }
     // one row per family, the rest one click away: a palette of ninety-two
     // rows that are mostly the same block six times is the confusing part
@@ -1818,6 +1832,17 @@ window.RufflePlayer = window.RufflePlayer || {};
       })(fam);
       first.appendChild(badge);
     }
+    var heads = holderEl.getElementsByTagName("div");
+    for (var h = 0; h < heads.length; h++) {
+      if (heads[h].className.indexOf("groupTitle") !== 0) continue;
+      var bd = heads[h].nextSibling;
+      var all = bd ? bd.getElementsByTagName("div") : [];
+      var n = 0;
+      for (var c = 0; c < all.length; c++) {
+        if (all[c].className.indexOf("block") === 0) n++;
+      }
+      heads[h].textContent = heads[h].getAttribute("data-group") + "  " + n;
+    }
     applyFilter();
     draw();
     note("blocks: " + list.length);
@@ -1850,15 +1875,18 @@ window.RufflePlayer = window.RufflePlayer || {};
 
   /** Ask for the pictures of the rows that are actually on screen. */
   function wantIcons() {
+    if (!gameReady) return;
     var box = document.getElementById("blocks");
-    var top = box.scrollTop, bottom = top + (box.clientHeight || 600);
+    if (!box) return;
+    var boxTop = box.getBoundingClientRect ? box.getBoundingClientRect().top : 0;
     var rows = box.getElementsByTagName("div");
     for (var i = 0; i < rows.length; i++) {
       var row = rows[i];
       if (row.className.indexOf("block") !== 0) continue;
       if (row.getAttribute("data-done") === "1") continue;
-      var at = row.offsetTop;
-      if (at + 30 < top || at > bottom + 80) continue;
+      if (row.style.display === "none") continue;
+      var at = row.getBoundingClientRect ? row.getBoundingClientRect().top - boxTop : 0;
+      if (at < -60 || at > (box.clientHeight || 600) + 120) continue;
       row.setAttribute("data-done", "1");
       queueIcon(Number(row.getAttribute("data-k")), row._canvas);
     }
@@ -1965,7 +1993,6 @@ window.RufflePlayer = window.RufflePlayer || {};
   var fullSize = {};
 
   function askFullPic(k, cb, size) {
-    if (!settings.hd) return;
     if (fullPics[k]) { cb(fullPics[k].pic); return; }
     if (fullTried[k]) return;          // asked once; a miss is a miss
     if (!gameReady || !ruffHandle) return;
@@ -1989,7 +2016,6 @@ window.RufflePlayer = window.RufflePlayer || {};
   }
 
   function fullPicture(k) {
-    if (!settings.hd) return null;
     if (fullPics[k]) return fullPics[k];
     askFullPic(k, function (pic) {
       pictureToImage(pic, function (img) {
@@ -2041,7 +2067,27 @@ window.RufflePlayer = window.RufflePlayer || {};
     }
     var pic = icon.pic || icon;
     var url = iconURL(pic);
-    if (url && img.src !== url) img.src = url;
+    if (url) {
+      if (img.src !== url) img.src = url;
+      return;
+    }
+    // no data URL from this browser: draw it, as before
+    img.style.display = "none";
+    var cv = row._cv2;
+    if (!cv) {
+      cv = document.createElement("canvas");
+      cv.width = 40;
+      cv.height = 40;
+      row._cv2 = cv;
+      row.appendChild(cv);
+    }
+    var c = cv.getContext("2d");
+    if (!c || !icon.img) return;
+    var box = 40;
+    var scale = Math.min(box / icon.img.width, box / icon.img.height, 1);
+    c.clearRect(0, 0, box, box);
+    c.drawImage(icon.img, (box - icon.img.width * scale) / 2,
+      (box - icon.img.height * scale) / 2, icon.img.width * scale, icon.img.height * scale);
   }
 
   function pickBlock(k) {
@@ -2059,15 +2105,38 @@ window.RufflePlayer = window.RufflePlayer || {};
   }
 
   function applyFilter() {
-    var q = document.getElementById("find").value.toLowerCase().replace(/^\s+|\s+$/g, "");
+    var raw = document.getElementById("find").value.toLowerCase().replace(/^\s+|\s+$/g, "");
+    var words = raw ? raw.split(/\s+/) : [];
     var rows = document.getElementById("blocks").getElementsByTagName("div");
+    var found = {};
     for (var i = 0; i < rows.length; i++) {
       if (rows[i].className.indexOf("block") !== 0) continue;
       var name = rows[i].getAttribute("data-name") || "";
-      var hit = !q || name.indexOf(q) >= 0;
+      var hit = true;
+      for (var w = 0; w < words.length; w++) {
+        if (name.indexOf(words[w]) < 0) { hit = false; break; }
+      }
       var variant = rows[i].getAttribute("data-variant-of") !== null;
-      // a variant is only on show while it is being searched for
-      rows[i].style.display = (hit && (!variant || q)) ? "" : "none";
+      var show = hit && (!variant || words.length > 0);
+      rows[i].style.display = show ? "" : "none";
+      if (show) {
+        var grpEl = rows[i].parentNode;
+        if (grpEl && grpEl.className === "groupBody") found[grpEl] = true;
+      }
+    }
+    var heads = document.getElementById("blocks").getElementsByTagName("div");
+    for (var h = 0; h < heads.length; h++) {
+      if (heads[h].className.indexOf("groupTitle") !== 0) continue;
+      var bd = heads[h].nextSibling;
+      if (!bd) continue;
+      if (words.length) {
+        var any = !!found[bd];
+        heads[h].style.display = any ? "" : "none";
+        bd.style.display = any ? "" : "none";
+      } else {
+        heads[h].style.display = "";
+        bd.style.display = (settings.collapsed || {})[heads[h].getAttribute("data-group")] ? "none" : "";
+      }
     }
     wantIcons();
   }
@@ -2819,6 +2888,8 @@ window.RufflePlayer = window.RufflePlayer || {};
   try { if (localStorage.getItem("redball.theme") === "dark") applyTheme(true); } catch (eT2) {}
 
   /* ---- settings ---- */
+  // a block is drawn from the game's own picture, always: a thumbnail on the
+  // board is a thumbnail you cannot build with
   var settings = { preload: false, hd: true, grid: 25, snapDefault: true, showGrid: true, ballDrop: 34 };
 
   function loadSettings() {
@@ -2827,7 +2898,7 @@ window.RufflePlayer = window.RufflePlayer || {};
       var o = raw ? JSON.parse(raw) : null;
       if (o) {
         settings.preload = !!o.preload;
-        if (typeof o.hd === "boolean") settings.hd = o.hd;
+
         if (o.grid) settings.grid = Number(o.grid) || 25;
         if (typeof o.snapDefault === "boolean") settings.snapDefault = o.snapDefault;
         if (typeof o.showGrid === "boolean") settings.showGrid = o.showGrid;
@@ -2846,11 +2917,6 @@ window.RufflePlayer = window.RufflePlayer || {};
       b.textContent = settings.preload ? "ON" : "OFF";
       b.className = "tbtn" + (settings.preload ? " go" : "");
     }
-    var hd = document.getElementById("hdBtn");
-    if (hd) {
-      hd.textContent = settings.hd ? "ON" : "OFF";
-      hd.className = "tbtn" + (settings.hd ? " go" : "");
-    }
     var grid = document.getElementById("gridBtn");
     if (grid) grid.textContent = String(settings.grid || 25);
     var note = document.getElementById("libNote");
@@ -2862,19 +2928,6 @@ window.RufflePlayer = window.RufflePlayer || {};
     }
   }
 
-  var hdBtn = document.getElementById("hdBtn");
-  if (hdBtn) hdBtn.onclick = function () {
-    settings.hd = !settings.hd;
-    saveSettings();
-    paintSettings();
-    if (!settings.hd) {
-      fullPics = {};
-      rawPics = {};
-      fullTried = {};
-      draw();
-    }
-  };
-
   /* The editor's own sheet: everything you change while drawing, without
      leaving the map for the settings tab. */
   function paintEdSheet() {
@@ -2885,11 +2938,6 @@ window.RufflePlayer = window.RufflePlayer || {};
     if (snap) {
       snap.textContent = settings.snapDefault === false ? "OFF" : "ON";
       snap.className = "tbtn sm" + (settings.snapDefault === false ? "" : " on");
-    }
-    var hd = find("edHd");
-    if (hd) {
-      hd.textContent = settings.hd ? "ON" : "OFF";
-      hd.className = "tbtn sm" + (settings.hd ? " on" : "");
     }
     var g = find("edGridOn");
     if (g) {
@@ -2915,12 +2963,6 @@ window.RufflePlayer = window.RufflePlayer || {};
       settings.snapDefault = settings.snapDefault === false;
       state.snap = settings.snapDefault !== false;
       saveSettings(); paintEdSheet(); syncTools();
-    };
-    document.getElementById("edHd").onclick = function () {
-      settings.hd = !settings.hd;
-      saveSettings(); paintEdSheet(); paintSettings();
-      if (!settings.hd) { fullPics = {}; fullTried = {}; }
-      draw();
     };
     document.getElementById("edGridOn").onclick = function () {
       settings.showGrid = settings.showGrid === false;

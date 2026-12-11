@@ -775,7 +775,10 @@ package
             while(old >= 0)
             {
                var kid:DisplayObject = pre.getChildAt(old);
-               if(kid is CustomLevel || kid is Level)
+               // only the class that is compiled in: `Level` is the game's
+               // own and referring to it here is what threw #1065 and made
+               // every playtest answer "could not start it"
+               if(kid is CustomLevel)
                {
                   pre.removeChildAt(old);
                }
