@@ -133,6 +133,13 @@
   .tbtn.sm { padding: 3px 9px; font-size: 11px; }
   .tbtn.on { background: #2f7d4f; color: #fff; border-color: #1e5435; }
   .tbtn.dim { opacity: .45; }
+  #blockMenu {
+    background: var(--paper); border: 2px solid var(--ink); border-radius: 8px;
+    box-shadow: 0 12px 30px rgba(0,0,0,.4); z-index: 80; min-width: 180px;
+    padding: 4px; font: 12px/1.3 system-ui, sans-serif;
+  }
+  #blockMenu .menuRow { padding: 6px 10px; border-radius: 6px; cursor: pointer; }
+  #blockMenu .menuRow:hover { background: rgba(0,0,0,.12); }
   #edSheet {
     position: fixed; inset: 0; background: rgba(6, 10, 13, .72); z-index: 70;
     display: none; align-items: center; justify-content: center;
@@ -348,6 +355,10 @@
       <button class="tbtn" id="toolGoal" type="button">EXIT</button>
       <button class="tbtn" id="snapBtn" type="button">SNAP ON</button>
       <button class="tbtn" id="undoBtn" type="button">UNDO</button>
+      <button class="tbtn" id="rotLBtn" type="button" title="turn 15 degrees; shift turns 90">TURN &#8634;</button>
+      <button class="tbtn" id="rotRBtn" type="button" title="turn 15 degrees; shift turns 90">TURN &#8635;</button>
+      <button class="tbtn" id="dupBtn" type="button" title="duplicate the chosen blocks">DUPLICATE</button>
+      <button class="tbtn" id="delBtn" type="button" title="delete the chosen blocks">DELETE</button>
       <button class="tbtn" id="clearBtn" type="button">CLEAR</button>
       <span class="spacer"></span>
       <button class="tbtn" id="codeBtn" type="button">CODE</button>
@@ -609,7 +620,7 @@
 
 <div id="filmLog"></div>
 
-<div id="verBadge">Red Ball editor <b id="verText">v1.9.17</b> · <span id="verFilm">no film yet</span></div>
+<div id="verBadge">Red Ball editor <b id="verText">v1.9.18</b> · <span id="verFilm">no film yet</span></div>
 
 <div id="gameWrap">
   <div id="gameBar"><span id="barTitle">the game</span><b id="gameState">loading…</b>
@@ -808,7 +819,7 @@ window.RufflePlayer = window.RufflePlayer || {};
    * script and leaves a dead film and a black box.  In a Flash control the
    * LocalConnection is the whole point (it is how a playtest reaches the game
    * window that is already open), so that host keeps it. */
-  var PAGE_VERSION = "v1.9.17";
+  var PAGE_VERSION = "v1.9.18";
 
   /* Bumped only when the film's own library changes.  The kept library is keyed
      on this, not on the page version, so a page fix does not cost the visitor
@@ -1637,6 +1648,9 @@ window.RufflePlayer = window.RufflePlayer || {};
     cam: { x: -40, y: -40, z: 1 },
     hover: null,
     sel: null,          // the block the option chips speak about
+    multi: [],          // everything chosen, when more than one is
+    marquees: null,     // the box being dragged with ctrl held
+    clip: [],           // the last blocks copied
     cycleAt: null,      // where the pointer last clicked, for reaching under
     cycleIdx: 0,
     drag: null,
@@ -2322,6 +2336,31 @@ window.RufflePlayer = window.RufflePlayer || {};
       ctx.stroke();
     }
 
+    // what is chosen is drawn with a border round it: hovering is a hint,
+    // choosing is a click
+    var chosen = selectedItems();
+    for (var m = 0; m < chosen.length; m++) {
+      var rr = artRect(chosen[m]);
+      var sp = toScreen(rr.x, rr.y);
+      ctx.save();
+      ctx.strokeStyle = "#f2a71c";
+      ctx.lineWidth = 2;
+      if (ctx.setLineDash) ctx.setLineDash([6, 4]);
+      ctx.strokeRect(sp[0] - 4, sp[1] - 4, rr.w * z + 8, rr.h * z + 8);
+      ctx.restore();
+    }
+    if (state.marquees) {
+      var mb = state.marquees;
+      var ma = toScreen(Math.min(mb.x0, mb.x1), Math.min(mb.y0, mb.y1));
+      ctx.save();
+      ctx.fillStyle = "rgba(47,125,79,.16)";
+      ctx.strokeStyle = "#2f7d4f";
+      ctx.lineWidth = 1.5;
+      ctx.fillRect(ma[0], ma[1], Math.abs(mb.x1 - mb.x0) * z, Math.abs(mb.y1 - mb.y0) * z);
+      ctx.strokeRect(ma[0], ma[1], Math.abs(mb.x1 - mb.x0) * z, Math.abs(mb.y1 - mb.y0) * z);
+      ctx.restore();
+    }
+
     for (var i = 0; i < state.layout.length; i++) {
       var it = state.layout[i];
       var icon = state.icons[it.k];
@@ -2503,12 +2542,11 @@ window.RufflePlayer = window.RufflePlayer || {};
     var wx = p[0], wy = p[1];
     var button = ev.button || 0;
     if (button === 2) {
-      var hitR = blockAt(wx, wy);
+      var hitR = pickAt(wx, wy, ev);
       if (hitR) {
-        pushUndo();
-        removeItem(hitR);
-        draw();
-        saveLocal();
+        if (state.multi.indexOf(hitR) < 0) setSelection([hitR]);
+        else syncOpts();
+        openMenu(ev.clientX, ev.clientY);
       }
       return;
     }
@@ -2527,12 +2565,25 @@ window.RufflePlayer = window.RufflePlayer || {};
       state.goal = { x: snap(wx), y: snap(topG != null ? topG : wy) };
       draw(); saveLocal(); return;
     }
+    // ctrl (or cmd) and the left button: a box, for choosing several at once
+    if ((ev.ctrlKey || ev.metaKey) && button === 0) {
+      state.marquees = { x0: wx, y0: wy, x1: wx, y1: wy };
+      state.multi = [];
+      draw();
+      return;
+    }
     var hit = pickAt(wx, wy, ev);
-    state.sel = hit || null;
-    syncOpts();
-    if (hit && (state.tool === "move" || ev.shiftKey || ev.altKey)) {
+    if (hit) setSelection([hit]);
+    else if (state.tool !== "move") setSelection([]);
+    if (hit && (state.tool === "move" || ev.shiftKey || ev.altKey || state.multi.indexOf(hit) >= 0)) {
       pushUndo();
-      state.drag = { it: hit, dx: hit.x - wx, dy: hit.y - wy };
+      // a drag that starts on one of the chosen blocks moves the lot
+      var group = [];
+      var chosen = state.multi.indexOf(hit) >= 0 ? selectedItems() : [hit];
+      for (var gi = 0; gi < chosen.length; gi++) {
+        group.push({ it: chosen[gi], x: chosen[gi].x, y: chosen[gi].y });
+      }
+      state.drag = { it: hit, dx: hit.x - wx, dy: hit.y - wy, group: group, ox: wx, oy: wy };
       return;
     }
     if (button === 1 || (state.tool === "move" && !hit)) {
@@ -2627,6 +2678,19 @@ window.RufflePlayer = window.RufflePlayer || {};
     setStatus("layer " + (to + 1) + " of " + state.layout.length, "ok");
   }
 
+  /** One block, several blocks, or none. */
+  function setSelection(list) {
+    state.multi = list || [];
+    state.sel = state.multi.length === 1 ? state.multi[0] : null;
+    syncOpts();
+    draw();
+  }
+
+  function selectedItems() {
+    if (state.multi && state.multi.length) return state.multi;
+    return state.sel ? [state.sel] : [];
+  }
+
   function syncOpts() {
     var it = state.sel;
     var name = document.getElementById("optName");
@@ -2635,6 +2699,18 @@ window.RufflePlayer = window.RufflePlayer || {};
     var move = document.getElementById("optMove");
     var speed = document.getElementById("optSpeed");
     if (!name || !kill) return;
+    if (state.multi && state.multi.length > 1) {
+      // several blocks at once: the chips that would change all of them at
+      // once are the layer and the buttons, not a single block's own settings
+      name.textContent = state.multi.length + " blocks chosen";
+      kill.textContent = "SAFE"; kill.className = "tbtn sm";
+      anch.textContent = "FREE"; anch.className = "tbtn sm";
+      move.textContent = "STILL"; move.className = "tbtn sm";
+      speed.textContent = "SPEED 2"; speed.className = "tbtn sm";
+      var lay1 = document.getElementById("optLayer");
+      if (lay1) lay1.textContent = "";
+      return;
+    }
     if (!it) {
       name.textContent = "no block selected";
       kill.textContent = "SAFE"; kill.className = "tbtn sm";
@@ -2660,6 +2736,110 @@ window.RufflePlayer = window.RufflePlayer || {};
       layer.textContent = "layer " + ((at < 0 ? 0 : at) + 1) + "/" + state.layout.length;
     }
   }
+
+  /** Buttons for what used to be a hotkey and nothing else. */
+  function rotateSelection(dir, big) {
+    var list = selectedItems();
+    if (!list.length) return;
+    pushUndo();
+    var step = big ? 90 : 15;
+    for (var i = 0; i < list.length; i++) {
+      list[i].rot = (list[i].rot + dir * step + 360) % 360;
+    }
+    draw(); saveLocal();
+  }
+
+  function duplicateSelection() {
+    var list = selectedItems();
+    if (!list.length) return;
+    pushUndo();
+    var made = [];
+    for (var i = 0; i < list.length; i++) {
+      var it = list[i];
+      var copy = { k: it.k, x: it.x + 24, y: it.y + 24, rot: it.rot };
+      if (it.s) copy.s = JSON.parse(JSON.stringify(it.s));
+      state.layout.push(copy);
+      made.push(copy);
+    }
+    setSelection(made);
+    saveLocal();
+  }
+
+  function deleteSelection() {
+    var list = selectedItems();
+    if (!list.length) return;
+    pushUndo();
+    var keep = [];
+    for (var i = 0; i < state.layout.length; i++) {
+      if (list.indexOf(state.layout[i]) < 0) keep.push(state.layout[i]);
+    }
+    state.layout = keep;
+    setSelection([]);
+    saveLocal();
+  }
+
+  (function () {
+    var rotL = document.getElementById("rotLBtn");
+    var rotR = document.getElementById("rotRBtn");
+    var dup = document.getElementById("dupBtn");
+    var del = document.getElementById("delBtn");
+    if (rotL) rotL.onclick = function (ev) { rotateSelection(-1, ev && ev.shiftKey); };
+    if (rotR) rotR.onclick = function (ev) { rotateSelection(1, ev && ev.shiftKey); };
+    if (dup) dup.onclick = duplicateSelection;
+    if (del) del.onclick = deleteSelection;
+  })();
+
+  /* ---------------------------------------------------------------- *
+   * The block menu: right click on a block
+   * ---------------------------------------------------------------- */
+
+  var menuEl = null;
+
+  function closeMenu() {
+    if (menuEl && menuEl.parentNode) menuEl.parentNode.removeChild(menuEl);
+    menuEl = null;
+  }
+
+  function menuItem(label, act) {
+    var row = document.createElement("div");
+    row.className = "menuRow";
+    row.textContent = label;
+    row.onclick = function (ev) {
+      if (ev && ev.stopPropagation) ev.stopPropagation();
+      closeMenu();
+      act();
+    };
+    return row;
+  }
+
+  function openMenu(x, y) {
+    closeMenu();
+    var box = document.createElement("div");
+    box.id = "blockMenu";
+    box.appendChild(menuItem("Duplicate", duplicateSelection));
+    box.appendChild(menuItem("Delete", deleteSelection));
+    box.appendChild(menuItem("Turn left 15\u00b0", function () { rotateSelection(-1, false); }));
+    box.appendChild(menuItem("Turn right 15\u00b0", function () { rotateSelection(1, false); }));
+    box.appendChild(menuItem("Bring forward", function () { moveLayer(state.sel, 1); }));
+    box.appendChild(menuItem("Send back", function () { moveLayer(state.sel, -1); }));
+    box.appendChild(menuItem("Safe / deadly", function () {
+      if (state.sel) setOpt(state.sel, "k", optOf(state.sel).k ? 0 : 1);
+    }));
+    box.appendChild(menuItem("Anchored / free", function () {
+      if (state.sel) setOpt(state.sel, "a", optOf(state.sel).a ? 0 : 1);
+    }));
+    box.style.position = "fixed";
+    box.style.left = "-9999px";
+    document.body.appendChild(box);
+    var w = box.offsetWidth || 170, h = box.offsetHeight || 220;
+    box.style.left = Math.max(6, Math.min(x, (window.innerWidth || 1200) - w - 8)) + "px";
+    box.style.top = Math.max(6, Math.min(y, (window.innerHeight || 800) - h - 8)) + "px";
+    menuEl = box;
+  }
+
+  document.addEventListener("mousedown", function (ev) {
+    if (menuEl && !menuEl.contains(ev.target)) closeMenu();
+  });
 
   (function () {
     var kill = document.getElementById("optKill");
@@ -2702,17 +2882,31 @@ window.RufflePlayer = window.RufflePlayer || {};
         state.cam.x = state.drag.cx - (ev.clientX - state.drag.sx) / state.cam.z;
         state.cam.y = state.drag.cy - (ev.clientY - state.drag.sy) / state.cam.z;
       } else {
-        state.drag.it.x = snap(wx + state.drag.dx);
-        state.drag.it.y = snap(wy + state.drag.dy);
+        var ddx = wx - state.drag.ox, ddy = wy - state.drag.oy;
+        if (state.drag.group && state.drag.group.length > 1) {
+          for (var gj = 0; gj < state.drag.group.length; gj++) {
+            var g = state.drag.group[gj];
+            g.it.x = snap(g.x + ddx);
+            g.it.y = snap(g.y + ddy);
+          }
+        } else {
+          state.drag.it.x = snap(wx + state.drag.dx);
+          state.drag.it.y = snap(wy + state.drag.dy);
+        }
       }
+      draw();
+      return;
+    }
+    if (state.marquees) {
+      state.marquees.x1 = wx;
+      state.marquees.y1 = wy;
       draw();
       return;
     }
     var hit = blockAt(wx, wy);
     if (hit !== state.hover) {
       state.hover = hit;
-      if (hit) { state.sel = hit; syncOpts(); }
-      board.style.cursor = hit ? "move" : "crosshair";
+      board.style.cursor = hit ? "pointer" : (state.tool === "move" ? "grab" : "crosshair");
       if (hit) {
         var def = blockDef(hit.k);
         hint.textContent = (def ? def.name : "block") + "  ·  x " + Math.round(hit.x) +
@@ -2729,7 +2923,28 @@ window.RufflePlayer = window.RufflePlayer || {};
     }
   });
 
-  board.addEventListener("mouseup", function () { state.drag = null; saveLocal(); });
+  board.addEventListener("mouseup", function (ev) {
+    if (state.marquees) {
+      var box = state.marquees;
+      state.marquees = null;
+      var x0 = Math.min(box.x0, box.x1), x1 = Math.max(box.x0, box.x1);
+      var y0 = Math.min(box.y0, box.y1), y1 = Math.max(box.y0, box.y1);
+      var picked = [];
+      if (Math.abs(x1 - x0) > 3 || Math.abs(y1 - y0) > 3) {
+        for (var i = 0; i < state.layout.length; i++) {
+          var r = artRect(state.layout[i]);
+          if (r.x + r.w >= x0 && r.x <= x1 && r.y + r.h >= y0 && r.y <= y1) {
+            picked.push(state.layout[i]);
+          }
+        }
+      }
+      setSelection(picked);
+      if (picked.length) setStatus(picked.length + " blocks selected", "ok");
+      return;
+    }
+    state.drag = null;
+    saveLocal();
+  });
   board.addEventListener("mouseleave", function () { state.drag = null; });
   board.addEventListener("contextmenu", function (ev) {
     if (ev && ev.preventDefault) ev.preventDefault();
@@ -2777,34 +2992,57 @@ window.RufflePlayer = window.RufflePlayer || {};
     if (/^[wasdWASD]$/.test(k)) { panKeys[k] = true; return; }
     /* nudge: the thing under the pointer moves one pixel at a time,
        ten with shift — for lining a block up on a seam by eye */
-    if (state.hover && /^(Arrow|Left|Right|Up|Down)/.test(k)) {
-      var stepN = ev.shiftKey ? 10 : 1, nx = state.hover.x, ny = state.hover.y;
-      if (k === "ArrowLeft" || k === "Left") nx -= stepN;
-      else if (k === "ArrowRight" || k === "Right") nx += stepN;
-      else if (k === "ArrowUp" || k === "Up") ny -= stepN;
-      else if (k === "ArrowDown" || k === "Down") ny += stepN;
+    var chosenNow = selectedItems();
+    if (chosenNow.length && /^(Arrow|Left|Right|Up|Down)/.test(k)) {
+      var stepN = ev.shiftKey ? 10 : 1, ax = 0, ay = 0;
+      if (k === "ArrowLeft" || k === "Left") ax = -stepN;
+      else if (k === "ArrowRight" || k === "Right") ax = stepN;
+      else if (k === "ArrowUp" || k === "Up") ay = -stepN;
+      else if (k === "ArrowDown" || k === "Down") ay = stepN;
       else return;
       if (ev.preventDefault) ev.preventDefault();
       pushUndo();
-      state.hover.x = state.snap ? Math.round(nx / gridStep()) * gridStep() : nx;
-      state.hover.y = state.snap ? Math.round(ny / gridStep()) * gridStep() : ny;
+      for (var ci = 0; ci < chosenNow.length; ci++) {
+        chosenNow[ci].x = snap(chosenNow[ci].x + ax);
+        chosenNow[ci].y = snap(chosenNow[ci].y + ay);
+      }
       draw(); saveLocal();
       return;
     }
     if (k === "r" || k === "R") {
-      if (state.hover) {
-        pushUndo();
-        state.hover.rot = (state.hover.rot + (ev.shiftKey ? 90 : 15)) % 360;
-        draw(); saveLocal();
-      }
+      rotateSelection(ev.shiftKey ? 1 : 1, ev.shiftKey);
       return;
     }
     if (ev.keyCode === 46 || ev.keyCode === 8) {
-      if (state.hover) {
-        pushUndo();
-        removeItem(state.hover);
-        draw(); saveLocal();
+      deleteSelection();
+      return;
+    }
+    if ((ev.ctrlKey || ev.metaKey) && (k === "c" || k === "C")) {
+      var copy = [];
+      var selNow = selectedItems();
+      for (var qi = 0; qi < selNow.length; qi++) {
+        var rec = { k: selNow[qi].k, x: selNow[qi].x, y: selNow[qi].y, rot: selNow[qi].rot };
+        if (selNow[qi].s) rec.s = JSON.parse(JSON.stringify(selNow[qi].s));
+        copy.push(rec);
       }
+      state.clip = copy;
+      setStatus(copy.length + " copied", "ok");
+      return;
+    }
+    if ((ev.ctrlKey || ev.metaKey) && (k === "v" || k === "V")) {
+      if (!state.clip || !state.clip.length) return;
+      pushUndo();
+      var pasted = [];
+      for (var pi = 0; pi < state.clip.length; pi++) {
+        var from = state.clip[pi];
+        var fresh = { k: from.k, x: from.x + 24, y: from.y + 24, rot: from.rot };
+        if (from.s) fresh.s = JSON.parse(JSON.stringify(from.s));
+        state.layout.push(fresh);
+        pasted.push(fresh);
+      }
+      setSelection(pasted);
+      saveLocal();
+      setStatus(pasted.length + " pasted", "ok");
       return;
     }
     if (k === "f" || k === "F") { fit(); return; }
