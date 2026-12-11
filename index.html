@@ -130,6 +130,13 @@
     padding: 3px 7px; border-top: 1px solid #22303c;
   }
   #gameWrap.collapsed #swfState { display: none; }
+  #verBadge {
+    position: fixed; left: 10px; bottom: 8px; z-index: 30;
+    font: 11px/1.5 Consolas, "Courier New", monospace; color: #6d7b88;
+    background: rgba(237, 231, 216, .82); border: 1px solid #c9c2b2;
+    border-radius: 5px; padding: 2px 7px; pointer-events: none;
+  }
+  #verBadge b { color: #3a4a56; font-weight: normal; }
   #code {
     width: 100%; height: 62px; font: 11px/1.4 Consolas, monospace;
     border: 2px solid var(--ink); border-radius: 8px; padding: 6px; background: #fff; display: none;
@@ -233,7 +240,7 @@
       automatic guesses are wrong.
     </p>
     <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:8px">
-      <input id="swfPath" value="Red Ball - Tournament Edition.swf"
+      <input id="swfPath" value="release/Red Ball - Tournament Edition.swf"
              style="flex:1 1 320px;border:2px solid var(--ink);border-radius:6px;padding:5px 7px;font:inherit">
       <button class="tbtn" id="swfLoad" type="button">LOAD THAT SWF</button>
       <button class="tbtn" id="swfRetry" type="button">RETRY NOW</button>
@@ -275,6 +282,8 @@
     </p>
   </section>
 </main>
+
+<div id="verBadge">Red Ball editor <b id="verText">v1.8.3</b> · <span id="verFilm">no film yet</span></div>
 
 <div id="gameWrap" class="collapsed">
   <div id="gameBar"><span id="barTitle">the game</span><b id="gameState">loading…</b>
@@ -414,7 +423,7 @@ if (window.RufflePlayer) {
    * script and leaves a dead film and a black box.  In a Flash control the
    * LocalConnection is the whole point (it is how a playtest reaches the game
    * window that is already open), so that host keeps it. */
-  var PAGE_VERSION = "v1.8.2";
+  var PAGE_VERSION = "v1.8.3";
 
   var FLASHVARS_RUFFLE = "bridge=1&remote=0";
   var FLASHVARS_FLASH = "bridge=1";
@@ -448,6 +457,13 @@ if (window.RufflePlayer) {
   function mountSwf(url) {
     currentUrl = url;
     filmAnnounced = false;
+    // a banner from the last attempt is about the last attempt
+    bannerShow("");
+    var filmEl = document.getElementById("verFilm");
+    if (filmEl) {
+      var short = String(url).replace(/^.*\//, "").replace(/%20/g, " ").replace(/\.swf.*$/i, "");
+      filmEl.textContent = short;
+    }
     control = null;
     ruff = null;
     ruffHandle = null;
@@ -808,10 +824,14 @@ if (window.RufflePlayer) {
     var hasControl = havePlayer();
     if (hasControl) {
       setStatus("the SWF loaded but the game is not answering — it is probably the original game", "");
+      var loaded = String(currentUrl || "").replace(/\?.*$/, "");
+      var fromRoot = loaded.indexOf("release/") < 0;
       bannerShow(
-        "<b>The game loaded, but it is not the patched build.</b> It answers no calls, which means it " +
-        "is the original Red Ball — the patched one has the bridge inside. Point the page at the patched " +
-        "file in HELP → <i>swf path</i> (or <code>?swf=release/Red%20Ball%20-%20Tournament%20Edition.swf</code>).");
+        "<b>The film in the box answers no calls.</b> Loaded: <code>" + loaded + "</code>" +
+        (fromRoot ? " — that is the <i>original</i> game, the one at the top of the folder. The patched " +
+                    "build is in <code>release/</code>" : " — which is the patched build, so the copy is " +
+                    "there but its start-up did not finish") +
+        ". Set the film in HELP → <i>swf path</i> (or <code>?swf=release/Red%20Ball%20-%20Tournament%20Edition.swf</code>).");
       gameState.textContent = "no bridge";
     } else if (ruff) {
       // Ruffle is there, the film was fetched, and it still said nothing: the
