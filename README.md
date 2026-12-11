@@ -447,6 +447,21 @@ block that still has no picture, with the level and the symbol name.
 The boot read no longer fetches every library symbol's picture: the gallery is the
 block catalogue now, and symbol pictures are read on demand from ASSETS.
 
+### The first load asks, and reads with the game actually running
+
+A page that has no library — or a kept one that is short of pictures — stops at the boot
+card and asks: **LOAD THE GAME**. That answer is the only time the film is asked for
+hundreds of pictures. It is given a throwaway level to play (`READ_LEVEL`), because the
+one state in which this film builds art reliably is while it is running a level; every
+level is then stood up, the catalogue is read and every block picture is asked for, with
+the progress and the film's own diary printed on the card. The result is saved, and from
+then on nothing is read at boot at all — a complete library mounts no player.
+
+`NOT NOW` keeps whatever is in hand and goes straight to the editor; pictures then
+arrive only for the rows and cards that are actually looked at.
+
+The reading film is silenced (`volume = 0`) — it is being read from, not listened to.
+
 ### Nothing runs behind an idle page
 
 A Ruffle player left mounted kept its own frame loop going behind the editor: a full

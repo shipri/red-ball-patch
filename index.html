@@ -217,6 +217,12 @@
   #bootTrack { height: 10px; background: #1b2731; border: 2px solid #33434f; border-radius: 6px; overflow: hidden; }
   #bootFill { height: 100%; width: 0%; background: #9be04f; transition: width .18s linear; }
   #bootStep { margin-top: 9px; color: #cfdae3; min-height: 1.6em; }
+  #bootAsk { display: none; margin-top: 14px; text-align: left; }
+  #bootAsk.on { display: block; }
+  #bootAsk .ask { margin: 0 0 8px; color: #cfdae3; max-width: 62ch; }
+  #bootAsk .ask.small { color: #93a6b4; font-size: 12px; }
+  #bootAsk .tbtn { margin-right: 8px; }
+  .tbtn.go { background: #2f7d4f; color: #fff; border-color: #1e5435; font-weight: 700; }
   #bootLog {
     margin-top: 10px; max-height: 190px; overflow: auto; text-align: left;
     font: 11px/1.45 Consolas, monospace; color: #9fb3c2;
@@ -508,7 +514,7 @@
 
 <div id="filmLog"></div>
 
-<div id="verBadge">Red Ball editor <b id="verText">v1.9.9</b> · <span id="verFilm">no film yet</span></div>
+<div id="verBadge">Red Ball editor <b id="verText">v1.9.10</b> · <span id="verFilm">no film yet</span></div>
 
 <div id="gameWrap">
   <div id="gameBar"><span id="barTitle">the game</span><b id="gameState">loading…</b>
@@ -525,6 +531,15 @@
        one-time job that makes everything after it instant.</p>
     <div id="bootTrack"><div id="bootFill"></div></div>
     <div id="bootStep">starting…</div>
+    <div id="bootAsk">
+      <p class="ask">The editor draws every block from the game's own art. Loading the game
+        once, here, reads all of it and keeps it — after that the playtest never has to
+        fetch a picture, and never stutters for one.</p>
+      <p class="ask small">It takes a minute. The game runs the whole time; you do not have
+        to watch it.</p>
+      <button class="tbtn go" id="bootLoad" type="button">LOAD THE GAME</button>
+      <button class="tbtn" id="bootSkip" type="button">NOT NOW</button>
+    </div>
     <div id="bootLog"></div>
     <div id="bootErr"></div>
     <button class="tbtn" id="bootRetry" type="button" style="display:none;margin-top:12px">TRY AGAIN</button>
@@ -697,7 +712,7 @@ window.RufflePlayer = window.RufflePlayer || {};
    * script and leaves a dead film and a black box.  In a Flash control the
    * LocalConnection is the whole point (it is how a playtest reaches the game
    * window that is already open), so that host keeps it. */
-  var PAGE_VERSION = "v1.9.9";
+  var PAGE_VERSION = "v1.9.10";
 
   /* Bumped only when the film's own library changes.  The kept library is keyed
      on this, not on the page version, so a page fix does not cost the visitor
@@ -1043,6 +1058,15 @@ window.RufflePlayer = window.RufflePlayer || {};
     try { if (typeof ruff.pause === "function") ruff.pause(); } catch (eP) {}
   }
 
+  /** A film that is only being read from is not a film to be heard. */
+  function silenceFilm() {
+    try { if (ruff) ruff.volume = 0; } catch (eS) {}
+  }
+
+  function unsilenceFilm() {
+    try { if (ruff) ruff.volume = 1; } catch (eS) {}
+  }
+
   function resumeFilm() {
     if (!ruff) return;
     try { if (typeof ruff.play === "function") ruff.play(); } catch (eP) {}
@@ -1156,6 +1180,7 @@ window.RufflePlayer = window.RufflePlayer || {};
   function offerPlay(lvl) {
     gameState.textContent = "handing over…";
     resumeFilm();
+    unsilenceFilm();
     Game.ask("rbPlay", [JSON.stringify(lvl), playName], function (res, err) {
       if (err) {
         setStatus("could not reach the game: " + err.message, "");
@@ -2790,6 +2815,8 @@ window.RufflePlayer = window.RufflePlayer || {};
   var LIB_KEY = "redball.lib.v1";
   var lib = { stamp: "", blocks: null, icons: null, names: null, art: null };
   var pendingExtract = null;
+  /** The visitor asked for the full read: every picture, not the first screenful. */
+  var fullRead = false;
 
   /** What to do when a re-read finishes, instead of landing on the maps. */
   var extractThen = null;
@@ -2874,12 +2901,33 @@ window.RufflePlayer = window.RufflePlayer || {};
      them now, and the one-at-a-time shape is kept for a film that predates it. */
   var readStart = 0;
 
+  // A level that exists only to be played: while the film is running one, its
+  // whole timeline is awake, and that is the state in which it builds art.
+  var READ_LEVEL = {
+    layout: [{ k: "platform", x: 200, y: 320, rot: 0 }, { k: "cell", x: 520, y: 200, rot: 0 }],
+    start: { x: 120, y: 280 },
+    goal: { x: 480, y: 280 }
+  };
+
   function extractLibrary(info) {
     readStart = new Date().getTime();
     // the film needs a moment to build the art of every level before it can
     // be asked for it: stand them all up, wait, then read
     beginReading();
-    bootProgress(0.02, "waking the game's art up");
+    silenceFilm();
+    if (fullRead) {
+      bootProgress(0.02, "running a level so the game's timelines are awake");
+      logLine("first load: playing a throwaway level while reading");
+      Game.ask("rbPlay", [JSON.stringify(READ_LEVEL), "reading the pictures"], function () {
+        setTimeout(extractWake, 1500);
+      });
+      return;
+    }
+    extractWake();
+  }
+
+  function extractWake() {
+    bootProgress(0.05, "waking the game's art up");
     logLine("reading the library from the film");
     var rounds = 0;
     var wake = function () {
@@ -2932,19 +2980,21 @@ window.RufflePlayer = window.RufflePlayer || {};
          over the first time it is asked for a level, so anything that came
          back empty is asked for again -- up to three times -- before the read
          gives up on it. */
-      var BOOT_ICONS = 20;   // the first screenful and a bit; the rest comes later
+      // the visitor asked for the pictures: read all of them.  Otherwise the
+      // first screenful and a bit, and the rest as it is used.
+      var BOOT_ICONS = fullRead ? 10000 : 20;
 
       var iconsDone = function () {
         var missing = [], i;
         for (i = 0; i < list.length; i++) {
           if (!icons[list[i].k]) missing.push(list[i].k);
         }
-        if (missing.length) {
+        if (missing.length && !fullRead) {
           logLine("first read: " + missing.length + " pictures left for later");
           readAssets();
           return;
         }
-        if (!missing.length || rounds >= 3) {
+        if (!missing.length || rounds >= (fullRead ? 6 : 3)) {
           if (missing.length) {
             logLine("first read: " + missing.length + " blocks without a picture");
             bootProgress(0.5, missing.length + " blocks came back without a picture");
@@ -2953,7 +3003,7 @@ window.RufflePlayer = window.RufflePlayer || {};
           return;
         }
         rounds++;
-        if (new Date().getTime() - readStart > 12000) {
+        if (new Date().getTime() - readStart > (fullRead ? 90000 : 12000)) {
           bootProgress(0.5, missing.length + " blocks came back without a picture");
           readAssets();
           return;
@@ -2962,11 +3012,11 @@ window.RufflePlayer = window.RufflePlayer || {};
           "another pass over " + missing.length + " block pictures");
         var at2 = 0;
         var step2 = function () {
-          if (at2 >= missing.length) { setTimeout(iconsDone, 260); return; }
+          if (at2 >= missing.length) { setTimeout(iconsDone, fullRead ? 700 : 260); return; }
           var k = missing[at2++];
           Game.ask("rbBlockIcon", [k], function (pic) {
             if (pic && pic.ok) icons[k] = pic;
-            setTimeout(step2, 0);
+            setTimeout(step2, fullRead ? 60 : 0);
           });
         };
         step2();
@@ -3033,6 +3083,10 @@ window.RufflePlayer = window.RufflePlayer || {};
             // with PRELOAD on the film that just read the library is the one
             // the first playtest will use, so it is kept rather than thrown away
             endReading();
+            if (fullRead) {
+              Game.ask("rbLeave", [], function () {});
+              fullRead = false;
+            }
             Game.ask("rbCool", [], function () {});
             // a first read that came up short is finished in the background:
             // the film stays up for it, and is put away when the pictures are
@@ -3077,22 +3131,56 @@ window.RufflePlayer = window.RufflePlayer || {};
     syncTools();
     resize();
     if (loadLib()) {
-      bootProgress(1, "library ready — kept from the last visit (" + lib.blocks.length + " blocks)");
       logLine("kept library: " + lib.blocks.length + " blocks, " + iconCount() + " pictures");
+      if (!iconsComplete()) {
+        // kept, but short of pictures: offer the one job that fixes it for
+        // good, rather than leaving pictures to trickle in for ever
+        var have = iconCount(), want = lib.blocks.length;
+        document.getElementById("bootStep").textContent =
+          "The kept library has " + have + " of " + want + " block pictures";
+        askForFirstLoad(true);
+        return;
+      }
+      bootProgress(1, "library ready — kept from the last visit (" + lib.blocks.length + " blocks)");
       setStatus("ready — " + lib.blocks.length + " blocks", "ok");
       setTimeout(finishBoot, 120);
-      // a library that came up short of pictures is finished off in the
-      // background, behind whatever the visitor is doing
-      // A kept library that is short is filled in as you use it -- a row that
-      // scrolls into view, a picture a playtest leaves behind -- rather than
-      // by starting a player on a page that does not need one.  With PRELOAD
-      // on there is a player anyway, so it can be done properly.
-      if (!iconsComplete() && settings.preload) setTimeout(fillMissingPictures, 1200);
       return;
     }
-    bootProgress(0.02, "starting the game to read its library — this happens once");
-    pendingExtract = extractLibrary;
-    startBridge();
+    askForFirstLoad(false);
+  }
+
+  /** A kept library that is complete is the whole point; anything less asks. */
+  function askForFirstLoad(kept) {
+    var box = document.getElementById("bootAsk");
+    var load = document.getElementById("bootLoad");
+    var skip = document.getElementById("bootSkip");
+    bootProgress(0, "the editor needs the game's pictures");
+    document.getElementById("bootStep").textContent = kept
+      ? "Load the game once to finish the block pictures"
+      : "First visit: load the game once to read every block picture";
+    if (box) box.className = "on";
+    if (load) load.onclick = function () {
+      if (box) box.className = "";
+      fullRead = true;
+      bootProgress(0.02, "starting the game to read every block picture");
+      logLine("first load: the visitor asked for the pictures");
+      pendingExtract = extractLibrary;
+      extractThen = finishBoot;
+      startBridge();
+    };
+    if (skip) skip.onclick = function () {
+      if (box) box.className = "";
+      fullRead = false;
+      if (lib.blocks && lib.blocks.length) {
+        logLine("skipped: keeping the " + iconCount() + " pictures in hand");
+        finishBoot();
+        return;
+      }
+      bootProgress(0.02, "starting the game for the block list only");
+      logLine("first load skipped: the block list only");
+      pendingExtract = extractLibrary;
+      startBridge();
+    };
   }
 
   /* ---------------------------------------------------------------- *
