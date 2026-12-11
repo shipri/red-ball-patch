@@ -138,11 +138,27 @@ A map that was never published has no board anywhere: `Records.as` keeps its
 time on this machine, and **BOARD** on such a map opens a local board
 (`LocalBoardScreen.as`) that says so and shows the best time there is.
 
-`schema.sql` is a fresh start: it drops `runs`, `levels` and `throttle`, makes
-them again with `levels.token` (who published what, which is what UPDATE
-checks) and `runs.code` (what the run was made on), and numbers levels from 1.
-Paste it into the database console once, then redeploy `leaderboard/worker.js`.
-Both files are written without comments -- they are short enough to read.
+`schema.sql` **converts a database in place**. It copies every level and every
+run into tables of the new shape -- `levels.token` (who published what, which
+is what UPDATE checks), `updated_at`, and `runs.code` (what the run was made
+on) -- and then swaps them in. Nothing is dropped that was not copied first:
+
+- a level keeps its number, its name, its maker and its code;
+- a run keeps its replay, its time and its name, and two runs that end up on
+  the same map under the same name collapse to the faster one (that is what the
+  unique index means, and the old table could hold both);
+- a run that was filed under a level's *code* -- the shape boards had before
+  they had numbers -- is matched back to that level by its code, so old rows
+  land on the board they were made on instead of vanishing;
+- `players` and `throttle` are left alone.
+
+Paste it into the database console -- running it twice is harmless, it is the
+same conversion either way -- then redeploy `leaderboard/worker.js`. Both files
+are written without comments.
+
+**There is no minimum time on a run.** The 1.2-second floor is gone from the
+game and the board's own floor is 1 ms, so a run of any length is filed; the
+only thing that is refused is a clock that never started (00:00.000).
 
 Routes, all JSON:
 

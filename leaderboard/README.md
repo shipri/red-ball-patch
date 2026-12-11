@@ -4,8 +4,10 @@ One Cloudflare Worker in front of one D1 database. A level is its code -- the
 long text is the whole map -- and publishing a level keeps that code behind a
 number anybody can type.
 
-- `schema.sql` -- paste it into the D1 console once. It drops the old tables
-  and makes them again.
+- `schema.sql` -- paste it into the D1 console. It converts a database in
+  place: every level and run is copied into the new shape and swapped in, so
+  existing levels keep their numbers and their boards keep their runs. Running
+  it twice is harmless.
 - `worker.js` -- the whole board, one file, no comments.
 
 ## What is where
@@ -25,6 +27,9 @@ another map's board.
 A map that was never published has no board: there is no row to file under, and
 `/top` answers `404` for a number that is not in `levels`. Its times stay on
 the machine that played them.
+
+There is no minimum time: a run of any length is filed, and only a time below
+1 ms (a clock that never started) is refused.
 
 ## Routes
 

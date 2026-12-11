@@ -224,9 +224,12 @@ package
          var was:int = Records.bestOf(keys);
          Replay.stopGhosts();
 
-         if(ms < 1200)
+         // A run is a run however short it is: the only thing that cannot be
+         // filed is a clock that never started, which reads 00:00.000 and
+         // would sit on the board as a time nobody could ever run.
+         if(ms < 1)
          {
-            this.say(host,"RUN COMPLETED -- " + Replay.clock(ms) + " -- TOO QUICK TO FILE",0xFFC24A);
+            this.say(host,"RUN COMPLETED -- THE CLOCK DID NOT RUN, SO THERE IS NOTHING TO FILE",0xFFC24A);
             return;
          }
 
