@@ -384,6 +384,35 @@ machine, which is what the report now says instead of pretending.
 The download is built by `tools/make_launcher_zip.py`:
 `release/red-ball-launcher.zip`.  Details in [`PLAYING.md`](PLAYING.md).
 
+## The site (GitHub Pages)
+
+The page is a site as well as a file.  `index.html`, `player/ruffle/` and the
+built film in `release/` all sit in the repository root, so publishing the
+repository publishes the editor -- there is no build step for the site and no
+second copy of anything:
+
+1. **Settings → Pages → Source: Deploy from a branch**, branch **`main`**,
+   folder **`/ (root)`**, save.
+2. Open `https://<user>.github.io/red-ball-patch/`.  The editor comes up with the
+   game already running in the corner of the page.
+3. Draw a level, **PLAYTEST IN GAME**, play it in the box, **BACK TO EDITOR**.
+
+No Flash plugin is involved: the film runs on **Ruffle** (`player/ruffle/`,
+0.8.0, MIT/Apache), which is the only way a current browser runs it at all.
+Ruffle keeps the stage's 550x400 shape and letterboxes it -- fitted to the box,
+never stretched.  `.nojekyll` is there so Pages serves the folder as it is.
+
+The playtest client is the same patched film the desktop build uses, and on the
+site it does one thing: the page hands it a level (`rbPlay`), the film builds it
+and jumps to its own level frame, and **BACK TO EDITOR** puts the film back to
+its start.  Nothing on the page can reach a game on your own machine --
+`rbRemote` asks, gets nothing, and the playtest stays in the page.
+
+The film is loaded with `flashvars="bridge=1"`.  That flashvar is the whole
+handshake: without it the game installs no callbacks and is silent, which is
+what kept the `rb*` dialogs from appearing in a plain browser.  `?swf=` (or
+HELP → **swf path**) still overrides which film the page loads.
+
 ## Running the web editor
 
 1. Start the game and go to the level editor, then **FILE → THE WEB EDITOR IN index.html**.

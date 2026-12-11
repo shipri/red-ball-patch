@@ -113,7 +113,11 @@
     box-shadow: 0 10px 30px rgba(0, 0, 0, .35); overflow: hidden;
   }
   #gameWrap.collapsed { width: 200px; height: 32px; }
-  #gameWrap.collapsed #swfBox { display: none; }
+  /* Collapsed, the film keeps its 550x400 size and is only moved out of sight:
+     a player with no size has nothing to draw into, and the first playtest
+     would come up black while it caught up. */
+  #gameWrap.collapsed #swfBox { position: absolute; left: -900px; top: 0; visibility: hidden; }
+  #gameWrap.collapsed #backBtn { display: none; }
   #gameBar {
     display: flex; align-items: center; justify-content: space-between; gap: 8px;
     height: 32px; padding: 0 8px; color: var(--paper); font-size: 11px;
@@ -211,10 +215,12 @@
       <li>Keep <code>index.html</code> next to the patched <code>Red Ball - Tournament Edition.swf</code>.
           If the game lives somewhere else, say so in the address:
           <code>index.html?swf=release/Red%20Ball%20-%20Tournament%20Edition.swf</code>.</li>
-      <li>Open the page where Flash still runs — Internet Explorer with the Flash ActiveX
-          control is what this page is written for (it is plain ES5 on purpose). A modern
-          browser with the plugin also works. From the folder, or through a local server:
-          <code>python3 -m http.server 8000</code> then <code>http://localhost:8000/</code>.</li>
+      <li>The page looks for the patched build first
+          (<code>release/Red Ball - Tournament Edition.swf</code>), then the bare name beside
+          the page. Deployed as a site it runs the film with <b>Ruffle</b>, which is the only
+          way a current browser can run Flash at all; opened from a folder in an old browser
+          it uses the Flash control instead. Either way it is the same page, plain ES5, and
+          the same bridge inside the game.</li>
       <li>The dot turns <b>green</b> when the game answers. <b>Yellow</b> means the Flash
           control is there and the game has not answered yet. <b>Red</b> means no Flash
           control at all.</li>
@@ -232,6 +238,17 @@
       <button class="tbtn" id="swfLoad" type="button">LOAD THAT SWF</button>
       <button class="tbtn" id="swfRetry" type="button">RETRY NOW</button>
     </div>
+
+    <h2>On the web</h2>
+    <p>
+      On a deployed site the game is <b>Ruffle</b> — <code>player/ruffle/</code> beside this
+      page — and it runs the patched film from
+      <code>release/Red Ball - Tournament Edition.swf</code>. Ruffle keeps the 550×400 stage
+      in its box and letterboxes it: fitted, never stretched. <b>BACK TO EDITOR</b> puts the
+      film back to its own start; the level you are building is in this browser and is not
+      touched. Nothing here reaches a game on your own machine — the playtest happens in the
+      box on this page.
+    </p>
 
     <h2>Keys</h2>
     <dl>
@@ -260,12 +277,36 @@
 </main>
 
 <div id="gameWrap" class="collapsed">
-  <div id="gameBar"><span>the game</span><b id="gameState">loading…</b></div>
+  <div id="gameBar"><span>the game</span><b id="gameState">loading…</b>
+    <button id="backBtn" class="tbtn" type="button">BACK TO EDITOR</button></div>
   <div id="swfBox"><!-- the SWF is written here as real markup by mountSwf(); IE only
        instantiates the ActiveX control from markup, never from createElement --></div>
   <div id="swfState">the game: not loaded yet</div>
 </div>
 
+<script src="player/ruffle/ruffle.js"></script>
+<script>
+/* Ruffle runs the film on the page.  `letterbox: on` is the important one:
+   the stage keeps its 550x400 shape and the spare edge stays black -- the
+   game is fitted, never stretched. */
+if (window.RufflePlayer) {
+  window.RufflePlayer.config = {
+    autoplay: "on",
+    unmuteOverlay: "hidden",
+    letterbox: "on",          /* fitted, never stretched */
+    scale: "showAll",
+    forceScale: true,
+    splashScreen: false,
+    menu: false,
+    contextMenu: "rightClickOnly",
+    warnOnUnsupportedContent: false,
+    openUrlMode: "deny",
+    playerRuntime: "air",     /* the game is an AIR-era film; this is what runs it */
+    backgroundColor: "#0e141a",
+    logLevel: "error"
+  };
+}
+</script>
 <script>
 /* ------------------------------------------------------------------ *
  * Plain ES5 on purpose.
@@ -360,19 +401,58 @@
    * The SWF in the corner
    * ---------------------------------------------------------------- */
 
+  var ruff = null;
+  var ruffHandle = null;
+
   /**
    * Put the game on the page.
    *
-   * The markup string is the whole trick: Internet Explorer only instantiates
-   * the Flash ActiveX control from real `<object classid=...>` markup handed to
-   * `innerHTML`, and does nothing at all with an element built by
-   * `createElement`.  Every other browser ignores the outer object and uses
-   * the `<embed>` inside it.  The path is percent-encoded, because the game's
-   * file name has spaces in it.
+   * Two hosts, one page.  If Ruffle is loaded it runs the film -- that is the
+   * only way a browser that has no Flash can run it at all -- and the game is
+   * handed ?bridge=1 so it puts its callbacks up and stays quiet.  Without
+   * Ruffle the object markup below is used, which is the one shape Internet
+   * Explorer instantiates.
    */
+  var currentUrl = "";
+
   function mountSwf(url) {
+    currentUrl = url;
     control = null;
+    ruff = null;
+    ruffHandle = null;
     var src = String(url).replace(/ /g, "%20");
+    swfBox.innerHTML = "";
+
+    if (window.RufflePlayer && window.RufflePlayer.newest) {
+      try {
+        var maker = window.RufflePlayer.newest();
+        var player = maker.createPlayer();
+        player.style.width = "100%";
+        player.style.height = "100%";
+        // the bridge is only switched on for a page that implements it, and the
+        // attribute is where a Ruffle player reads its flashvars from
+        player.setAttribute("flashvars", "bridge=1");
+        swfBox.appendChild(player);
+        ruff = player;
+        ruffHandle = player.ruffle();
+        var loading = ruffHandle.load(src + (src.indexOf("?") < 0 ? "?bridge=1" : "&bridge=1"));
+        if (loading && loading.catch) {
+          loading.catch(function (e) {
+            note("ruffle: " + (e && e.message ? e.message : e));
+            setStatus("the film would not load: " + (e && e.message ? e.message : e), "");
+          });
+        }
+        appearedAt = new Date().getTime();
+        note("swf (ruffle): " + src);
+        return;
+      } catch (e) {
+        note("ruffle: " + e.message);
+        swfBox.innerHTML = "";
+        ruff = null;
+        ruffHandle = null;
+      }
+    }
+
     var html =
       '<object id="swf" classid="clsid:D27CDB6E-AE6D-11cf-96B8-444553540000" ' +
         'width="550" height="400" style="display:block">' +
@@ -388,6 +468,7 @@
         '</embed>' +
       '</object>';
     swfBox.innerHTML = html;
+    appearedAt = new Date().getTime();
     note("swf: " + url);
   }
 
@@ -399,6 +480,11 @@
       if (el && typeof el.CallFunction === "function") return el;
     }
     return null;
+  }
+
+  /** Is there a player at all -- Ruffle, or a Flash control? */
+  function havePlayer() {
+    return !!(ruffHandle || findControl());
   }
 
   function xmlEscape(s) {
@@ -439,40 +525,84 @@
    */
   function filmReady() {
     var el = findControl();
-    if (!el) return false;
-    var pct = -1;
-    try {
-      if (typeof el.PercentLoaded === "function") pct = el.PercentLoaded();
-    } catch (e) {
-      pct = -1;
+    if (el) {
+      var pct = -1;
+      try {
+        if (typeof el.PercentLoaded === "function") pct = el.PercentLoaded();
+      } catch (e) {
+        pct = -1;
+      }
+      if (pct === 100) return true;
+      if (pct < 0) return (new Date().getTime() - appearedAt) > 2500;
+      return false;
     }
-    if (pct === 100) return true;
-    if (pct < 0) {
-      // a player with no PercentLoaded: give it a moment, then assume it is up
-      return (new Date().getTime() - appearedAt) > 2500;
-    }
+    if (ruff) return (new Date().getTime() - appearedAt) > 900;
     return false;
   }
 
   var appearedAt = 0;
 
+  /** The game answers with a JSON string; Ruffle may hand back the value. */
+  function parseAnswer(v) {
+    if (v === null || v === undefined) return null;
+    if (typeof v === "string") {
+      var t = v.replace(/^\s+|\s+$/g, "");
+      if (!t) return null;
+      try { return JSON.parse(t); } catch (e) { return t; }
+    }
+    if (typeof v === "object") return v;
+    return null;
+  }
+
   var Game = {
-    call: function (name, args) {
-      if (!control) throw new Error("no Flash control");
+    /**
+     * Ask the game something.
+     *
+     * Callback, not a return value: a Ruffle player answers through a promise
+     * and an ActiveX control answers at once, and every caller has to survive
+     * both.  `done(value, error)` -- value is null when the game said nothing.
+     */
+    ask: function (name, args, done) {
+      done = done || function () {};
+      var list = args || [];
+
+      if (ruffHandle) {
+        var sent = null;
+        try {
+          sent = ruffHandle.callExternalInterface.apply(ruffHandle, [name].concat(list));
+        } catch (e) {
+          done(null, e);
+          return;
+        }
+        if (sent && typeof sent.then === "function") {
+          sent.then(function (v) { done(parseAnswer(v), null); },
+                    function (e) { done(null, e || new Error("no answer")); });
+        } else {
+          done(parseAnswer(sent), null);
+        }
+        return;
+      }
+
+      var el = control || findControl();
+      if (!el) { done(null, new Error("no player")); return; }
       var xml = '<invoke name="' + name + '" returntype="xml">';
-      if (args && args.length) {
+      if (list.length) {
         xml += "<arguments>";
-        for (var i = 0; i < args.length; i++) {
-          xml += "<argument><string>" + xmlEscape(args[i] === null || args[i] === undefined ? "" : args[i]) + "</string></argument>";
+        for (var i = 0; i < list.length; i++) {
+          xml += "<argument><string>" +
+            xmlEscape(list[i] === null || list[i] === undefined ? "" : list[i]) +
+            "</string></argument>";
         }
         xml += "</arguments>";
       } else {
         xml += "<arguments/>";
       }
       xml += "</invoke>";
-      var text = unwrap(control.CallFunction(xml));
-      if (text === null || text === "") throw new Error("the game did not answer");
-      return JSON.parse(text);
+      try {
+        done(parseAnswer(unwrap(el.CallFunction(xml))), null);
+      } catch (e2) {
+        done(null, e2);
+      }
     }
   };
 
@@ -496,9 +626,18 @@
     return true;
   };
 
+  /** Hand the keyboard to the film: a Ruffle player only hears keys when focused. */
+  function grabStage() {
+    if (ruff) {
+      try { ruff.focus(); } catch (e) {}
+      return;
+    }
+    try { if (control) control.focus(); } catch (e2) {}
+    try { window.focus(); } catch (e3) {}
+  }
+
   window.rbFocusStage = function () {
-    try { if (control) control.focus(); } catch (e) {}
-    try { window.focus(); } catch (e2) {}
+    grabStage();
   };
 
   function onReady(info) {
@@ -510,16 +649,12 @@
     bannerShow("");
     expand(true);
     loadBlocks();
-    var remote = false;
-    try {
-      var probeRemote = Game.call("rbRemote", []);
-      remote = !!(probeRemote && probeRemote.remote);
-    } catch (e) { remote = false; }
-    if (remote) {
-      setStatus("connected — a game is open beside this page, playtests go to it", "ok");
-    } else {
-      setStatus(text, "ok");
-    }
+    setStatus(text, "ok");
+    Game.ask("rbRemote", [], function (remote) {
+      if (remote && remote.remote) {
+        setStatus("connected — a game is open beside this page, playtests go to it", "ok");
+      }
+    });
   }
 
   /**
@@ -529,36 +664,37 @@
    */
   function probe() {
     if (gameReady) return;
-    control = findControl();
-    if (control && !appearedAt) appearedAt = new Date().getTime();
-    if (control && !filmReady()) {
-      // it is there, it is just not finished: do not knock yet
+    if (!havePlayer()) {
+      if (attempt === 0) {
+        setStatus("waiting for the player…", "busy");
+        showSwfState("no player in the page yet");
+      }
+      setTimeout(probe, 500);
+      return;
+    }
+    if (!filmReady()) {
       describeSwf();
       setStatus("the game is loading…", "busy");
       setTimeout(probe, 600);
       return;
     }
-    if (!control) {
-      if (attempt === 0) {
-        setStatus("waiting for the Flash control to appear…", "busy");
-        showSwfState("no Flash control in the page yet (the browser has not made one)");
-      }
-      setTimeout(probe, 500);
-      return;
-    }
-    try {
-      var info = Game.call("rbInfo", []);
+    Game.ask("rbInfo", [], function (info) {
       if (info && info.ok) { onReady(info); return; }
-    } catch (e) {
-      if (attempt === 0 && String(e.message).indexOf("no Flash control") < 0) {
-        setStatus("the Flash control is there, the game has not answered yet…", "busy");
-      }
-    }
-    describeSwf();
-    setTimeout(probe, 700);
+      describeSwf();
+      setTimeout(probe, 700);
+    });
   }
 
-  /** Try the submitted paths one at a time, then keep the last one. */
+  /** Out of a playtest and back to the map: the film is put back to its start. */
+  function leavePlaytest() {
+    expand(false);
+    gameReady = false;
+    gameState.textContent = "restarting…";
+    setStatus("back to the editor — press PLAYTEST IN GAME to send it again", "ok");
+    mountSwf(currentUrl || candidates[0] || "release/Red Ball - Tournament Edition.swf");
+    probe();
+  }
+
   function nextCandidate() {
     if (gameReady) return;
     if (attempt < candidates.length) {
@@ -573,10 +709,10 @@
       appearedAt = 0;
       var watch = function () {
         if (gameReady) return;
-        control = findControl();
-        if (control && !appearedAt) appearedAt = new Date().getTime();
-        var ready = control ? filmReady() : false;
-        if (!control) {
+        var player = havePlayer();
+        if (player && !appearedAt) appearedAt = new Date().getTime();
+        var ready = player ? filmReady() : false;
+        if (!player) {
           missing += 500;
         } else if (!ready) {
           loading += 500;
@@ -584,16 +720,15 @@
           setStatus("the game is loading… (" + Math.round(loading / 1000) + "s)", "busy");
         } else {
           silent += 500;
-          try {
-            var info = Game.call("rbInfo", []);
-            if (info && info.ok) { onReady(info); return; }
-          } catch (e) { /* still waking up */ }
+          Game.ask("rbInfo", [], function (info) {
+            if (info && info.ok) onReady(info);
+          });
         }
-        if (missing < 6000 && loading < 40000 && silent < 8000) {
+        if (missing < 1500 && loading < 40000 && silent < 8000) {
           setTimeout(watch, 500);
           return;
         }
-        note("no answer from " + url + " (control: " + (control ? "yes" : "no") +
+        note("no answer from " + url + " (player: " + (player ? "yes" : "no") +
           ", film ready: " + ready + ", missing " + missing + "ms, loading " + loading + "ms, silent " + silent + "ms)");
         nextCandidate();
       };
@@ -604,7 +739,7 @@
   }
 
   function giveUp() {
-    var hasControl = !!findControl();
+    var hasControl = havePlayer();
     if (hasControl) {
       setStatus("the SWF loaded but the game is not answering — it is probably the original game", "");
       bannerShow(
@@ -613,15 +748,15 @@
         "file in HELP → <i>swf path</i> (or <code>?swf=release/Red%20Ball%20-%20Tournament%20Edition.swf</code>).");
       gameState.textContent = "no bridge";
     } else {
-      setStatus("no Flash control — this browser cannot run the game", "");
+      setStatus("no player — the film could not be loaded", "");
       bannerShow(
-        "<b>The browser did not make a Flash control from the game.</b> Either this browser cannot run " +
-        "Flash at all (modern Chrome, Edge and Firefox cannot), or the file is not where the page is " +
-        "looking. <a href=\"Red Ball - Tournament Edition.swf\" target=\"_blank\">Open the game file " +
-        "itself</a> — if that opens the game, this page just needs the right path (set it below, in HELP). " +
-        "If it does not open either, the file is not in this folder, or Flash is disabled in " +
-        "Internet Options → Security → ActiveX filtering.");
-      gameState.textContent = "no flash";
+        "<b>Nothing on the page could load the film.</b> This browser has no Flash control, so the game " +
+        "has to run on Ruffle — that needs <code>player/ruffle/ruffle.js</code> beside this page and the " +
+        "film to be readable over http. Opened straight off the disk, a browser will not let the page " +
+        "read the SWF: run <code>python3 -m http.server 8000</code> in this folder and open " +
+        "<code>http://localhost:8000/</code>, or use the published site. The path can also be set by " +
+        "hand below (HELP → <i>swf path</i>).");
+      gameState.textContent = "no player";
     }
   }
 
@@ -632,8 +767,10 @@
     var q = param("swf");
     candidates = [];
     if (q) candidates.push(q);
-    candidates.push("Red Ball - Tournament Edition.swf");
+    // the patched build first: the original at the top of the folder answers
+    // no calls at all, and starting with it costs a round of timeouts
     candidates.push("release/Red Ball - Tournament Edition.swf");
+    candidates.push("Red Ball - Tournament Edition.swf");
     nextCandidate();
     probe();
   }
@@ -782,14 +919,18 @@
   /* ---- palette ---- */
 
   function loadBlocks() {
-    var list;
-    try {
-      list = Game.call("rbBlocks", []);
-    } catch (e) {
-      setStatus("the game would not list its blocks: " + e.message, "");
-      return;
-    }
-    if (!list || !list.length) return;
+    Game.ask("rbBlocks", [], function (list, err) {
+      if (err) {
+        setStatus("the game would not list its blocks: " + err.message, "");
+        return;
+      }
+      if (!list || !list.length) return;
+      renderBlocks(list);
+    });
+  }
+
+  /** Draw the palette the game just described. */
+  function renderBlocks(list) {
     state.blocks = list;
     var holderEl = document.getElementById("blocks");
     holderEl.innerHTML = "";
@@ -862,17 +1003,17 @@
       var job = queue.shift();
       var icon = state.icons[job.k];
       if (icon) { paintIcon(job.canvas, icon); setTimeout(step, 0); return; }
-      var pic = null;
-      try { pic = Game.call("rbBlockIcon", [job.k]); } catch (e) { pic = null; }
-      if (!pic || !pic.ok) { setTimeout(step, 0); return; }
-      pictureToImage(pic, function (img) {
-        if (img) {
-          var made = { img: img, bx: pic.bx, by: pic.by, w: pic.w, h: pic.h };
-          state.icons[job.k] = made;
-          paintIcon(job.canvas, made);
-          draw();
-        }
-        setTimeout(step, 0);
+      Game.ask("rbBlockIcon", [job.k], function (pic) {
+        if (!pic || !pic.ok) { setTimeout(step, 0); return; }
+        pictureToImage(pic, function (img) {
+          if (img) {
+            var made = { img: img, bx: pic.bx, by: pic.by, w: pic.w, h: pic.h };
+            state.icons[job.k] = made;
+            paintIcon(job.canvas, made);
+            draw();
+          }
+          setTimeout(step, 0);
+        });
       });
     };
     setTimeout(step, 0);
@@ -1278,11 +1419,18 @@
     return { layout: out, start: state.start, goal: state.goal };
   }
 
+  document.getElementById("backBtn").onclick = function (ev) {
+    if (ev && ev.stopPropagation) ev.stopPropagation();
+    leavePlaytest();
+    return false;
+  };
+
   document.getElementById("playBtn").onclick = function () {
     if (!gameReady) { setStatus("the game is not answering — see HELP", ""); return; }
     if (!state.layout.length) { hint.textContent = "there is nothing on the map yet"; return; }
-    try {
-      var res = Game.call("rbPlay", [JSON.stringify(levelForGame()), "WEB LEVEL"]);
+    setStatus("handing the level to the game…", "busy");
+    Game.ask("rbPlay", [JSON.stringify(levelForGame()), "WEB LEVEL"], function (res, err) {
+      if (err) { setStatus("could not reach the game: " + err.message, ""); return; }
       if (!res || !res.ok) { setStatus("the game said no: " + (res ? res.error : "?"), ""); return; }
       if (res.remote) {
         // it went to the window the player already has open: leave this one be
@@ -1290,28 +1438,31 @@
         hint.textContent = "the level is in your game window";
       } else {
         expand(true);
+        // the run starts on a key press, so the film needs the keyboard: it is
+        // asked for a few times, because Ruffle only takes it once it is up
+        var tries = 0;
+        var tick = setInterval(function () {
+          grabStage();
+          if (++tries > 12) clearInterval(tick);
+        }, 250);
         setStatus("playing in the box in the corner — click it, then press a key", "ok");
         hint.textContent = "the game is starting your level";
       }
-    } catch (e) {
-      setStatus("could not reach the game: " + e.message, "");
-    }
+    });
   };
 
   var codeBox = document.getElementById("code");
 
   document.getElementById("codeBtn").onclick = function () {
     if (!gameReady) { setStatus("the game is not answering — see HELP", ""); return; }
-    try {
-      var res = Game.call("rbCode", [JSON.stringify(levelForGame())]);
+    Game.ask("rbCode", [JSON.stringify(levelForGame())], function (res, err) {
+      if (err) { setStatus("could not reach the game: " + err.message, ""); return; }
       if (!res || !res.ok) { setStatus("the game could not make a code: " + (res ? res.error : "?"), ""); return; }
       codeBox.className = "on";
       codeBox.value = res.code;
       codeBox.select();
       hint.textContent = "map code ready — the game made it, so it reads back perfectly";
-    } catch (e) {
-      setStatus("could not reach the game: " + e.message, "");
-    }
+    });
   };
 
   document.getElementById("codeCopy").onclick = function () {
@@ -1327,8 +1478,8 @@
     var txt = prompt("Paste a map code", codeBox.value || "");
     if (!txt) return;
     if (!gameReady) { setStatus("the game is not answering — see HELP", ""); return; }
-    try {
-      var res = Game.call("rbParse", [txt.replace(/^\s+|\s+$/g, "")]);
+    Game.ask("rbParse", [txt.replace(/^\s+|\s+$/g, "")], function (res, err) {
+      if (err) { setStatus("could not reach the game: " + err.message, ""); return; }
       if (!res || !res.ok) { setStatus("that code did not read: " + (res ? res.error : "?"), ""); return; }
       pushUndo();
       state.layout = res.level.layout;
@@ -1336,108 +1487,55 @@
       state.goal = res.level.goal;
       fit(); saveLocal();
       hint.textContent = "level loaded";
-    } catch (e) {
-      setStatus("could not reach the game: " + e.message, "");
-    }
+    });
   };
-
-  document.getElementById("fileSave").onclick = function () {
-    var text = JSON.stringify(levelForGame(), null, 1);
-    var blob = null;
-    try {
-      blob = new Blob([text], { type: "application/json" });
-    } catch (e) {
-      blob = null;
-    }
-    if (!blob) { hint.textContent = "this browser cannot write a file — use CODE instead"; return; }
-    var a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = "redball-level.json";
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
-  };
-
-  document.getElementById("fileOpen").onclick = function () {
-    var input = document.createElement("input");
-    input.type = "file";
-    input.accept = ".json,application/json";
-    input.onchange = function () {
-      var file = input.files && input.files[0];
-      if (!file) return;
-      var reader = new FileReader();
-      reader.onload = function () {
-        try {
-          var data = JSON.parse(String(reader.result));
-          pushUndo();
-          var out = [];
-          var list = data.layout || [];
-          for (var i = 0; i < list.length; i++) {
-            out.push({ k: Number(list[i].k), x: Number(list[i].x), y: Number(list[i].y), rot: Number(list[i].rot || 0) });
-          }
-          state.layout = out;
-          state.start = data.start || null;
-          state.goal = data.goal || state.goal;
-          fit(); saveLocal();
-        } catch (e) {
-          setStatus("that file did not read", "");
-        }
-      };
-      reader.readAsText(file);
-    };
-    input.click();
-  };
-
-  /* ---------------------------------------------------------------- *
-   * Assets
-   * ---------------------------------------------------------------- */
 
   var assetsLoaded = false;
 
   function loadAssets() {
     if (assetsLoaded || !gameReady) return;
     assetsLoaded = true;
-    var names = [];
-    try { names = Game.call("rbAssets", []); } catch (e) {
-      document.getElementById("gallery").textContent = "the game would not list its library";
-      return;
-    }
-    if (!names || !names.length) {
-      document.getElementById("gallery").textContent = "the game listed nothing";
-      return;
-    }
-    var gallery = document.getElementById("gallery");
-    gallery.innerHTML = "";
-    var cards = [];
-    for (var i = 0; i < names.length; i++) {
-      var card = document.createElement("div");
-      card.className = "asset";
-      var pic = document.createElement("div");
-      pic.className = "pic";
-      var nm = document.createElement("div");
-      nm.className = "nm";
-      nm.textContent = names[i];
-      card.appendChild(pic);
-      card.appendChild(nm);
-      gallery.appendChild(card);
-      cards.push({ pic: pic, index: i, card: card });
-    }
-    var cursor = 0;
-    var step = function () {
-      if (cursor >= cards.length) return;
-      var job = cards[cursor++];
-      var art = null;
-      try { art = Game.call("rbAsset", [job.index]); } catch (e) { art = null; }
-      if (art && art.ok) {
-        job.pic.appendChild(pictureToCanvas(art, 96));
-        job.card.title = art.name + " — " + art.w + "×" + art.h;
-      } else {
-        job.pic.textContent = "—";
+    Game.ask("rbAssets", [], function (names, err) {
+      if (err) {
+        document.getElementById("gallery").textContent = "the game would not list its library";
+        return;
       }
-      setTimeout(step, 0);
-    };
-    step();
+      if (!names || !names.length) {
+        document.getElementById("gallery").textContent = "the game listed nothing";
+        return;
+      }
+      var gallery = document.getElementById("gallery");
+      gallery.innerHTML = "";
+      var cards = [];
+      for (var i = 0; i < names.length; i++) {
+        var card = document.createElement("div");
+        card.className = "asset";
+        var pic = document.createElement("div");
+        pic.className = "pic";
+        var nm = document.createElement("div");
+        nm.className = "nm";
+        nm.textContent = names[i];
+        card.appendChild(pic);
+        card.appendChild(nm);
+        gallery.appendChild(card);
+        cards.push({ pic: pic, index: i, card: card });
+      }
+      var cursor = 0;
+      var step = function () {
+        if (cursor >= cards.length) return;
+        var job = cards[cursor++];
+        Game.ask("rbAsset", [job.index], function (art) {
+          if (art && art.ok) {
+            job.pic.appendChild(pictureToCanvas(art, 96));
+            job.card.title = art.name + " — " + art.w + "×" + art.h;
+          } else {
+            job.pic.textContent = "—";
+          }
+          setTimeout(step, 0);
+        });
+      };
+      step();
+    });
   }
 
   /* ---------------------------------------------------------------- *

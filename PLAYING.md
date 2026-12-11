@@ -149,10 +149,20 @@ of likelihood:
    swearing at the game will help. A standalone Flash projector or the Ruffle
    emulator can still open the `.swf`.
 
+## On the web
+
+The same repository publishes the level editor as a site (Settings → Pages,
+branch `main`, folder `/ (root)`): `index.html` runs the patched film on
+**Ruffle**, which is in `player/ruffle/`, and the playtest happens in the box on
+the page. Nothing there touches a game on your own machine. See
+[README](README.md#the-site-github-pages).
+
 ## What is *not* going to work
 
-Edge, Chrome and Firefox do not run SWF films: opening the game in one of them
-gives a blank page, a download prompt or a black rectangle, and no diary.
+Edge, Chrome and Firefox have no Flash: opening the `.swf` in one of them gives
+a blank page, a download prompt or a black rectangle, and no diary. That is what
+the launcher and the published site are for — the first runs it in a host that
+has Flash, the second runs it on Ruffle inside the page.
 
 ## Why this is in the repository at all
 
