@@ -453,7 +453,7 @@ window.RufflePlayer = window.RufflePlayer || {};
    * script and leaves a dead film and a black box.  In a Flash control the
    * LocalConnection is the whole point (it is how a playtest reaches the game
    * window that is already open), so that host keeps it. */
-  var PAGE_VERSION = "v1.8.5";
+  var PAGE_VERSION = "v1.8.7";
 
   /* `wait` asks the film to stop on its first frame instead of building its
      menu.  There is no fallback to the menu: under Ruffle `gotoAndStop(3)`
@@ -466,7 +466,10 @@ window.RufflePlayer = window.RufflePlayer || {};
       // a Flash control beside a real game: no site-only hints
       return "bridge=1";
     }
-    return "bridge=1&remote=0&boot=" + bootMode;
+    // the film's URL changes with the build: GitHub Pages caches static files
+    // for ten minutes, and a stale film with a fresh page is a bug report that
+    // makes no sense
+    return "bridge=1&remote=0&boot=" + bootMode + "&v=" + PAGE_VERSION;
   }
 
   /**
@@ -531,8 +534,10 @@ window.RufflePlayer = window.RufflePlayer || {};
         // the bridge is only switched on for a page that implements it, and the
         // attribute is where a Ruffle player reads its flashvars from
         player.setAttribute("flashvars", flashvarsFor(true));
+        swfBox.appendChild(player);
+        ruff = player;
+        ruffHandle = player.ruffle();
         try {
-          ruffHandle = player.ruffle();
           ruffHandle.traceObserver = function (msg) {
             var text = typeof msg === "string" ? msg : (msg && msg.message ? String(msg.message) : "");
             if (!text) return;
@@ -546,9 +551,6 @@ window.RufflePlayer = window.RufflePlayer || {};
         } catch (e) {
           note("trace observer: " + e.message);
         }
-        swfBox.appendChild(player);
-        ruff = player;
-        ruffHandle = player.ruffle();
         // Ruffle compares the film's domain to the page's before it allows
         // script access, and it cannot do that with a relative path
         var abs = src;
@@ -1625,9 +1627,40 @@ window.RufflePlayer = window.RufflePlayer || {};
     return { layout: out, start: state.start, goal: state.goal };
   }
 
+  /**
+   * Is this page the build that is deployed?
+   *
+   * Pages caches the document for ten minutes, so a reload can quietly hand
+   * back an old page -- which then reports bugs that were fixed, with a version
+   * badge that says otherwise.  `version.txt` is fetched fresh every time; when
+   * it disagrees, the page navigates itself to a URL the cache has never seen,
+   * which is the only reliable way to be given a fresh document.
+   */
+  function checkDeployedVersion() {
+    if (!window.fetch) return;
+    window.fetch("version.txt?_=" + new Date().getTime(), { cache: "no-store" })
+      .then(function (r) { return r.ok ? r.text() : ""; })
+      .then(function (text) {
+        var deployed = String(text || "").replace(/\s+/g, "");
+        if (!deployed || deployed === PAGE_VERSION) return;
+        note("deployed " + deployed + ", this page " + PAGE_VERSION);
+        if (param("v") === "") {
+          location.replace("?v=" + encodeURIComponent(deployed));
+          return;
+        }
+        bannerShow("<b>This page is " + PAGE_VERSION + " and the site is " + deployed + ".</b> " +
+          "The copy in the browser's cache is older than the deployment. " +
+          "<a href=\"?v=" + encodeURIComponent(deployed) + new Date().getTime() + "\">Load the deployed one</a>.");
+      })
+      .catch(function () {});
+  }
+
   document.getElementById("barTitle").textContent = "the game · " + PAGE_VERSION;
   try { document.title = "Red Ball level editor " + PAGE_VERSION; } catch (eTitle) {}
-  window.setTimeout(function () { note("page " + PAGE_VERSION); }, 0);
+  window.setTimeout(function () {
+    note("page " + PAGE_VERSION);
+    checkDeployedVersion();
+  }, 0);
 
   document.getElementById("backBtn").onclick = function (ev) {
     if (ev && ev.stopPropagation) ev.stopPropagation();
