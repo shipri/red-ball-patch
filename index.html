@@ -144,6 +144,11 @@
   #edSheet .row b { min-width: 12ch; font-size: 12px; }
   #edSheet .row .note { flex: 1; font-size: 11px; color: var(--muted); }
   #canvasHolder.nogrid #board { background-image: none !important; }
+  .block .more {
+    margin-left: 4px; padding: 1px 5px; border-radius: 6px; font-size: 10px;
+    background: rgba(0,0,0,.18); color: var(--ink); cursor: pointer;
+  }
+  .block .more:hover { background: rgba(0,0,0,.32); }
   .block .thumb { width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; flex: 0 0 40px; }
   .block .thumb img { width: 40px; height: 40px; object-fit: contain; display: block; }
   #canvasHolder { flex: 1 1 auto; min-height: 0; position: relative; overflow: hidden; }
@@ -611,7 +616,7 @@
 
 <div id="filmLog"></div>
 
-<div id="verBadge">Red Ball editor <b id="verText">v1.9.12</b> · <span id="verFilm">no film yet</span></div>
+<div id="verBadge">Red Ball editor <b id="verText">v1.9.13</b> · <span id="verFilm">no film yet</span></div>
 
 <div id="gameWrap">
   <div id="gameBar"><span id="barTitle">the game</span><b id="gameState">loading…</b>
@@ -809,7 +814,7 @@ window.RufflePlayer = window.RufflePlayer || {};
    * script and leaves a dead film and a black box.  In a Flash control the
    * LocalConnection is the whole point (it is how a playtest reaches the game
    * window that is already open), so that host keeps it. */
-  var PAGE_VERSION = "v1.9.12";
+  var PAGE_VERSION = "v1.9.13";
 
   /* Bumped only when the film's own library changes.  The kept library is keyed
      on this, not on the page version, so a page fix does not cost the visitor
@@ -1289,10 +1294,8 @@ window.RufflePlayer = window.RufflePlayer || {};
       }
       gameState.textContent = "playing";
       grabFocusSoon();
-      // The film is up and running a level now, which is the one state in
-      // which it builds art reliably.  Pictures the library is still short of
-      // are read while the level plays, quietly, and kept for next time.
-      if (!iconsComplete() && !filling) setTimeout(fillMissingPictures, 2500);
+      // nothing is read while a level is running: a wasm film playing physics
+      // and answering a picture request in the same frame is the stutter
       setStatus("playing " + playName + " in the game — click it, then press a key", "ok");
       hint.textContent = "BACK TO EDITOR brings the map straight back";
     });
@@ -1630,6 +1633,8 @@ window.RufflePlayer = window.RufflePlayer || {};
     cam: { x: -40, y: -40, z: 1 },
     hover: null,
     sel: null,          // the block the option chips speak about
+    cycleAt: null,      // where the pointer last clicked, for reaching under
+    cycleIdx: 0,
     drag: null,
     undo: [],
     redo: []
@@ -1728,11 +1733,18 @@ window.RufflePlayer = window.RufflePlayer || {};
     return "everything else";
   }
 
+  /** `koleso_1`, `koleso_2` are one thing with variants, not two things. */
+  function familyOf(name) {
+    var n = String(name || "");
+    return n.replace(/[_\- ]?\d+$/, "").replace(/([a-z])\d+$/i, "$1");
+  }
+
   function renderBlocks(list) {
     state.blocks = list;
     var holderEl = document.getElementById("blocks");
     holderEl.innerHTML = "";
     var i, b, row, cv, nm, sz, title, lastGroup = "";
+    var famCount = {};
     for (i = 0; i < list.length; i++) {
       b = list[i];
       var grp = groupOf(b);
@@ -1746,6 +1758,8 @@ window.RufflePlayer = window.RufflePlayer || {};
       row = document.createElement("div");
       row.className = "block";
       row.setAttribute("data-k", b.k);
+      var fam = groupOf(b) + "|" + familyOf(b.name);
+      row.setAttribute("data-fam", fam);
       row.setAttribute("data-name", (b.name + " " + b.level + " " + grp).toLowerCase());
       cv = document.createElement("span");
       cv.className = "thumb";
@@ -1758,15 +1772,54 @@ window.RufflePlayer = window.RufflePlayer || {};
       sz.className = "sz";
       sz.textContent = Math.round(b.w) + "×" + Math.round(b.h);
       row.appendChild(sz);
+      if (!famCount[fam]) famCount[fam] = [];
+      famCount[fam].push(row);
       row.onclick = (function (k) { return function () { pickBlock(k); }; })(b.k);
       row.setAttribute("data-done", "0");
       row._canvas = cv;   // the thumb slot; the <img> goes in when it is painted
       holderEl.appendChild(row);
     }
+    // one row per family, the rest one click away: a palette of ninety-two
+    // rows that are mostly the same block six times is the confusing part
+    var fam;
+    for (fam in famCount) {
+      if (!famCount.hasOwnProperty(fam)) continue;
+      var rowsIn = famCount[fam];
+      if (rowsIn.length < 2) continue;
+      var first = rowsIn[0];
+      for (var j = 1; j < rowsIn.length; j++) {
+        rowsIn[j].className = "block variant";
+        rowsIn[j].setAttribute("data-variant-of", fam);
+        rowsIn[j].style.display = "none";
+      }
+      var badge = document.createElement("span");
+      badge.className = "more";
+      badge.textContent = "+" + (rowsIn.length - 1);
+      badge.title = "show the other " + (rowsIn.length - 1) + " variants";
+      badge.onclick = (function (key) {
+        return function (ev) {
+          if (ev && ev.stopPropagation) ev.stopPropagation();
+          var box = document.getElementById("blocks");
+          var out = box.getElementsByTagName("div");
+          var open = false;
+          for (var m = 0; m < out.length; m++) {
+            if (out[m].getAttribute("data-variant-of") === key) {
+              open = out[m].style.display === "none";
+              break;
+            }
+          }
+          for (var n2 = 0; n2 < out.length; n2++) {
+            if (out[n2].getAttribute("data-variant-of") === key) {
+              out[n2].style.display = open ? "" : "none";
+            }
+          }
+        };
+      })(fam);
+      first.appendChild(badge);
+    }
     applyFilter();
     draw();
     note("blocks: " + list.length);
-    warmLevels(wantIcons);
   }
 
   var queue = [];
@@ -2010,7 +2063,10 @@ window.RufflePlayer = window.RufflePlayer || {};
     for (var i = 0; i < rows.length; i++) {
       if (rows[i].className.indexOf("block") !== 0) continue;
       var name = rows[i].getAttribute("data-name") || "";
-      rows[i].style.display = (!q || name.indexOf(q) >= 0) ? "" : "none";
+      var hit = !q || name.indexOf(q) >= 0;
+      var variant = rows[i].getAttribute("data-variant-of") !== null;
+      // a variant is only on show while it is being searched for
+      rows[i].style.display = (hit && (!variant || q)) ? "" : "none";
     }
     wantIcons();
   }
@@ -2066,6 +2122,23 @@ window.RufflePlayer = window.RufflePlayer || {};
     var step = gridStep();
     return state.snap ? Math.round(v / step) * step : Math.round(v);
   }
+
+  /** WASD walks the camera, and so does an arrow key with nothing hovered. */
+  var panKeys = {};
+
+  function panTick() {
+    var dx = 0, dy = 0, speed = 9;
+    if (panKeys.a || panKeys.A) dx += speed;
+    if (panKeys.d || panKeys.D) dx -= speed;
+    if (panKeys.w || panKeys.W) dy += speed;
+    if (panKeys.s || panKeys.S) dy -= speed;
+    if (!dx && !dy) return;
+    state.cam.x += dx / state.cam.z;
+    state.cam.y += dy / state.cam.z;
+    draw();
+  }
+
+  setInterval(panTick, 32);
 
   function draw() {
     var holder = document.getElementById("canvasHolder");
@@ -2229,13 +2302,45 @@ window.RufflePlayer = window.RufflePlayer || {};
     return r;
   }
 
-  function blockAt(wx, wy) {
+  /** Every block under a point, the topmost first. */
+  function blocksAt(wx, wy) {
+    var out = [];
     for (var i = state.layout.length - 1; i >= 0; i--) {
       var it = state.layout[i];
       var r = artRect(it);
-      if (wx >= r.x - 4 && wx <= r.x + r.w + 4 && wy >= r.y - 4 && wy <= r.y + r.h + 4) return it;
+      if (wx >= r.x - 3 && wx <= r.x + r.w + 3 && wy >= r.y - 3 && wy <= r.y + r.h + 3) out.push(it);
     }
-    return null;
+    return out;
+  }
+
+  function blockAt(wx, wy) {
+    var list = blocksAt(wx, wy);
+    return list.length ? list[0] : null;
+  }
+
+  /**
+   * The block a click lands on.
+   *
+   * Two blocks can sit on top of one another — a spike inside a platform is
+   * how half of this game is built — so a second click on the same point
+   * reaches the one underneath instead of selecting the same block again.
+   */
+  function pickAt(wx, wy, ev) {
+    var list = blocksAt(wx, wy);
+    if (!list.length) { state.cycleAt = null; return null; }
+    var key = Math.round(wx) + ":" + Math.round(wy);
+    if (state.cycleAt === key && list.length > 1) {
+      state.cycleIdx = ((state.cycleIdx || 0) + 1) % list.length;
+    } else {
+      state.cycleAt = key;
+      state.cycleIdx = 0;
+    }
+    var pick = list[state.cycleIdx] || list[0];
+    if (list.length > 1) {
+      hint.textContent = "block " + (state.cycleIdx + 1) + " of " + list.length +
+        " under the pointer — click again for the one below";
+    }
+    return pick;
   }
 
   function mouseToWorld(ev) {
@@ -2273,7 +2378,7 @@ window.RufflePlayer = window.RufflePlayer || {};
       state.goal = { x: snap(wx), y: snap(topG != null ? topG : wy) };
       draw(); saveLocal(); return;
     }
-    var hit = blockAt(wx, wy);
+    var hit = pickAt(wx, wy, ev);
     state.sel = hit || null;
     syncOpts();
     if (hit && (state.tool === "move" || ev.shiftKey || ev.altKey)) {
@@ -2281,8 +2386,12 @@ window.RufflePlayer = window.RufflePlayer || {};
       state.drag = { it: hit, dx: hit.x - wx, dy: hit.y - wy };
       return;
     }
-    if (state.tool === "move" && !hit) {
+    if (button === 1 || (state.tool === "move" && !hit)) {
+      // the middle button pans wherever you are, and so does a drag on empty
+      // space with MOVE
+      if (ev.preventDefault) ev.preventDefault();
       state.drag = { pan: true, sx: ev.clientX, sy: ev.clientY, cx: state.cam.x, cy: state.cam.y };
+      board.style.cursor = "grabbing";
       return;
     }
     pushUndo();
@@ -2496,6 +2605,12 @@ window.RufflePlayer = window.RufflePlayer || {};
     board.onmousewheel = onWheel;
   }
 
+  document.onkeyup = function (ev) {
+    ev = ev || window.event;
+    var k = ev.key || "";
+    if (/^[wasdWASD]$/.test(k)) panKeys[k] = false;
+  };
+
   document.onkeydown = function (ev) {
     ev = ev || window.event;
     var target = ev.target || ev.srcElement;
@@ -2505,6 +2620,8 @@ window.RufflePlayer = window.RufflePlayer || {};
     if (ev.keyCode === 27 || k === "Escape") {
       if (isPlaying()) { stopPlaytest(); return; }
     }
+    if (isPlaying()) return;
+    if (/^[wasdWASD]$/.test(k)) { panKeys[k] = true; return; }
     /* nudge: the thing under the pointer moves one pixel at a time,
        ten with shift — for lining a block up on a seam by eye */
     if (state.hover && /^(Arrow|Left|Right|Up|Down)/.test(k)) {
@@ -3981,7 +4098,7 @@ window.RufflePlayer = window.RufflePlayer || {};
     if (name === "assets") loadAssets();
     if (name === "settings") paintSettings();
     if (name === "maps") renderMaps();
-    if (name === "editor") { resize(); warmLevels(); }
+    if (name === "editor") { resize(); }
     if (name === "settings") paintSettings();
   }
 

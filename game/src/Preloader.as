@@ -245,6 +245,10 @@ package
          if(label == "game")
          {
             this.webInGame = true;
+            // the game's own menu button belongs to the game's own menu: in a
+            // playtest it only gets in the way, so it is hidden every frame
+            // the run is on screen
+            this.hideGameMenus();
             return;
          }
          if(this.webInGame && !this.webLeaving)
@@ -268,6 +272,26 @@ package
             return;
          }
          this.tidyWebMenu();
+      }
+
+      /** The menu furniture of a running level, hidden during a playtest. */
+      private function hideGameMenus() : void
+      {
+         var names:Array = ["menuButton","backButton","returnButton","homeButton",
+            "playButton","editorButton","moreGamesButton","kingGamesButton",
+            "kingGameButton","downloadButton","creditsButton","highscoreButton"];
+         var i:int = 0;
+         while(i < names.length)
+         {
+            var b:DisplayObject = this.getChildByName(String(names[i]));
+            if(b != null && b.visible)
+            {
+               b.visible = false;
+               b.mouseEnabled = false;
+               b.mouseChildren = false;
+            }
+            i++;
+         }
       }
 
       private function tidyWebMenu() : void

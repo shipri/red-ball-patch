@@ -758,6 +758,18 @@ package
                }
                k--;
             }
+            // a run that is already on the stage would keep its own physics:
+            // take it off, then jump, so the frame builds the level again
+            var old:int = pre.numChildren - 1;
+            while(old >= 0)
+            {
+               var kid:DisplayObject = pre.getChildAt(old);
+               if(kid is CustomLevel || kid is Level)
+               {
+                  pre.removeChildAt(old);
+               }
+               old--;
+            }
             pre.markWebRun();
             pre.gotoAndStop("game");
             try
