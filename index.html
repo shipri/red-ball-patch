@@ -609,7 +609,7 @@
 
 <div id="filmLog"></div>
 
-<div id="verBadge">Red Ball editor <b id="verText">v1.9.15</b> · <span id="verFilm">no film yet</span></div>
+<div id="verBadge">Red Ball editor <b id="verText">v1.9.16</b> · <span id="verFilm">no film yet</span></div>
 
 <div id="gameWrap">
   <div id="gameBar"><span id="barTitle">the game</span><b id="gameState">loading…</b>
@@ -808,7 +808,7 @@ window.RufflePlayer = window.RufflePlayer || {};
    * script and leaves a dead film and a black box.  In a Flash control the
    * LocalConnection is the whole point (it is how a playtest reaches the game
    * window that is already open), so that host keeps it. */
-  var PAGE_VERSION = "v1.9.15";
+  var PAGE_VERSION = "v1.9.16";
 
   /* Bumped only when the film's own library changes.  The kept library is keyed
      on this, not on the page version, so a page fix does not cost the visitor
@@ -1263,6 +1263,12 @@ window.RufflePlayer = window.RufflePlayer || {};
     gameState.textContent = "starting…";
     setStatus("starting the game for the playtest…", "busy");
     hint.textContent = "the film is starting — it takes a few seconds";
+    // a player that has already run a level keeps its world, its bodies and
+    // its listeners, and each run adds one more: that is why the game got
+    // slower every time it was restarted.  A new run gets a new player.
+    if (gameReady && ruff && runsDone > 0) {
+      destroyFilm();
+    }
     if (gameReady && ruff) {
       var ready = pendingPlay;
       pendingPlay = null;
@@ -1287,6 +1293,8 @@ window.RufflePlayer = window.RufflePlayer || {};
         return;
       }
       gameState.textContent = "playing";
+      runsDone++;
+      addRun();
       grabFocusSoon();
       // nothing is read while a level is running: a wasm film playing physics
       // and answering a picture request in the same frame is the stutter
@@ -1297,6 +1305,8 @@ window.RufflePlayer = window.RufflePlayer || {};
 
   function stopPlaytest() {
     expand(false);
+    try { Game.ask("rbStopRun", [], function () {}); } catch (eStop) {}
+    paintSettings();
     if (settings.preload && gameReady && ruff) {
       try { if (typeof ruff.pause === "function") ruff.pause(); } catch (ePause) {}
       gameState.textContent = "loaded, waiting";
@@ -1660,10 +1670,57 @@ window.RufflePlayer = window.RufflePlayer || {};
     saveLocal();
   }
   /** Autosave: every edit lands in the map it belongs to. */
+  /* ---------------------------------------------------------------- *
+   * Runs of a map, kept in this browser
+   *
+   * A playtest is your own map, so there is nothing to submit and nobody to
+   * submit it to: the run is written down here, and the whole list for a map
+   * is thrown away the moment the map itself changes.
+   * ---------------------------------------------------------------- */
+
+  var RUNS_KEY = "redball.runs.v1";
+
+  function runsAll() {
+    try { return JSON.parse(localStorage.getItem(RUNS_KEY) || "{}") || {}; } catch (e) { return {}; }
+  }
+
+  function runsOf(id) {
+    var a = runsAll();
+    return a[id] || [];
+  }
+
+  function writeRuns(a) {
+    try { localStorage.setItem(RUNS_KEY, JSON.stringify(a)); } catch (e) {}
+  }
+
+  function addRun() {
+    var m = currentMap();
+    if (!m) return;
+    var a = runsAll();
+    var list = a[m.id] || [];
+    list.push({ at: new Date().getTime(), blocks: state.layout.length });
+    if (list.length > 60) list.shift();
+    a[m.id] = list;
+    writeRuns(a);
+    renderMaps();
+  }
+
+  function clearRuns(id) {
+    var a = runsAll();
+    if (!a[id]) return;
+    delete a[id];
+    writeRuns(a);
+  }
+
   function saveLocal() {
     var m = currentMap();
     if (!m) return;
+    var before = m.data ? JSON.stringify(m.data) : "";
     m.data = mapFromState();
+    if (before && before !== JSON.stringify(m.data)) {
+      // the map changed: the runs of the old map mean nothing now
+      clearRuns(m.id);
+    }
     m.updated = new Date().getTime();
     if (saveTimer) clearTimeout(saveTimer);
     saveTimer = setTimeout(function () { saveStore(); renderMaps(); }, 400);
@@ -1733,7 +1790,29 @@ window.RufflePlayer = window.RufflePlayer || {};
     return n.replace(/[_\- ]?\d+$/, "").replace(/([a-z])\d+$/i, "$1");
   }
 
+  var GROUP_ORDER = [
+    "the ball and the exit", "the ground", "things that move",
+    "wheels, carts and vehicles", "spikes, saws and killers", "everything else"
+  ];
+
+  function sortForPalette(list) {
+    var out = list.slice(0);
+    out.sort(function (a, b) {
+      var ga = GROUP_ORDER.indexOf(groupOf(a));
+      var gb = GROUP_ORDER.indexOf(groupOf(b));
+      if (ga < 0) ga = 99;
+      if (gb < 0) gb = 99;
+      if (ga !== gb) return ga - gb;
+      var fa = familyOf(a.name).toLowerCase(), fb = familyOf(b.name).toLowerCase();
+      if (fa !== fb) return fa < fb ? -1 : 1;
+      var na = String(a.name).toLowerCase(), nb = String(b.name).toLowerCase();
+      return na < nb ? -1 : (na > nb ? 1 : 0);
+    });
+    return out;
+  }
+
   function renderBlocks(list) {
+    list = sortForPalette(list);
     state.blocks = list;
     var holderEl = document.getElementById("blocks");
     holderEl.innerHTML = "";
@@ -1809,7 +1888,7 @@ window.RufflePlayer = window.RufflePlayer || {};
       }
       var badge = document.createElement("span");
       badge.className = "more";
-      badge.textContent = "+" + (rowsIn.length - 1);
+      badge.textContent = "+" + (rowsIn.length - 1) + " more";
       badge.title = "show the other " + (rowsIn.length - 1) + " variants";
       badge.onclick = (function (key) {
         return function (ev) {
@@ -2485,6 +2564,10 @@ window.RufflePlayer = window.RufflePlayer || {};
 
   /** The defaults the film would give a block, by its name. */
   function blockDefaults(def) {
+    if (def && def.dflt) {
+      return { k: def.dflt.k ? 1 : 0, a: def.dflt.a ? 1 : 0, m: def.dflt.m | 0,
+        v: def.dflt.v | 0, r: 0 };
+    }
     var n = String(def && def.name ? def.name : "").toLowerCase();
     var kill = 0;
     if (n.indexOf("start") !== 0 &&
@@ -3466,6 +3549,7 @@ window.RufflePlayer = window.RufflePlayer || {};
   var extractThen = null;
   var pendingPlay = null;
   var playName = "";
+  var runsDone = 0;
   var booted = false;
 
   /** Put the loading card up again, for a re-read from the settings page. */
@@ -4088,7 +4172,9 @@ window.RufflePlayer = window.RufflePlayer || {};
       var meta = document.createElement("div");
       meta.className = "meta";
       var count = m.data && m.data.layout ? m.data.layout.length : 0;
-      meta.textContent = count + " block" + (count === 1 ? "" : "s") + " · " + whenText(m.updated);
+      var runs = runsOf(m.id).length;
+      meta.textContent = count + " block" + (count === 1 ? "" : "s") + " · " +
+        whenText(m.updated) + (runs ? " · " + runs + " run" + (runs === 1 ? "" : "s") + " here" : "");
       var acts = document.createElement("div");
       acts.className = "acts";
       acts.appendChild(mapButton("OPEN", function () { openMap(index); }));

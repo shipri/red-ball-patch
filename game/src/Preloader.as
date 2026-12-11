@@ -274,23 +274,51 @@ package
          this.tidyWebMenu();
       }
 
-      /** The menu furniture of a running level, hidden during a playtest. */
+      private static const MENU_NAMES:Array = ["menuButton","backButton","returnButton",
+         "homeButton","playButton","editorButton","moreGamesButton","kingGamesButton",
+         "kingGameButton","downloadButton","creditsButton","highscoreButton",
+         "pauseButton","settingsButton","soundButton"];
+
+      /**
+       * The menu furniture of a running level, hidden during a playtest.
+       *
+       * The button that gets in the way is not always a child of this clip --
+       * a level can put its own menu somewhere deeper -- so the whole tree is
+       * walked, a few levels down, every frame a run is on screen.
+       */
       private function hideGameMenus() : void
       {
-         var names:Array = ["menuButton","backButton","returnButton","homeButton",
-            "playButton","editorButton","moreGamesButton","kingGamesButton",
-            "kingGameButton","downloadButton","creditsButton","highscoreButton"];
-         var i:int = 0;
-         while(i < names.length)
+         this.hideMenuIn(this,0);
+      }
+
+      private function hideMenuIn(param1:DisplayObjectContainer, param2:int) : void
+      {
+         if(param1 == null || param2 > 4)
          {
-            var b:DisplayObject = this.getChildByName(String(names[i]));
-            if(b != null && b.visible)
-            {
-               b.visible = false;
-               b.mouseEnabled = false;
-               b.mouseChildren = false;
-            }
+            return;
+         }
+         var i:int = 0;
+         while(i < param1.numChildren)
+         {
+            var kid:DisplayObject = param1.getChildAt(i);
             i++;
+            if(kid == null)
+            {
+               continue;
+            }
+            var nm:String = kid.name;
+            if(nm != null && nm.length > 0 && MENU_NAMES.indexOf(nm) >= 0)
+            {
+               kid.visible = false;
+               kid.mouseEnabled = false;
+               kid.mouseChildren = false;
+               continue;
+            }
+            var box:DisplayObjectContainer = kid as DisplayObjectContainer;
+            if(box != null)
+            {
+               this.hideMenuIn(box,param2 + 1);
+            }
          }
       }
 

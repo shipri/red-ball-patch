@@ -132,6 +132,7 @@ package
             ExternalInterface.addCallback("rbDiag",diagText);
             ExternalInterface.addCallback("rbWarmAll",warmAll);
             ExternalInterface.addCallback("rbCool",cool);
+            ExternalInterface.addCallback("rbStopRun",stopWebRun);
             Diag.note("bridge: installed");
             // No call out to the page from here.  A page that answers while
             // this is still running calls straight back into a player that is
@@ -385,6 +386,13 @@ package
 
       /** Whether a page can talk to this copy of the game at all. */
       /** Ask the page to close the playtest: the menu's only button on the web. */
+      /** The page has ended the run: nothing more is scored, nothing is sent. */
+      private static function stopWebRun() : String
+      {
+         webRun = false;
+         return Json.stringify({"ok":true});
+      }
+
       public static function leave() : void
       {
          try
@@ -784,6 +792,7 @@ package
                }
                old--;
             }
+            webRun = true;
             pre.markWebRun();
             pre.gotoAndStop("game");
             try
@@ -951,6 +960,9 @@ package
 
       private static var art:Object = {};
 
+      /** A run started from the page: its score is the page's business. */
+      public static var webRun:Boolean = false;
+
       /** A symbol drawn once into pixels, or null when it is not a picture. */
       private static var origins:Object = {};
 
@@ -1016,7 +1028,10 @@ package
          {
             var def:Object = EditorBlocks.ALL[i];
             var size:Object = sizeOf(def);
+            var dflt:Object = PartSettings.defaults(String(def.n),Number(def.d));
             out.push({
+               "dflt":{"k":int(dflt.k),"a":int(dflt.a),"m":int(dflt.m),"v":int(dflt.v)},
+               "d":Number(def.d),
                "k":i,
                "name":String(def.n),
                "kind":String(def.t),

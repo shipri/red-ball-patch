@@ -363,7 +363,10 @@ package
             {
                if(this.m_currId == 18 && Game.scoreAvailable)
                {
-                  KingAPI.submitScore(Game.scoreKills);
+                  if(!WebBridge.webRun)
+                  {
+                     KingAPI.submitScore(Game.scoreKills);
+                  }
                }
                this.ExitGame();
             }
