@@ -783,12 +783,36 @@ package
                var k:int = int(it.k);
                if(k >= 0 && k < EditorBlocks.ALL.length)
                {
-                  layout.push({
+                  var entry:Object = {
                      "k":k,
                      "x":Math.round(Number(it.x)),
                      "y":Math.round(Number(it.y)),
                      "rot":Math.round(Number(it.rot == null ? 0 : it.rot) / 15) * 15
-                  });
+                  };
+                  // what the block does, when the page has said: kills, is
+                  // bolted down, slides along a track and how far
+                  if(it.s != null)
+                  {
+                     var set:Object = {};
+                     var any:Boolean = false;
+                     var names:Array = ["k","a","m","v","r"];
+                     var j:int = 0;
+                     while(j < names.length)
+                     {
+                        var key:String = String(names[j]);
+                        if(it.s[key] != null)
+                        {
+                           set[key] = Math.round(Number(it.s[key]));
+                           any = true;
+                        }
+                        j++;
+                     }
+                     if(any)
+                     {
+                        entry.s = set;
+                     }
+                  }
+                  layout.push(entry);
                }
             }
             i++;

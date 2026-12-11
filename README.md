@@ -447,6 +447,25 @@ block that still has no picture, with the level and the symbol name.
 The boot read no longer fetches every library symbol's picture: the gallery is the
 block catalogue now, and symbol pictures are read on demand from ASSETS.
 
+### Where the library is kept
+
+In **IndexedDB** (`redball.editor` / `lib`), not `localStorage`. Ninety-two block pictures
+are about two megabytes of base64, which is right at the edge of the 5 MB string quota —
+a read that had worked could still be lost on the next reload. IndexedDB takes the object
+itself, has room, and survives a refresh. `localStorage` keeps a copy for the fast path,
+and the settings page can read the library again or clear it.
+
+`LIB_VERSION` is part of the stamp: change it and every visit re-reads. It stays at `lib7`
+until the shape of a library actually changes.
+
+### Block settings
+
+The film has always had per-block behaviour — `PartSettings` gives every block a kill
+flag, an anchor flag and a track — but the page never sent any of it, so every block
+behaved exactly like its name. The chips above the map now write `s: {k,a,m,v,r}` into
+the map's block entry, and `rbPlay` carries it through `EditorBlocks` into `CustomLevel`:
+**SAFE/DEADLY**, **FREE/ANCHORED**, **STILL/MOVE X/MOVE Y**, **SPEED 1–3**.
+
 ### The first load asks, and reads with the game actually running
 
 A page that has no library — or a kept one that is short of pictures — stops at the boot

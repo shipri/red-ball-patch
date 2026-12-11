@@ -112,6 +112,19 @@
   .tbtn.on { background: var(--sky); }
   .tbtn.go { background: var(--green); }
   .tbtn.warn { background: var(--red); }
+  #blockOpts {
+    display: flex; align-items: center; gap: 6px; padding: 5px 10px;
+    background: var(--paper); border-bottom: 2px solid var(--ink);
+    font: 12px/1.2 system-ui, sans-serif; flex-wrap: wrap;
+  }
+  #blockOpts #optName {
+    font-weight: 700; letter-spacing: .02em; margin-right: 6px; min-width: 12ch;
+    color: var(--ink);
+  }
+  #blockOpts .optHint { color: var(--muted); margin-left: auto; }
+  .tbtn.sm { padding: 3px 9px; font-size: 11px; }
+  .tbtn.on { background: #2f7d4f; color: #fff; border-color: #1e5435; }
+  .tbtn.dim { opacity: .45; }
   #canvasHolder { flex: 1 1 auto; min-height: 0; position: relative; overflow: hidden; }
   #board { display: block; width: 100%; height: 100%; cursor: crosshair; }
   #hint {
@@ -309,6 +322,14 @@
       <button class="tbtn go" id="playBtn" type="button">PLAYTEST IN GAME</button>
       <button class="tbtn" id="saveExitBtn" type="button">SAVE &amp; EXIT</button>
     </div>
+    <div id="blockOpts">
+      <span id="optName">no block selected</span>
+      <button class="tbtn sm" id="optKill" type="button">SAFE</button>
+      <button class="tbtn sm" id="optAnchor" type="button">FREE</button>
+      <button class="tbtn sm" id="optMove" type="button">STILL</button>
+      <button class="tbtn sm" id="optSpeed" type="button">SPEED 2</button>
+      <span class="optHint">click a block on the map</span>
+    </div>
     <div id="canvasHolder">
       <canvas id="board"></canvas>
       <div id="hint">pick a block on the left, then click the map to place it</div>
@@ -373,6 +394,38 @@
         </div>
       </div>
       <button class="tbtn" id="preloadBtn" type="button">OFF</button>
+    </div>
+
+    <div style="border:2px solid var(--ink);border-radius:10px;background:var(--panel);padding:12px 14px;margin:14px 0;display:flex;gap:14px;align-items:center;flex-wrap:wrap">
+      <div style="flex:1 1 320px">
+        <b>SHARP BLOCKS</b>
+        <div style="font-size:12px;color:var(--muted);margin-top:3px">
+          Draw a block on the map at the picture's own size instead of the palette
+          thumbnail. Sharper, and it costs one trip to the game per block the first time.
+        </div>
+      </div>
+      <button class="tbtn" id="hdBtn" type="button">ON</button>
+    </div>
+
+    <div style="border:2px solid var(--ink);border-radius:10px;background:var(--panel);padding:12px 14px;margin:14px 0;display:flex;gap:14px;align-items:center;flex-wrap:wrap">
+      <div style="flex:1 1 320px">
+        <b>THE KEPT LIBRARY</b>
+        <div style="font-size:12px;color:var(--muted);margin-top:3px" id="libNote">
+          the block list and every block picture, kept in this browser
+        </div>
+      </div>
+      <button class="tbtn" id="libReadBtn" type="button">READ IT AGAIN</button>
+      <button class="tbtn" id="libClearBtn" type="button">CLEAR IT</button>
+    </div>
+
+    <div style="border:2px solid var(--ink);border-radius:10px;background:var(--panel);padding:12px 14px;margin:14px 0;display:flex;gap:14px;align-items:center;flex-wrap:wrap">
+      <div style="flex:1 1 320px">
+        <b>GRID</b>
+        <div style="font-size:12px;color:var(--muted);margin-top:3px">
+          What SNAP rounds to, in game pixels.
+        </div>
+      </div>
+      <button class="tbtn" id="gridBtn" type="button">25</button>
     </div>
 
     <div style="border:2px solid var(--ink);border-radius:10px;background:var(--panel);padding:12px 14px;margin:14px 0;display:flex;gap:14px;align-items:center;flex-wrap:wrap">
@@ -514,7 +567,7 @@
 
 <div id="filmLog"></div>
 
-<div id="verBadge">Red Ball editor <b id="verText">v1.9.10</b> · <span id="verFilm">no film yet</span></div>
+<div id="verBadge">Red Ball editor <b id="verText">v1.9.11</b> · <span id="verFilm">no film yet</span></div>
 
 <div id="gameWrap">
   <div id="gameBar"><span id="barTitle">the game</span><b id="gameState">loading…</b>
@@ -712,7 +765,7 @@ window.RufflePlayer = window.RufflePlayer || {};
    * script and leaves a dead film and a black box.  In a Flash control the
    * LocalConnection is the whole point (it is how a playtest reaches the game
    * window that is already open), so that host keeps it. */
-  var PAGE_VERSION = "v1.9.10";
+  var PAGE_VERSION = "v1.9.11";
 
   /* Bumped only when the film's own library changes.  The kept library is keyed
      on this, not on the page version, so a page fix does not cost the visitor
@@ -1532,6 +1585,7 @@ window.RufflePlayer = window.RufflePlayer || {};
     snap: true,
     cam: { x: -40, y: -40, z: 1 },
     hover: null,
+    sel: null,          // the block the option chips speak about
     drag: null,
     undo: [],
     redo: []
@@ -1755,11 +1809,13 @@ window.RufflePlayer = window.RufflePlayer || {};
       var waiters = fullWant[k] || [];
       fullWant[k] = [];
       if (pic && pic.ok && pic.w * pic.h <= 1600000) {
-        rawPics[k] = pic;
         for (var i = 0; i < waiters.length; i++) {
           try { waiters[i](pic); } catch (e) {}
         }
       }
+      // the base64 text of a full-size picture is hundreds of kilobytes and
+      // there is no reason to hold it once the pixels are in a canvas
+      pic = null;
       setTimeout(pumpFull, 24);
     });
   }
@@ -1768,7 +1824,8 @@ window.RufflePlayer = window.RufflePlayer || {};
   var fullSize = {};
 
   function askFullPic(k, cb, size) {
-    if (rawPics[k]) { cb(rawPics[k]); return; }
+    if (!settings.hd) return;
+    if (fullPics[k]) { cb(fullPics[k].pic); return; }
     if (fullTried[k]) return;          // asked once; a miss is a miss
     if (!gameReady || !ruffHandle) return;
     if (!fullWant[k]) fullWant[k] = [];
@@ -1778,13 +1835,26 @@ window.RufflePlayer = window.RufflePlayer || {};
     pumpFull();
   }
 
+  var FULL_KEEP = 18;   // pictures kept at full size; the rest are re-asked
+
+  function keepFull(k, entry) {
+    fullPics[k] = entry;
+    var keys = [];
+    for (var key in fullPics) if (fullPics.hasOwnProperty(key)) keys.push(key);
+    while (keys.length > FULL_KEEP) {
+      var drop = keys.shift();
+      if (drop !== k) delete fullPics[drop];
+    }
+  }
+
   function fullPicture(k) {
+    if (!settings.hd) return null;
     if (fullPics[k]) return fullPics[k];
     askFullPic(k, function (pic) {
       pictureToImage(pic, function (img) {
         if (!img) return;
-        fullPics[k] = { img: img, aw: pic.aw, ah: pic.ah, ox: pic.ox, oy: pic.oy,
-          w: pic.w, h: pic.h };
+        keepFull(k, { img: img, pic: pic, aw: pic.aw, ah: pic.ah, ox: pic.ox,
+          oy: pic.oy, w: pic.w, h: pic.h });
         draw();
       });
     });
@@ -1869,8 +1939,14 @@ window.RufflePlayer = window.RufflePlayer || {};
     return best;
   }
 
+  /** What SNAP rounds to: the GRID setting, in game pixels. */
+  function gridStep() {
+    return Math.max(1, Number(settings.grid) || GRID);
+  }
+
   function snap(v) {
-    return state.snap ? Math.round(v / GRID) * GRID : Math.round(v);
+    var step = gridStep();
+    return state.snap ? Math.round(v / step) * step : Math.round(v);
   }
 
   function draw() {
@@ -2072,6 +2148,8 @@ window.RufflePlayer = window.RufflePlayer || {};
       draw(); saveLocal(); return;
     }
     var hit = blockAt(wx, wy);
+    state.sel = hit || null;
+    syncOpts();
     if (hit && (state.tool === "move" || ev.shiftKey || ev.altKey)) {
       pushUndo();
       state.drag = { it: hit, dx: hit.x - wx, dy: hit.y - wy };
@@ -2084,9 +2162,108 @@ window.RufflePlayer = window.RufflePlayer || {};
     pushUndo();
     var item = { k: state.picked, x: snap(wx), y: snap(wy), rot: 0 };
     state.layout.push(item);
+    state.sel = item;
+    syncOpts();
     state.drag = { it: item, dx: 0, dy: 0 };
     draw(); saveLocal();
   });
+
+  /* ---------------------------------------------------------------- *
+   * What a block does
+   *
+   * The film has had these settings all along -- `PartSettings` gives every
+   * block a kill flag, an anchor flag and a track -- but the page never sent
+   * any of them, so every block behaved exactly like its name.  These chips
+   * write them into the map's own block entry (`s`), which is what the film
+   * reads when the level is built.
+   * ---------------------------------------------------------------- */
+
+  /** The defaults the film would give a block, by its name. */
+  function blockDefaults(def) {
+    var n = String(def && def.name ? def.name : "").toLowerCase();
+    var kill = 0;
+    if (n.indexOf("start") !== 0 &&
+        (n.indexOf("kill") >= 0 || n.indexOf("axe") >= 0 || n.indexOf("boom") >= 0 ||
+         n.indexOf("danger") >= 0 || n.indexOf("voronka") >= 0 || n.indexOf("star") >= 0)) {
+      kill = 1;
+    }
+    var move = 0;
+    if (n.indexOf("move") >= 0 || n.indexOf("drop") >= 0 || n.indexOf("jump") >= 0 ||
+        n.indexOf("catapult") >= 0 || n.indexOf("koleso") >= 0 || n.indexOf("vagon") >= 0 ||
+        n.indexOf("crank") >= 0 || n.indexOf("lift") >= 0) {
+      move = 1;
+    }
+    var anchored = (def && Number(def.d) > 0) ? 0 : 1;
+    return { k: kill, a: anchored, m: move, v: 1, r: 0 };
+  }
+
+  function optOf(it) {
+    var d = blockDefaults(blockDef(it.k));
+    var out = { k: d.k, a: d.a, m: d.m, v: d.v, r: d.r };
+    if (it.s) {
+      for (var key in it.s) if (it.s.hasOwnProperty(key)) out[key] = it.s[key];
+    }
+    return out;
+  }
+
+  function setOpt(it, key, value) {
+    if (!it) return;
+    if (!it.s) it.s = {};
+    it.s[key] = value;
+    pushUndo();
+    syncOpts();
+    draw();
+    saveLocal();
+    if (typeof scheduleSave === "function") scheduleSave();
+  }
+
+  function syncOpts() {
+    var it = state.sel;
+    var name = document.getElementById("optName");
+    var kill = document.getElementById("optKill");
+    var anch = document.getElementById("optAnchor");
+    var move = document.getElementById("optMove");
+    var speed = document.getElementById("optSpeed");
+    if (!name || !kill) return;
+    if (!it) {
+      name.textContent = "no block selected";
+      kill.textContent = "SAFE"; kill.className = "tbtn sm";
+      anch.textContent = "FREE"; anch.className = "tbtn sm";
+      move.textContent = "STILL"; move.className = "tbtn sm";
+      speed.textContent = "SPEED 2"; speed.className = "tbtn sm";
+      return;
+    }
+    var def = blockDef(it.k);
+    var o = optOf(it);
+    name.textContent = def ? def.name : "block";
+    kill.textContent = o.k ? "DEADLY" : "SAFE";
+    kill.className = "tbtn sm" + (o.k ? " on" : "");
+    anch.textContent = o.a ? "ANCHORED" : "FREE";
+    anch.className = "tbtn sm" + (o.a ? " on" : "");
+    move.textContent = o.m === 1 ? "MOVE X" : (o.m === 2 ? "MOVE Y" : "STILL");
+    move.className = "tbtn sm" + (o.m ? " on" : "");
+    speed.textContent = "SPEED " + (o.v + 1);
+    speed.className = "tbtn sm" + (o.m ? "" : " dim");
+  }
+
+  (function () {
+    var kill = document.getElementById("optKill");
+    var anch = document.getElementById("optAnchor");
+    var move = document.getElementById("optMove");
+    var speed = document.getElementById("optSpeed");
+    if (!kill) return;
+    kill.onclick = function () { if (state.sel) setOpt(state.sel, "k", optOf(state.sel).k ? 0 : 1); };
+    anch.onclick = function () { if (state.sel) setOpt(state.sel, "a", optOf(state.sel).a ? 0 : 1); };
+    move.onclick = function () {
+      if (!state.sel) return;
+      var m = (optOf(state.sel).m + 1) % 3;
+      setOpt(state.sel, "m", m);
+    };
+    speed.onclick = function () {
+      if (!state.sel) return;
+      setOpt(state.sel, "v", (optOf(state.sel).v + 1) % 3);
+    };
+  })();
 
   function removeItem(item) {
     var out = [];
@@ -2115,6 +2292,7 @@ window.RufflePlayer = window.RufflePlayer || {};
     var hit = blockAt(wx, wy);
     if (hit !== state.hover) {
       state.hover = hit;
+      if (hit) { state.sel = hit; syncOpts(); }
       board.style.cursor = hit ? "move" : "crosshair";
       if (hit) {
         var def = blockDef(hit.k);
@@ -2181,8 +2359,8 @@ window.RufflePlayer = window.RufflePlayer || {};
       else return;
       if (ev.preventDefault) ev.preventDefault();
       pushUndo();
-      state.hover.x = state.snap ? Math.round(nx / GRID) * GRID : nx;
-      state.hover.y = state.snap ? Math.round(ny / GRID) * GRID : ny;
+      state.hover.x = state.snap ? Math.round(nx / gridStep()) * gridStep() : nx;
+      state.hover.y = state.snap ? Math.round(ny / gridStep()) * gridStep() : ny;
       draw(); saveLocal();
       return;
     }
@@ -2292,7 +2470,9 @@ window.RufflePlayer = window.RufflePlayer || {};
     var out = [];
     for (var i = 0; i < state.layout.length; i++) {
       var it = state.layout[i];
-      out.push({ k: it.k, x: it.x, y: it.y, rot: it.rot });
+      var entry = { k: it.k, x: it.x, y: it.y, rot: it.rot };
+      if (it.s) entry.s = it.s;
+      out.push(entry);
     }
     return { layout: out, start: state.start, goal: state.goal };
   }
@@ -2364,13 +2544,17 @@ window.RufflePlayer = window.RufflePlayer || {};
   try { if (localStorage.getItem("redball.theme") === "dark") applyTheme(true); } catch (eT2) {}
 
   /* ---- settings ---- */
-  var settings = { preload: false };
+  var settings = { preload: false, hd: true, grid: 25 };
 
   function loadSettings() {
     try {
       var raw = localStorage.getItem("redball.settings.v1");
       var o = raw ? JSON.parse(raw) : null;
-      if (o) settings.preload = !!o.preload;
+      if (o) {
+        settings.preload = !!o.preload;
+        if (typeof o.hd === "boolean") settings.hd = o.hd;
+        if (o.grid) settings.grid = Number(o.grid) || 25;
+      }
     } catch (eSt) {}
   }
 
@@ -2380,10 +2564,72 @@ window.RufflePlayer = window.RufflePlayer || {};
 
   function paintSettings() {
     var b = document.getElementById("preloadBtn");
-    if (!b) return;
-    b.textContent = settings.preload ? "ON" : "OFF";
-    b.className = "tbtn" + (settings.preload ? " go" : "");
+    if (b) {
+      b.textContent = settings.preload ? "ON" : "OFF";
+      b.className = "tbtn" + (settings.preload ? " go" : "");
+    }
+    var hd = document.getElementById("hdBtn");
+    if (hd) {
+      hd.textContent = settings.hd ? "ON" : "OFF";
+      hd.className = "tbtn" + (settings.hd ? " go" : "");
+    }
+    var grid = document.getElementById("gridBtn");
+    if (grid) grid.textContent = String(settings.grid || 25);
+    var note = document.getElementById("libNote");
+    if (note) {
+      note.textContent = (lib.blocks && lib.blocks.length)
+        ? lib.blocks.length + " blocks, " + iconCount() + " pictures, kept in this browser " +
+          (iconsComplete() ? "— complete" : "— " + (lib.blocks.length - iconCount()) + " still to read")
+        : "nothing kept yet: the first visit reads it";
+    }
   }
+
+  var hdBtn = document.getElementById("hdBtn");
+  if (hdBtn) hdBtn.onclick = function () {
+    settings.hd = !settings.hd;
+    saveSettings();
+    paintSettings();
+    if (!settings.hd) {
+      fullPics = {};
+      rawPics = {};
+      fullTried = {};
+      draw();
+    }
+  };
+
+  var gridBtn = document.getElementById("gridBtn");
+  if (gridBtn) gridBtn.onclick = function () {
+    var options = [10, 25, 50];
+    var at = options.indexOf(settings.grid || 25);
+    settings.grid = options[(at + 1) % options.length];
+    saveSettings();
+    paintSettings();
+  };
+
+  var libReadBtn = document.getElementById("libReadBtn");
+  if (libReadBtn) libReadBtn.onclick = function () {
+    fullRead = true;
+    bootOverlay(true);
+    pendingExtract = extractLibrary;
+    extractThen = function () { bootOverlay(false); paintSettings(); };
+    startBridge();
+  };
+
+  var libClearBtn = document.getElementById("libClearBtn");
+  if (libClearBtn) libClearBtn.onclick = function () {
+    lib = { stamp: "", blocks: null, icons: null, names: null, art: null };
+    state.icons = {};
+    try { localStorage.removeItem(LIB_KEY); } catch (eC) {}
+    idbOpen(function (db) {
+      if (!db) return;
+      try {
+        var tx = db.transaction(IDB_STORE, "readwrite");
+        tx.objectStore(IDB_STORE).delete("library");
+      } catch (eC2) {}
+    });
+    paintSettings();
+    setStatus("the kept library is cleared — it will be read again on the next visit", "ok");
+  };
 
   loadSettings();
 
@@ -2724,7 +2970,9 @@ window.RufflePlayer = window.RufflePlayer || {};
       noteAssets();
       return;
     }
-    var stamp = (lib.stamp || "") + ":" + iconCount();
+    // the stamp is the shape of the library, not how many pictures it holds:
+    // rebuilding ninety-two cards every time a picture lands was the churn
+    var stamp = (lib.stamp || "") + ":" + lib.blocks.length;
     if (gallery.getAttribute("data-built") === stamp) { noteAssets(); return; }
     gallery.innerHTML = "";
     gallery.setAttribute("data-built", stamp);
@@ -2735,19 +2983,9 @@ window.RufflePlayer = window.RufflePlayer || {};
       var pic = document.createElement("div");
       pic.className = "pic";
       var icon = lib.icons ? lib.icons[b.k] : null;
-      if (icon && icon.ok) {
-        try {
-          pic.appendChild(pictureToCanvas(icon, 128));
-          card._key = b.k;
-          card._pic = pic;
-        } catch (ePic) {
-          pic.textContent = "could not draw it";
-          if (window.console && console.warn) console.warn("gallery: " + b.name, ePic);
-        }
-      } else {
-        pic.textContent = "—";
-        pic.style.color = "var(--muted)";
-      }
+      card._key = b.k;
+      card._pic = pic;
+      paintAssetCard(card);
       var nm = document.createElement("div");
       nm.className = "nm";
       nm.textContent = b.name;
@@ -2769,6 +3007,26 @@ window.RufflePlayer = window.RufflePlayer || {};
     }
   }
 
+  /** A card's picture, from the kept library, whenever it is there. */
+  function paintAssetCard(card) {
+    if (!card || !card._pic) return;
+    var icon = lib.icons ? lib.icons[card._key] : null;
+    if (!icon || !icon.ok) {
+      if (!card._pic.childNodes.length) {
+        card._pic.textContent = "—";
+        card._pic.style.color = "var(--muted)";
+      }
+      return;
+    }
+    if (card._painted === icon) return;
+    try {
+      card._pic.innerHTML = "";
+      card._pic.style.color = "";
+      card._pic.appendChild(pictureToCanvas(icon, 120));
+      card._painted = icon;
+    } catch (ePic) {}
+  }
+
   /** Ask for the pictures of the asset cards that are on screen. */
   var assetsWatching = false;
   var assetsAsking = {};
@@ -2782,9 +3040,11 @@ window.RufflePlayer = window.RufflePlayer || {};
     var asked = 0;
     for (var i = 0; i < cards.length && asked < 6; i++) {
       var card = cards[i];
-      if (!card || !card._key || assetsAsking[card._key]) continue;
+      if (!card || !card._key) continue;
       var r = card.getBoundingClientRect();
       if (r.bottom < -40 || r.top > h + 40) continue;
+      paintAssetCard(card);
+      if (assetsAsking[card._key]) continue;
       assetsAsking[card._key] = true;
       asked++;
       (function (el, key) {
@@ -2824,6 +3084,16 @@ window.RufflePlayer = window.RufflePlayer || {};
   var playName = "";
   var booted = false;
 
+  /** Put the loading card up again, for a re-read from the settings page. */
+  function bootOverlay(on) {
+    var boot = document.getElementById("boot");
+    if (!boot) return;
+    var err = document.getElementById("bootErr");
+    if (err) { err.style.display = "none"; err.textContent = ""; }
+    boot.className = on ? "" : "gone";
+    if (on) bootProgress(0.01, "reading the library again…");
+  }
+
   function bootMsg(text) {
     var el = document.getElementById("bootStep");
     if (el) el.textContent = text;
@@ -2843,6 +3113,91 @@ window.RufflePlayer = window.RufflePlayer || {};
     setStatus(text, "");
   }
 
+  /**
+   * The library lives in IndexedDB.
+   *
+   * Ninety-two block pictures are about two megabytes of base64, and the
+   * 5 MB string quota of localStorage is why a read that had worked was still
+   * lost on the next reload.  IndexedDB takes the object itself, has room, and
+   * survives a refresh.
+   */
+  var IDB_NAME = "redball.editor";
+  var IDB_STORE = "lib";
+  var idb = null;
+  var idbReady = false;
+
+  function idbOpen(cb) {
+    if (idbReady) { cb(idb); return; }
+    if (!window.indexedDB) { idbReady = true; cb(null); return; }
+    var req = null;
+    try { req = window.indexedDB.open(IDB_NAME, 1); } catch (e) { idbReady = true; cb(null); return; }
+    req.onupgradeneeded = function () {
+      try {
+        var db = req.result;
+        if (!db.objectStoreNames.contains(IDB_STORE)) db.createObjectStore(IDB_STORE);
+      } catch (e) {}
+    };
+    req.onsuccess = function () { idb = req.result; idbReady = true; cb(idb); };
+    req.onerror = function () { idbReady = true; cb(null); };
+    req.onblocked = function () { idbReady = true; cb(null); };
+  }
+
+  function idbSave(value, done) {
+    idbOpen(function (db) {
+      if (!db) { if (done) done(false); return; }
+      try {
+        var tx = db.transaction(IDB_STORE, "readwrite");
+        tx.objectStore(IDB_STORE).put(value, "library");
+        tx.oncomplete = function () { if (done) done(true); };
+        tx.onerror = function () { if (done) done(false); };
+      } catch (e) {
+        if (done) done(false);
+      }
+    });
+  }
+
+  function idbLoad(done) {
+    idbOpen(function (db) {
+      if (!db) { done(null); return; }
+      try {
+        var tx = db.transaction(IDB_STORE, "readonly");
+        var req = tx.objectStore(IDB_STORE).get("library");
+        req.onsuccess = function () { done(req.result || null); };
+        req.onerror = function () { done(null); };
+      } catch (e) {
+        done(null);
+      }
+    });
+  }
+
+  function libUsable(data) {
+    if (!data || !data.blocks || !data.blocks.length) return false;
+    if (data.stamp !== LIB_VERSION) return false;
+    return true;
+  }
+
+  function loadLibAsync(done) {
+    idbLoad(function (data) {
+      if (!libUsable(data)) { done(false); return; }
+      if (lib.blocks && lib.blocks.length >= data.blocks.length &&
+          iconCount() >= (data.icons ? countPics(data.icons) : 0)) {
+        done(false);
+        return;
+      }
+      lib = data;
+      applyLibrary();
+      logLine("kept library (browser store): " + lib.blocks.length + " blocks, " +
+        iconCount() + " pictures");
+      done(true);
+    });
+  }
+
+  function countPics(icons) {
+    var n = 0;
+    for (var k in icons) if (icons.hasOwnProperty(k) && icons[k] && icons[k].ok) n++;
+    return n;
+  }
+
   function loadLib() {
     try {
       var raw = localStorage.getItem(LIB_KEY);
@@ -2859,6 +3214,8 @@ window.RufflePlayer = window.RufflePlayer || {};
   }
 
   function saveLib() {
+    // the real copy: the whole library, pictures and all
+    idbSave(lib);
     try {
       localStorage.setItem(LIB_KEY, JSON.stringify(lib));
     } catch (e) {
@@ -3130,7 +3487,22 @@ window.RufflePlayer = window.RufflePlayer || {};
     loadStore();
     syncTools();
     resize();
-    if (loadLib()) {
+    if (loadLib() && iconsComplete()) {
+      logLine("kept library: " + lib.blocks.length + " blocks, " + iconCount() + " pictures");
+      bootProgress(1, "library ready — kept from the last visit (" + lib.blocks.length + " blocks)");
+      setStatus("ready — " + lib.blocks.length + " blocks", "ok");
+      setTimeout(finishBoot, 120);
+      return;
+    }
+    // localStorage may hold a short or older copy; the browser store holds the
+    // whole thing, pictures and all
+    loadLibAsync(function () {
+      bootAfterStore();
+    });
+  }
+
+  function bootAfterStore() {
+    if (lib.blocks && lib.blocks.length) {
       logLine("kept library: " + lib.blocks.length + " blocks, " + iconCount() + " pictures");
       if (!iconsComplete()) {
         // kept, but short of pictures: offer the one job that fixes it for
@@ -3386,6 +3758,7 @@ window.RufflePlayer = window.RufflePlayer || {};
     if (name === "settings") paintSettings();
     if (name === "maps") renderMaps();
     if (name === "editor") { resize(); warmLevels(); }
+    if (name === "settings") paintSettings();
   }
 
   (function () {
