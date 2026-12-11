@@ -621,7 +621,7 @@
 
 <div id="filmLog"></div>
 
-<div id="verBadge">Red Ball editor <b id="verText">v1.9.20</b> · <span id="verFilm">no film yet</span></div>
+<div id="verBadge">Red Ball editor <b id="verText">v1.9.21</b> · <span id="verFilm">no film yet</span></div>
 
 <div id="gameWrap">
   <div id="gameBar"><span id="barTitle">the game</span><b id="gameState">loading…</b>
@@ -820,7 +820,7 @@ window.RufflePlayer = window.RufflePlayer || {};
    * script and leaves a dead film and a black box.  In a Flash control the
    * LocalConnection is the whole point (it is how a playtest reaches the game
    * window that is already open), so that host keeps it. */
-  var PAGE_VERSION = "v1.9.20";
+  var PAGE_VERSION = "v1.9.21";
 
   /* Bumped only when the film's own library changes.  The kept library is keyed
      on this, not on the page version, so a page fix does not cost the visitor
@@ -1230,7 +1230,7 @@ window.RufflePlayer = window.RufflePlayer || {};
     if (!filmReady()) {
       describeSwf();
       setStatus("the game is loading…", "busy");
-      setTimeout(probe, 600);
+      setTimeout(probe, 200);
       return;
     }
     var waited = new Date().getTime() - appearedAt;
@@ -1239,7 +1239,7 @@ window.RufflePlayer = window.RufflePlayer || {};
       // TypeError inside Ruffle's own promise, and it looks like the end of
       // the world in the console
       setStatus("the film is starting… (" + Math.round(waited / 1000) + "s)", "busy");
-      setTimeout(probe, 400);
+      setTimeout(probe, 160);
       return;
     }
     if (waited > 15000) {

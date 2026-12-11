@@ -107,6 +107,18 @@ package
       /** The colours ghosts are drawn in, in the order they are added. */
       private static const COLOURS:Array = [0xFF7B72,0x7FD4FF,0xFFC24A,0x9BE86A,0xC79BFF,0x8CE1D7];
 
+      /** Throw the buffers away: a page playtest keeps nothing. */
+      public static function clearAll() : void
+      {
+         samples = [];
+         ghosts = [];
+         watching = [];
+         runMs = 0;
+         runUs = 0;
+         playing = false;
+         racing = false;
+      }
+
       public static function startRecording(param1:Array, param2:String = "") : void
       {
          slots = param1 == null ? [] : param1;

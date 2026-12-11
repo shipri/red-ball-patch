@@ -57,6 +57,8 @@ package
       private var finished:Boolean = false;
       private var lastTick:int = 0;
       private var watching:Boolean = false;
+      /** Whether this run is being recorded: a page playtest is not. */
+      private var recording:Boolean = true;
       private var racing:Boolean = false;
 
       /** Whether the run has begun: the clock starts with the first key. */
@@ -131,6 +133,15 @@ package
             Preloader.stageLink.addEventListener(KeyboardEvent.KEY_DOWN,this.replayKey);
             this.lastMask = Replay.mask();
          }
+         else if(WebBridge.webRun)
+         {
+            // A page playtest is not a run for the board: there is nobody to
+            // send it to and no ghost to race.  Recording it anyway meant a
+            // sample of every part of the level, every frame, for as long as
+            // the run lasted -- the array only ever grew, and the world was
+            // asked for every part's position to fill it.
+            this.recording = false;
+         }
          else
          {
             Replay.startRecording(this.slots,builtCode);
@@ -143,6 +154,10 @@ package
       /** The runs shown beside this one: their balls, in their own colours. */
       private function makeGhosts() : void
       {
+         if(!this.recording && !this.watching)
+         {
+            return;
+         }
          var first:int = this.watching ? 1 : 0;
          var i:int = first;
          while(i < Replay.ghostCount())
@@ -778,7 +793,14 @@ package
             this.jumped = true;
          }
 
-         if(this.startedRun)
+         if(this.startedRun && !this.recording)
+         {
+            // no samples: the clock is the only thing the run has to say
+            Replay.runMs += Replay.FRAME_MS;
+            this.clock.setMs(Replay.runMs);
+            this.jumped = false;
+         }
+         else if(this.startedRun && this.recording)
          {
             // the clock the player reads is the clock the board is given
             this.clock.setMs(Replay.runMs);
