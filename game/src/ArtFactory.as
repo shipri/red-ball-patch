@@ -52,6 +52,9 @@ package
       /** When each of them was stood up, so it is not read too soon. */
       private static var stagedAt:Object = {};
 
+      /** How many times a level has been asked to draw, before giving up. */
+      private static var tries:Object = {};
+
       /** How long a level must have been on the stage before its art exists. */
       private static var WARM_MS:int = 120;
 
@@ -98,6 +101,34 @@ package
          return pool.pop() as MovieClip;
       }
 
+      /** A one-line account of what every level handed over, for `rbDiag`. */
+      public static function status() : String
+      {
+         var out:String = "";
+         var l:int = 1;
+         while(l <= 17)
+         {
+            var pieces:int = 0;
+            var byLevel:Object = pools[l];
+            if(byLevel != null)
+            {
+               for(var key:String in byLevel)
+               {
+                  pieces += (byLevel[key] as Array).length;
+               }
+            }
+            out += l + (staged[l] != null ? "*" : "") + ":" + pieces + " ";
+            l++;
+         }
+         return out;
+      }
+
+      /** Whether this level is standing on the stage right now. */
+      public static function standing(level:int) : Boolean
+      {
+         return staged[level] != null;
+      }
+
       /** Stand a level up now, so a later ask has something to read. */
       public static function stand(level:int) : void
       {
@@ -139,11 +170,22 @@ package
             {
                return;
             }
-            lv.x = -4000;
-            lv.y = -4000;
+            // On the stage and in the way, not tucked off to the side: a
+            // player that drops clips it does not draw also drops their
+            // first frame, and the first frame is where the art is placed.
+            // The reading happens behind the page's loading screen.
+            lv.x = 0;
+            lv.y = 0;
             staged[level] = lv;
             stagedAt[level] = getTimer();
             holder.addChild(lv);
+            try
+            {
+               lv.gotoAndStop(1);
+            }
+            catch(seek:Error)
+            {
+            }
             Diag.note("art: level " + level + " stood up");
          }
          catch(e:Error)
@@ -247,7 +289,32 @@ package
             }
             if(area == null || area.width < 2 || area.height < 2)
             {
+               Diag.note("art: level " + level + " still empty (" +
+                  (area == null ? "no bounds" : Math.round(area.width) + "x" + Math.round(area.height)) +
+                  ", " + lv.numChildren + " children)");
                stagedAt[level] = getTimer();
+               var nth:int = int(tries[level] == null ? 0 : tries[level]) + 1;
+               tries[level] = nth;
+               // ask it to run a frame: a queue of tags is only applied when
+               // the clip's own frame is processed.  Failing that, take it off
+               // the stage and put it back, which starts its first frame over.
+               try
+               {
+                  if(nth % 3 == 0 && lv.parent != null)
+                  {
+                     lv.parent.removeChild(lv);
+                     holder.addChild(lv);
+                  }
+                  else
+                  {
+                     lv.play();
+                     lv.nextFrame();
+                     lv.stop();
+                  }
+               }
+               catch(seek:Error)
+               {
+               }
                return;
             }
             staged[level] = null;

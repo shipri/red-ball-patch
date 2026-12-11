@@ -230,7 +230,16 @@
   #gameWrap.playing #swfBox { width: 100%; height: 100%; }
   #gameWrap.playing #swfState { display: none; }
   #gameWrap.playing #backBtn { display: inline-block; }
-  #gameWrap:not(.playing) { display: none; }
+  #gameWrap:not(.playing):not(.reading) { display: none; }
+  /* Reading the library: the player must be a real, sized canvas -- a player
+     that is display:none is not asked to draw, and art that is not drawn is
+     not there.  Off the side of the page instead. */
+  #gameWrap.reading {
+    display: block; position: fixed; left: -4000px; top: 0;
+    width: 275px; height: 200px; z-index: 0; opacity: 0.01;
+  }
+  #gameWrap.reading #gameBar { display: none; }
+  #gameWrap.reading #swfBox { width: 100%; height: 100%; }
 
   #code {
     width: 100%; height: 62px; font: 11px/1.4 Consolas, monospace;
@@ -483,7 +492,7 @@
 
 <div id="filmLog"></div>
 
-<div id="verBadge">Red Ball editor <b id="verText">v1.9.4</b> · <span id="verFilm">no film yet</span></div>
+<div id="verBadge">Red Ball editor <b id="verText">v1.9.5</b> · <span id="verFilm">no film yet</span></div>
 
 <div id="gameWrap">
   <div id="gameBar"><span id="barTitle">the game</span><b id="gameState">loading…</b>
@@ -656,12 +665,12 @@ window.RufflePlayer = window.RufflePlayer || {};
    * script and leaves a dead film and a black box.  In a Flash control the
    * LocalConnection is the whole point (it is how a playtest reaches the game
    * window that is already open), so that host keeps it. */
-  var PAGE_VERSION = "v1.9.4";
+  var PAGE_VERSION = "v1.9.5";
 
   /* Bumped only when the film's own library changes.  The kept library is keyed
      on this, not on the page version, so a page fix does not cost the visitor
      another full read of the game. */
-  var LIB_VERSION = "lib3";
+  var LIB_VERSION = "lib4";
 
   /* `wait` asks the film to stop on its first frame instead of building its
      menu.  There is no fallback to the menu: under Ruffle `gotoAndStop(3)`
@@ -1147,6 +1156,7 @@ window.RufflePlayer = window.RufflePlayer || {};
   /** Free the player: a wasm instance is 14 MB and it keeps its own frame loop. */
   function destroyFilm() {
     warmed = false;
+    readingFilm = false;
     wantFilm = false;
     gameReady = false;
     filmAnnounced = false;
@@ -1328,8 +1338,22 @@ window.RufflePlayer = window.RufflePlayer || {};
     return gameWrap && gameWrap.className.indexOf("playing") >= 0;
   }
 
+  /** The film is up only to be read from: a real canvas, off the page. */
+  var readingFilm = false;
+
+  function beginReading() {
+    readingFilm = true;
+    if (gameWrap) gameWrap.className = "reading";
+  }
+
+  function endReading() {
+    readingFilm = false;
+    if (gameWrap && gameWrap.className === "reading") gameWrap.className = "";
+  }
+
   function expand(open) {
     gameWrap.className = open ? "playing" : "";
+    if (!open && readingFilm) gameWrap.className = "reading";
     if (open) {
       placeGameWrap();
       // the stage may still be settling after the tab switch
@@ -1538,9 +1562,19 @@ window.RufflePlayer = window.RufflePlayer || {};
     if (warmed) { if (then) then(); return; }
     if (!gameReady || !ruff) { if (then) then(); return; }
     warmed = true;
-    Game.ask("rbWarmAll", [], function () {
-      setTimeout(function () { if (then) then(); }, 420);
-    });
+    var n = 0;
+    var more = function () {
+      Game.ask("rbWarmAll", [], function (res, err) {
+        n++;
+        var stood = res && typeof res.stood === "number" ? res.stood : 0;
+        if (err || n >= 8 || (stood === 0 && n > 1)) {
+          setTimeout(function () { if (then) then(); }, 300);
+          return;
+        }
+        setTimeout(more, 40);
+      });
+    };
+    more();
   }
 
   /** Ask for the pictures of the rows that are actually on screen. */
@@ -2329,6 +2363,7 @@ window.RufflePlayer = window.RufflePlayer || {};
       pendingExtract = extractLibrary;
       pendingPlay = null;
       extractThen = function () {
+        endReading();
         var gallery = document.getElementById("gallery");
         if (gallery) gallery.setAttribute("data-built", "");
         loadAssets();
@@ -2341,7 +2376,9 @@ window.RufflePlayer = window.RufflePlayer || {};
     lib = { stamp: "", blocks: null, icons: null, names: null, art: null };
     try { localStorage.removeItem(LIB_KEY); } catch (eCl2) {}
     if (assetsNote) assetsNote.textContent = "reading the whole library again…";
+    beginReading();
     extractThen = function () {
+      endReading();
       var gallery = document.getElementById("gallery");
       if (gallery) gallery.setAttribute("data-built", "");
       loadAssets();
@@ -2560,10 +2597,23 @@ window.RufflePlayer = window.RufflePlayer || {};
     readStart = new Date().getTime();
     // the film needs a moment to build the art of every level before it can
     // be asked for it: stand them all up, wait, then read
+    beginReading();
     bootProgress(0.02, "waking the game's art up");
-    Game.ask("rbWarmAll", [], function () {
-      setTimeout(readBlocks, 420);
-    });
+    var rounds = 0;
+    var wake = function () {
+      Game.ask("rbWarmAll", [], function (res, err) {
+        rounds++;
+        var left = res && typeof res.left === "number" ? res.left : 0;
+        var stood = res && typeof res.stood === "number" ? res.stood : 0;
+        if (err || rounds >= 8 || (stood === 0 && left > 0 && rounds > 1) || left === 0) {
+          bootProgress(0.06, "letting the art build");
+          setTimeout(readBlocks, 380);
+          return;
+        }
+        setTimeout(wake, 40);
+      });
+    };
+    wake();
   }
 
   function readBlocks() {
@@ -2678,6 +2728,7 @@ window.RufflePlayer = window.RufflePlayer || {};
               lib.names.length + " pictures");
             // with PRELOAD on the film that just read the library is the one
             // the first playtest will use, so it is kept rather than thrown away
+            endReading();
             releaseFilm();
             if (extractThen) {
               var after = extractThen;

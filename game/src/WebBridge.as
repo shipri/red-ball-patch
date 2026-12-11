@@ -418,26 +418,32 @@ package
       {
          var seen:Object = {};
          var i:int = 0;
-         var n:int = 0;
+         var left:int = 0;
+         var stood:int = 0;
          while(i < EditorBlocks.ALL.length)
          {
             var l:int = int(EditorBlocks.ALL[i].l);
             if(seen[l] == null)
             {
                seen[l] = true;
-               ArtFactory.stand(l);
-               n++;
+               left++;
+               // four at a time: seventeen levels of physics built in one tick
+               // is a stall the page feels, and they only need to exist
+               if(!ArtFactory.standing(l) && stood < 4)
+               {
+                  ArtFactory.stand(l);
+                  stood++;
+               }
             }
             i++;
          }
-         Diag.note("art: " + n + " levels stood up");
-         return Json.stringify({"ok":true,"levels":n});
+         return Json.stringify({"ok":true,"left":left,"stood":stood});
       }
 
       /** The film's own report: what ran, and the first thing that failed. */
       private static function diagText() : String
       {
-         return Json.stringify({"ok":true,"report":Diag.report()});
+         return Json.stringify({"ok":true,"report":"art pools: " + ArtFactory.status() + "\n" + Diag.report()});
       }
 
       /** One small object saying what this game is and how much it has. */
