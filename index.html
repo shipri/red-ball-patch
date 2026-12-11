@@ -144,6 +144,49 @@
     border-radius: 5px; padding: 2px 7px; pointer-events: none;
   }
   #verBadge b { color: #3a4a56; font-weight: normal; }
+  /* ---------- the maps screen ---------- */
+  #maps { display: none; padding: 18px 22px 40px; overflow: auto; }
+  #maps.on { display: block; }
+  #maps h2 { margin: 0 0 4px; font-size: 15px; letter-spacing: .08em; text-transform: uppercase; }
+  #maps .lede { color: var(--muted); max-width: 70ch; margin: 0 0 14px; }
+  #mapList { display: flex; flex-direction: column; gap: 8px; max-width: 900px; }
+  .mapRow {
+    display: flex; align-items: center; gap: 10px; background: var(--paper);
+    border: 3px solid var(--ink); border-radius: 10px; padding: 9px 12px;
+  }
+  .mapRow .nm { flex: 1 1 auto; font: 600 15px/1.2 inherit; overflow: hidden;
+    text-overflow: ellipsis; white-space: nowrap; }
+  .mapRow .meta { font: 11px/1.2 Consolas, monospace; color: var(--muted); }
+  .mapRow .acts { display: flex; gap: 6px; flex: 0 0 auto; }
+  .mapRow.cur { border-color: var(--green); box-shadow: 0 0 0 3px rgba(155, 224, 79, .35); }
+
+  /* ---------- the boot screen ---------- */
+  #boot {
+    position: fixed; inset: 0; z-index: 90; background: #0e141a;
+    color: #e9eef2; display: flex; align-items: center; justify-content: center;
+    font: 13px/1.6 Consolas, "Courier New", monospace;
+  }
+  #boot.gone { display: none; }
+  #boot .card { width: min(560px, 84vw); text-align: left; }
+  #boot h2 { font: 700 18px/1.3 Consolas, monospace; letter-spacing: .16em;
+    text-transform: uppercase; margin: 0 0 6px; color: #9be04f; }
+  #boot p { margin: 0 0 14px; color: #9fb0bd; }
+  #bootTrack { height: 10px; background: #1b2731; border: 2px solid #33434f; border-radius: 6px; overflow: hidden; }
+  #bootFill { height: 100%; width: 0%; background: #9be04f; transition: width .18s linear; }
+  #bootStep { margin-top: 9px; color: #cfdae3; min-height: 1.6em; }
+  #bootErr { margin-top: 12px; color: #f4796b; display: none; }
+
+  /* ---------- playtest, front and centre ---------- */
+  #gameWrap.playing {
+    left: 50%; right: auto; top: 50%; bottom: auto; transform: translate(-50%, -50%);
+    width: min(94vw, 1180px); height: min(88vh, 860px); border-radius: 12px; z-index: 60;
+    box-shadow: 0 0 0 100vmax rgba(8, 12, 16, .72), 0 18px 50px rgba(0, 0, 0, .5);
+  }
+  #gameWrap.playing #swfBox { width: 100%; height: 100%; }
+  #gameWrap.playing #swfState { display: none; }
+  #gameWrap.playing #backBtn { display: inline-block; }
+  #gameWrap:not(.playing) { display: none; }
+
   #code {
     width: 100%; height: 62px; font: 11px/1.4 Consolas, monospace;
     border: 2px solid var(--ink); border-radius: 8px; padding: 6px; background: #fff; display: none;
@@ -156,6 +199,7 @@
 <header>
   <h1>Red Ball <span>level editor</span></h1>
   <nav>
+    <button data-tab="maps" type="button">MAPS</button>
     <button data-tab="editor" class="on" type="button">EDITOR</button>
     <button data-tab="assets" type="button">ASSETS</button>
     <button data-tab="help" type="button">HELP</button>
@@ -198,9 +242,24 @@
         <button class="tbtn" id="fileSave" type="button">SAVE .JSON</button>
         <button class="tbtn" id="fileOpen" type="button">OPEN .JSON</button>
         <span class="spacer"></span>
+        <span id="mapName" style="font-size:12px;font-weight:600">no map</span>
         <span id="count" style="font-size:12px;color:var(--muted)">0 blocks</span>
       </div>
     </div>
+  </section>
+
+  <section id="maps">
+    <h2>Your maps</h2>
+    <p class="lede">
+      Every map you build is kept here, in this browser, and saved as you draw — nothing to
+      remember to press. Open one, rename it, or start a new one; the playtest happens in the
+      game and comes back here when you leave it.
+    </p>
+    <div style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap">
+      <button class="tbtn go" id="newMap" type="button">NEW MAP</button>
+      <button class="tbtn" id="libRefresh" type="button">READ THE GAME'S LIBRARY AGAIN</button>
+    </div>
+    <div id="mapList"></div>
   </section>
 
   <section id="assets">
@@ -214,10 +273,24 @@
   <section id="help">
     <h2>What this is</h2>
     <p>
-      A level editor for <b>Red Ball — Tournament Edition</b> that runs in the browser and
-      borrows everything from the game: the blocks, their pictures, the map format and the
-      playtest itself. The game sits in the corner of the window; press
-      <b>PLAYTEST IN GAME</b> and the level is handed to it, it comes forward and starts.
+      A level editor for <b>Red Ball — Tournament Edition</b> that borrows everything from
+      the game: the blocks, their pictures, the map format and the playtest itself.
+    </p>
+    <h2>How a visit goes</h2>
+    <ol>
+      <li><b>The first visit reads the game.</b> The film starts once, hands over every
+          block picture and symbol, and is put away again — the loading screen is that
+          job. It is kept in this browser afterwards, so later visits open straight into
+          your maps with no film running at all.</li>
+      <li><b>MAPS</b> is your list: new map, open, rename, delete. Every edit is saved as
+          you draw, into the map you have open.</li>
+      <li><b>PLAYTEST IN GAME</b> starts the film for the run and puts it in the middle of
+          the window, fitted and as large as the window allows. <b>BACK TO EDITOR</b> throws
+          the film away again, so nothing of it is left running behind the editor.</li>
+    </ol>
+    <p>
+      <b>MY MAPS → READ THE GAME'S LIBRARY AGAIN</b> forces the once-only read again, for
+      after a new build of the film.
     </p>
 
     <h2>What is happening right now</h2>
@@ -294,12 +367,24 @@
 
 <div id="verBadge">Red Ball editor <b id="verText">v1.8.3</b> · <span id="verFilm">no film yet</span></div>
 
-<div id="gameWrap" class="collapsed">
+<div id="gameWrap">
   <div id="gameBar"><span id="barTitle">the game</span><b id="gameState">loading…</b>
     <button id="backBtn" class="tbtn" type="button">BACK TO EDITOR</button></div>
   <div id="swfBox"><!-- the SWF is written here as real markup by mountSwf(); IE only
        instantiates the ActiveX control from markup, never from createElement --></div>
   <div id="swfState">the game: not loaded yet</div>
+</div>
+
+<div id="boot">
+  <div class="card">
+    <h2>Red Ball — level editor</h2>
+    <p>The game's blocks, pictures and names are read out of the film itself; this is the
+       one-time job that makes everything after it instant.</p>
+    <div id="bootTrack"><div id="bootFill"></div></div>
+    <div id="bootStep">starting…</div>
+    <div id="bootErr"></div>
+    <button class="tbtn" id="bootRetry" type="button" style="display:none;margin-top:12px">TRY AGAIN</button>
+  </div>
 </div>
 
 <script>
@@ -453,7 +538,12 @@ window.RufflePlayer = window.RufflePlayer || {};
    * script and leaves a dead film and a black box.  In a Flash control the
    * LocalConnection is the whole point (it is how a playtest reaches the game
    * window that is already open), so that host keeps it. */
-  var PAGE_VERSION = "v1.8.7";
+  var PAGE_VERSION = "v1.9.0";
+
+  /* Bumped only when the film's own library changes.  The kept library is keyed
+     on this, not on the page version, so a page fix does not cost the visitor
+     another full read of the game. */
+  var LIB_VERSION = "lib1";
 
   /* `wait` asks the film to stop on its first frame instead of building its
      menu.  There is no fallback to the menu: under Ruffle `gotoAndStop(3)`
@@ -483,6 +573,10 @@ window.RufflePlayer = window.RufflePlayer || {};
    * one.  `bridge: installed` is the word being waited for.
    */
   var filmAnnounced = false;
+
+  /* A poll of a player that is not there is a background loop; every retry is
+     gated on this, so leaving a playtest leaves nothing running. */
+  var wantFilm = false;
 
   var ruff = null;
   var ruffHandle = null;
@@ -773,21 +867,26 @@ window.RufflePlayer = window.RufflePlayer || {};
     grabStage();
   };
 
+  /** The film has answered: it is up, and whoever wanted it can go ahead. */
   function onReady(info) {
     if (gameReady) return;
     gameReady = true;
     gameState.textContent = "ready";
-    var text = "connected";
-    if (info) text += " — " + info.assets + " symbols, " + info.blocks + " blocks";
     bannerShow("");
-    expand(true);
-    loadBlocks();
-    setStatus(text, "ok");
-    Game.ask("rbRemote", [], function (remote) {
-      if (remote && remote.remote) {
-        setStatus("connected — a game is open beside this page, playtests go to it", "ok");
-      }
-    });
+    if (pendingExtract) {
+      var read = pendingExtract;
+      pendingExtract = null;
+      read(info);
+      return;
+    }
+    if (pendingPlay) {
+      var lvl = pendingPlay;
+      pendingPlay = null;
+      setStatus("the game is up — handing it the level", "ok");
+      offerPlay(lvl);
+      return;
+    }
+    setStatus("the game is ready", "ok");
   }
 
   /**
@@ -796,7 +895,7 @@ window.RufflePlayer = window.RufflePlayer || {};
    * loaded, so this is a poll rather than a single request.
    */
   function probe() {
-    if (gameReady) return;
+    if (gameReady || !wantFilm) return;
     if (!havePlayer()) {
       if (attempt === 0) {
         setStatus("waiting for the player…", "busy");
@@ -833,17 +932,89 @@ window.RufflePlayer = window.RufflePlayer || {};
   }
 
   /** Out of a playtest and back to the map: the film is put back to its start. */
-  function leavePlaytest() {
+  /* ---------------------------------------------------------------- *
+   * The playtest: the film exists while it is being played, and not after
+   * ---------------------------------------------------------------- */
+
+  /** Bring the film up, run the level, and throw the film away on the way out. */
+  function startPlaytest() {
+    if (!state.layout.length) {
+      hint.textContent = "there is nothing on the map yet";
+      return;
+    }
+    if (!state.start) {
+      hint.textContent = "the ball has no spawn — press BALL, then click the map";
+      return;
+    }
+    pendingPlay = levelForGame();
+    playName = mapName();
+    expand(true);
+    gameState.textContent = "starting…";
+    setStatus("starting the game for the playtest…", "busy");
+    hint.textContent = "the film is starting — it takes a few seconds";
+    if (gameReady && ruff) {
+      var ready = pendingPlay;
+      pendingPlay = null;
+      offerPlay(ready);
+      return;
+    }
+    startBridge();
+  }
+
+  function offerPlay(lvl) {
+    gameState.textContent = "handing over…";
+    Game.ask("rbPlay", [JSON.stringify(lvl), playName], function (res, err) {
+      if (err) {
+        setStatus("could not reach the game: " + err.message, "");
+        return;
+      }
+      if (!res || !res.ok) {
+        setStatus("the game said no: " + (res ? res.error : "?"), "");
+        return;
+      }
+      gameState.textContent = "playing";
+      grabFocusSoon();
+      setStatus("playing " + playName + " in the game — click it, then press a key", "ok");
+      hint.textContent = "BACK TO EDITOR brings the map straight back";
+    });
+  }
+
+  function stopPlaytest() {
+    destroyFilm();
     expand(false);
+    setStatus("back in the editor", "ok");
+    hint.textContent = "everything you drew is saved; press PLAYTEST IN GAME to run it again";
+    draw();
+  }
+
+  /** Ruffle only hears keys when it is focused, and it takes focus late. */
+  function grabFocusSoon() {
+    var tries = 0;
+    var tick = setInterval(function () {
+      grabStage();
+      if (++tries > 12) clearInterval(tick);
+    }, 200);
+  }
+
+  /** Free the player: a wasm instance is 14 MB and it keeps its own frame loop. */
+  function destroyFilm() {
+    wantFilm = false;
     gameReady = false;
-    gameState.textContent = "restarting…";
-    setStatus("back to the editor — press PLAYTEST IN GAME to send it again", "ok");
-    mountSwf(currentUrl || candidates[0] || "release/Red Ball - Tournament Edition.swf");
-    probe();
+    filmAnnounced = false;
+    pendingPlay = null;
+    if (ruff) {
+      try { if (ruffHandle && typeof ruffHandle.destroy === "function") ruffHandle.destroy(); } catch (eKill) {}
+      try { if (ruff.parentNode) ruff.parentNode.removeChild(ruff); } catch (eKill2) {}
+    }
+    ruff = null;
+    ruffHandle = null;
+    control = null;
+    try { swfBox.innerHTML = ""; } catch (eBox) {}
+    gameState.textContent = "not running";
   }
 
   function nextCandidate() {
-    if (gameReady) return;
+    if (gameReady || !wantFilm) return;
     // one player at a time: with a Ruffle player in the box the film is the
     // right one, it just has not answered -- mounting another would double the
     // memory for nothing
@@ -908,6 +1079,14 @@ window.RufflePlayer = window.RufflePlayer || {};
   }
 
   function giveUp() {
+    if (pendingExtract) {
+      // the whole point of the first run is the library; without it there is
+      // no editor, so say so on the loading screen and offer the button
+      pendingExtract = null;
+      destroyFilm();
+      bootFail("the game did not answer, so its library could not be read. Press TRY AGAIN — the film has to run once for this to work — or reload the page.");
+      return;
+    }
     if (ruff) {
       // the film was fetched by a Ruffle player and it either never announced
       // its callbacks or announced them and then went quiet: both are the
@@ -969,6 +1148,7 @@ window.RufflePlayer = window.RufflePlayer || {};
   }
 
   function startBridge() {
+    wantFilm = true;
     bannerShow("");
     gameReady = false;
     attempt = 0;
@@ -984,7 +1164,7 @@ window.RufflePlayer = window.RufflePlayer || {};
   }
 
   function expand(open) {
-    gameWrap.className = open ? "" : "collapsed";
+    gameWrap.className = open ? "playing" : "";
   }
 
   document.getElementById("gameBar").onclick = function () {
@@ -1110,19 +1290,16 @@ window.RufflePlayer = window.RufflePlayer || {};
     draw();
     saveLocal();
   }
+  /** Autosave: every edit lands in the map it belongs to. */
   function saveLocal() {
-    try { localStorage.setItem("redball.web.level.v1", snapshot()); } catch (e) {}
+    var m = currentMap();
+    if (!m) return;
+    m.data = mapFromState();
+    m.updated = new Date().getTime();
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = setTimeout(function () { saveStore(); renderMaps(); }, 400);
   }
-  function loadLocal() {
-    try {
-      var raw = localStorage.getItem("redball.web.level.v1");
-      if (!raw) return;
-      var s = JSON.parse(raw);
-      state.layout = s.layout || [];
-      state.start = s.start || null;
-      state.goal = s.goal || state.goal;
-    } catch (e) {}
-  }
+
 
   /* ---- palette ---- */
 
@@ -1346,31 +1523,64 @@ window.RufflePlayer = window.RufflePlayer || {};
     }
 
     if (state.start) {
+      // the spawn: the ball itself, with a ring so it reads on any background
       var st = toScreen(state.start.x, state.start.y);
+      var r = Math.max(7, 13 * z);
       ctx.beginPath();
-      ctx.arc(st[0], st[1], Math.max(6, 12 * z), 0, Math.PI * 2);
-      ctx.fillStyle = "#f4796b";
+      ctx.arc(st[0], st[1], r * 2.1, 0, Math.PI * 2);
+      ctx.strokeStyle = "rgba(244, 121, 107, .55)";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      var grad = ctx.createRadialGradient
+        ? ctx.createRadialGradient(st[0] - r / 3, st[1] - r / 3, r / 6, st[0], st[1], r)
+        : null;
+      if (grad) {
+        grad.addColorStop(0, "#ff9b8f");
+        grad.addColorStop(1, "#c8382b");
+        ctx.fillStyle = grad;
+      } else {
+        ctx.fillStyle = "#f4796b";
+      }
+      ctx.beginPath();
+      ctx.arc(st[0], st[1], r, 0, Math.PI * 2);
       ctx.fill();
       ctx.lineWidth = 2;
       ctx.strokeStyle = "#241f1b";
       ctx.stroke();
+      ctx.fillStyle = "#241f1b";
+      ctx.font = "700 " + Math.max(10, 11 * z) + "px Consolas, monospace";
+      ctx.fillText("SPAWN", st[0] + r + 5, st[1] + 4);
     }
     if (state.goal) {
+      // the exit: a pole with a checkered flag
       var go = toScreen(state.goal.x, state.goal.y);
+      var top = go[1] - 46 * z;
+      ctx.strokeStyle = "#241f1b";
+      ctx.lineWidth = Math.max(3, 3 * z);
       ctx.beginPath();
       ctx.moveTo(go[0], go[1]);
-      ctx.lineTo(go[0], go[1] - 34 * z);
-      ctx.strokeStyle = "#241f1b";
-      ctx.lineWidth = 3;
+      ctx.lineTo(go[0], top);
       ctx.stroke();
+      var fw = Math.max(20, 26 * z);
+      var fh = Math.max(14, 18 * z);
+      var cell = fh / 2;
+      for (var fy = 0; fy < 2; fy++) {
+        for (var fx = 0; fx < 3; fx++) {
+          ctx.fillStyle = ((fx + fy) % 2 === 0) ? "#241f1b" : "#ffffff";
+          ctx.fillRect(go[0] + fx * (fw / 3), top + fy * cell, fw / 3 + 0.5, cell + 0.5);
+        }
+      }
+      ctx.strokeStyle = "#241f1b";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(go[0], top, fw, fh);
       ctx.beginPath();
-      ctx.moveTo(go[0], go[1] - 34 * z);
-      ctx.lineTo(go[0] + 26 * z, go[1] - 27 * z);
-      ctx.lineTo(go[0], go[1] - 20 * z);
-      ctx.closePath();
+      ctx.arc(go[0], go[1], Math.max(4, 5 * z), 0, Math.PI * 2);
       ctx.fillStyle = "#9be04f";
       ctx.fill();
       ctx.stroke();
+      ctx.fillStyle = "#241f1b";
+      ctx.font = "700 " + Math.max(10, 11 * z) + "px Consolas, monospace";
+      ctx.fillText("EXIT", go[0] + fw + 6, top + fh - 2);
     }
     ctx.restore();
     countLabel.textContent = state.layout.length + " block" + (state.layout.length === 1 ? "" : "s");
@@ -1664,34 +1874,37 @@ window.RufflePlayer = window.RufflePlayer || {};
 
   document.getElementById("backBtn").onclick = function (ev) {
     if (ev && ev.stopPropagation) ev.stopPropagation();
-    leavePlaytest();
+    stopPlaytest();
     return false;
   };
 
+  document.getElementById("newMap").onclick = function () { newMap(); };
+
+  document.getElementById("libRefresh").onclick = function () {
+    try { localStorage.removeItem(LIB_KEY); } catch (e) {}
+    lib = { stamp: "", blocks: null, icons: null, names: null, art: null };
+    booted = false;
+    var boot = document.getElementById("boot");
+    if (boot) boot.className = "";
+    var err = document.getElementById("bootErr");
+    if (err) err.style.display = "none";
+    var retry = document.getElementById("bootRetry");
+    if (retry) retry.style.display = "none";
+    bootStart();
+  };
+
+  document.getElementById("bootRetry").onclick = function () {
+    var err = document.getElementById("bootErr");
+    if (err) err.style.display = "none";
+    var retry = document.getElementById("bootRetry");
+    if (retry) retry.style.display = "none";
+    if (loadLib()) { finishBoot(); return; }
+    pendingExtract = extractLibrary;
+    startBridge();
+  };
+
   document.getElementById("playBtn").onclick = function () {
-    if (!gameReady) { setStatus("the game is not answering — see HELP", ""); return; }
-    if (!state.layout.length) { hint.textContent = "there is nothing on the map yet"; return; }
-    setStatus("handing the level to the game…", "busy");
-    Game.ask("rbPlay", [JSON.stringify(levelForGame()), "WEB LEVEL"], function (res, err) {
-      if (err) { setStatus("could not reach the game: " + err.message, ""); return; }
-      if (!res || !res.ok) { setStatus("the game said no: " + (res ? res.error : "?"), ""); return; }
-      if (res.remote) {
-        // it went to the window the player already has open: leave this one be
-        setStatus("sent to the game you have open — switch to it and press a key", "ok");
-        hint.textContent = "the level is in your game window";
-      } else {
-        expand(true);
-        // the run starts on a key press, so the film needs the keyboard: it is
-        // asked for a few times, because Ruffle only takes it once it is up
-        var tries = 0;
-        var tick = setInterval(function () {
-          grabStage();
-          if (++tries > 12) clearInterval(tick);
-        }, 250);
-        setStatus("playing in the box in the corner — click it, then press a key", "ok");
-        hint.textContent = "the game is starting your level";
-      }
-    });
+    startPlaytest();
   };
 
   var codeBox = document.getElementById("code");
@@ -1736,54 +1949,388 @@ window.RufflePlayer = window.RufflePlayer || {};
   var assetsLoaded = false;
 
   function loadAssets() {
-    if (assetsLoaded || !gameReady) return;
-    assetsLoaded = true;
-    Game.ask("rbAssets", [], function (names, err) {
-      if (err) {
-        document.getElementById("gallery").textContent = "the game would not list its library";
-        return;
+    var gallery = document.getElementById("gallery");
+    if (!lib.names || !lib.names.length) {
+      gallery.textContent = lib.blocks
+        ? "the library has no names in it — press MY MAPS → READ THE GAME'S LIBRARY AGAIN"
+        : "the library has not been read yet";
+      return;
+    }
+    if (gallery.getAttribute("data-built") === lib.stamp) return;
+    gallery.innerHTML = "";
+    gallery.setAttribute("data-built", lib.stamp);
+    for (var i = 0; i < lib.names.length; i++) {
+      var card = document.createElement("div");
+      card.className = "asset";
+      var pic = document.createElement("div");
+      pic.className = "pic";
+      var nm = document.createElement("div");
+      nm.className = "nm";
+      nm.textContent = lib.names[i];
+      card.appendChild(pic);
+      card.appendChild(nm);
+      var art = lib.art ? lib.art[i] : null;
+      if (art && art.ok) {
+        pic.appendChild(pictureToCanvas(art, 96));
+        card.title = art.name + " — " + art.w + "×" + art.h;
+      } else {
+        pic.textContent = "—";
       }
-      if (!names || !names.length) {
-        document.getElementById("gallery").textContent = "the game listed nothing";
-        return;
-      }
-      var gallery = document.getElementById("gallery");
-      gallery.innerHTML = "";
-      var cards = [];
-      for (var i = 0; i < names.length; i++) {
-        var card = document.createElement("div");
-        card.className = "asset";
-        var pic = document.createElement("div");
-        pic.className = "pic";
-        var nm = document.createElement("div");
-        nm.className = "nm";
-        nm.textContent = names[i];
-        card.appendChild(pic);
-        card.appendChild(nm);
-        gallery.appendChild(card);
-        cards.push({ pic: pic, index: i, card: card });
-      }
-      var cursor = 0;
-      var step = function () {
-        if (cursor >= cards.length) return;
-        var job = cards[cursor++];
-        Game.ask("rbAsset", [job.index], function (art) {
-          if (art && art.ok) {
-            job.pic.appendChild(pictureToCanvas(art, 96));
-            job.card.title = art.name + " — " + art.w + "×" + art.h;
-          } else {
-            job.pic.textContent = "—";
-          }
-          setTimeout(step, 0);
-        });
-      };
-      step();
-    });
+      gallery.appendChild(card);
+    }
   }
 
   /* ---------------------------------------------------------------- *
    * Tabs and start-up
    * ---------------------------------------------------------------- */
+
+  /* ---------------------------------------------------------------- *
+   * The game's library, kept between visits
+   *
+   * Reading the library means asking the film for every block picture and
+   * every symbol -- hundreds of round trips through the player.  Done on every
+   * visit it is the slow, laggy page.  Done once and kept, the editor opens
+   * instantly and never needs a film at all until a playtest.
+   * ---------------------------------------------------------------- */
+
+  var LIB_KEY = "redball.lib.v1";
+  var lib = { stamp: "", blocks: null, icons: null, names: null, art: null };
+  var pendingExtract = null;
+  var pendingPlay = null;
+  var playName = "";
+  var booted = false;
+
+  function bootMsg(text) {
+    var el = document.getElementById("bootStep");
+    if (el) el.textContent = text;
+  }
+
+  function bootProgress(frac, text) {
+    var fill = document.getElementById("bootFill");
+    if (fill) fill.style.width = Math.max(0, Math.min(100, Math.round(frac * 100))) + "%";
+    if (text) bootMsg(text);
+  }
+
+  function bootFail(text) {
+    var err = document.getElementById("bootErr");
+    if (err) { err.style.display = "block"; err.textContent = text; }
+    var retry = document.getElementById("bootRetry");
+    if (retry) retry.style.display = "inline-block";
+    setStatus(text, "");
+  }
+
+  function loadLib() {
+    try {
+      var raw = localStorage.getItem(LIB_KEY);
+      if (!raw) return false;
+      var data = JSON.parse(raw);
+      if (!data || data.stamp !== LIB_VERSION) return false;
+      if (!data.blocks || !data.blocks.length) return false;
+      lib = data;
+      applyLibrary();
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function saveLib() {
+    try {
+      localStorage.setItem(LIB_KEY, JSON.stringify(lib));
+    } catch (e) {
+      // a browser with a small quota keeps the palette (which is what editing
+      // needs) and reads the gallery from the film when it is open
+      try {
+        var light = { stamp: lib.stamp, blocks: lib.blocks, icons: lib.icons, names: lib.names, art: null };
+        localStorage.setItem(LIB_KEY, JSON.stringify(light));
+        note("library: pictures not kept (" + e.message + ")");
+      } catch (e2) {
+        note("library: not kept (" + e2.message + ")");
+      }
+    }
+  }
+
+  /** The palette and its pictures, straight out of the kept library. */
+  function applyLibrary() {
+    state.blocks = lib.blocks || [];
+    state.icons = {};
+    var icons = lib.icons || {};
+    for (var k in icons) {
+      if (!icons.hasOwnProperty(k)) continue;
+      (function (key, pic) {
+        if (!pic || !pic.ok) return;
+        pictureToImage(pic, function (img) {
+          if (img) {
+            state.icons[key] = { img: img, bx: pic.bx, by: pic.by, w: pic.w, h: pic.h };
+            draw();
+          }
+        });
+      })(Number(k), icons[k]);
+    }
+    if (state.blocks.length) renderBlocks(state.blocks);
+  }
+
+  /** Everything the film knows, once, with a progress bar. */
+  function extractLibrary(info) {
+    bootProgress(0.03, "reading the block list");
+    Game.ask("rbBlocks", [], function (list, err) {
+      if (err || !list || !list.length) {
+        bootFail("the game did not list its blocks: " + (err ? err.message : "nothing came back"));
+        return;
+      }
+      lib.blocks = list;
+      lib.stamp = "";
+      var icons = {};
+      var i = 0;
+      var readAssets = function () {
+        lib.icons = icons;
+        bootProgress(0.5, "reading the library names");
+        Game.ask("rbAssets", [], function (names) {
+          lib.names = names || [];
+          var arts = [];
+          var j = 0;
+          var finish = function () {
+            lib.art = arts;
+            lib.stamp = LIB_VERSION;
+            saveLib();
+            applyLibrary();
+            bootProgress(1, "library read — " + lib.blocks.length + " blocks, " + lib.names.length + " pictures");
+            destroyFilm();
+            setTimeout(finishBoot, 150);
+          };
+          var one = function () {
+            if (j >= lib.names.length) { finish(); return; }
+            var at = j++;
+            bootProgress(0.5 + 0.5 * (j / Math.max(1, lib.names.length)),
+              "reading pictures — " + j + " of " + lib.names.length);
+            Game.ask("rbAsset", [at], function (art) {
+              arts.push(art && art.ok ? art : null);
+              setTimeout(one, 0);
+            });
+          };
+          one();
+        });
+      };
+      var blockIcon = function () {
+        if (i >= list.length) { readAssets(); return; }
+        var b = list[i++];
+        bootProgress(0.05 + 0.45 * (i / list.length),
+          "reading block pictures — " + i + " of " + list.length);
+        Game.ask("rbBlockIcon", [b.k], function (pic) {
+          if (pic && pic.ok) icons[b.k] = pic;
+          setTimeout(blockIcon, 0);
+        });
+      };
+      blockIcon();
+    });
+  }
+
+  function finishBoot() {
+    var boot = document.getElementById("boot");
+    if (boot) boot.className = "gone";
+    renderMaps();
+    if (state.blocks.length) setStatus("ready — " + state.blocks.length + " blocks", "ok");
+    if (store.current >= 0 && store.maps[store.current]) {
+      openMap(store.current);
+    } else {
+      showTab("maps");
+    }
+  }
+
+  function bootStart() {
+    note("boot: page " + PAGE_VERSION);
+    checkDeployedVersion();
+    loadStore();
+    syncTools();
+    resize();
+    if (loadLib()) {
+      bootProgress(1, "library ready — kept from the last visit (" + lib.blocks.length + " blocks)");
+      setStatus("ready — " + lib.blocks.length + " blocks", "ok");
+      setTimeout(finishBoot, 120);
+      return;
+    }
+    bootProgress(0.02, "starting the game to read its library — this happens once");
+    pendingExtract = extractLibrary;
+    startBridge();
+  }
+
+  /* ---------------------------------------------------------------- *
+   * The maps
+   * ---------------------------------------------------------------- */
+
+  var LEVELS_KEY = "redball.maps.v1";
+  var store = { maps: [], current: -1 };
+  var saveTimer = 0;
+
+  function currentMap() {
+    return store.maps[store.current] || null;
+  }
+
+  function mapName() {
+    var m = currentMap();
+    return m ? m.name : "WEB LEVEL";
+  }
+
+  function mapFromState() {
+    return { layout: state.layout, start: state.start, goal: state.goal };
+  }
+
+  function saveStore() {
+    try { localStorage.setItem(LEVELS_KEY, JSON.stringify(store)); } catch (e) {}
+  }
+
+  function loadStore() {
+    try {
+      var raw = localStorage.getItem(LEVELS_KEY);
+      if (raw) store = JSON.parse(raw) || store;
+    } catch (e) {
+      store = { maps: [], current: -1 };
+    }
+    if (!store || !store.maps) store = { maps: [], current: -1 };
+    if (typeof store.current !== "number") store.current = store.maps.length ? 0 : -1;
+    if (!store.maps.length) {
+      // the one level the older page kept
+      try {
+        var old = localStorage.getItem("redball.web.level.v1");
+        if (old) {
+          var data = JSON.parse(old);
+          if (data && data.layout && data.layout.length) {
+            store.maps.push({
+              id: "m" + new Date().getTime().toString(36),
+              name: "MY FIRST MAP",
+              data: data,
+              updated: new Date().getTime()
+            });
+            store.current = 0;
+            saveStore();
+          }
+        }
+      } catch (e2) {}
+    }
+  }
+
+  function mapButton(label, fn) {
+    var b = document.createElement("button");
+    b.className = "tbtn";
+    b.type = "button";
+    b.textContent = label;
+    b.onclick = function (ev) {
+      if (ev && ev.stopPropagation) ev.stopPropagation();
+      fn();
+      return false;
+    };
+    return b;
+  }
+
+  function whenText(ts) {
+    if (!ts) return "";
+    var d = new Date(ts);
+    try { return d.toLocaleDateString() + " " + d.toLocaleTimeString(); } catch (e) { return ""; }
+  }
+
+  function renderMaps() {
+    var list = document.getElementById("mapList");
+    if (!list) return;
+    list.innerHTML = "";
+    if (!store.maps.length) {
+      var empty = document.createElement("p");
+      empty.className = "lede";
+      empty.textContent = "No maps yet. Press NEW MAP, give it a name, and draw it here.";
+      list.appendChild(empty);
+      return;
+    }
+    var make = function (index) {
+      var m = store.maps[index];
+      var row = document.createElement("div");
+      row.className = "mapRow" + (index === store.current ? " cur" : "");
+      var nm = document.createElement("div");
+      nm.className = "nm";
+      nm.textContent = m.name;
+      var meta = document.createElement("div");
+      meta.className = "meta";
+      var count = m.data && m.data.layout ? m.data.layout.length : 0;
+      meta.textContent = count + " block" + (count === 1 ? "" : "s") + " · " + whenText(m.updated);
+      var acts = document.createElement("div");
+      acts.className = "acts";
+      acts.appendChild(mapButton("OPEN", function () { openMap(index); }));
+      acts.appendChild(mapButton("RENAME", function () { renameMap(index); }));
+      acts.appendChild(mapButton("DELETE", function () { deleteMap(index); }));
+      row.appendChild(nm);
+      row.appendChild(meta);
+      row.appendChild(acts);
+      row.onclick = function () { openMap(index); };
+      list.appendChild(row);
+    };
+    for (var i = 0; i < store.maps.length; i++) make(i);
+  }
+
+  function openMap(i) {
+    var m = store.maps[i];
+    if (!m) return;
+    store.current = i;
+    var data = m.data || {};
+    state.layout = data.layout || [];
+    state.start = data.start || null;
+    state.goal = data.goal || { x: 620, y: 120 };
+    state.undo.length = 0;
+    state.redo.length = 0;
+    saveStore();
+    showTab("editor");
+    syncTools();
+    resize();
+    fit();
+    draw();
+    var label = document.getElementById("mapName");
+    if (label) label.textContent = m.name;
+    setStatus("editing " + m.name, "ok");
+    try { document.title = m.name + " — Red Ball level editor " + PAGE_VERSION; } catch (eT) {}
+    hint.textContent = "left click places · right click erases · F fits the whole map";
+  }
+
+  function newMap() {
+    var n = store.maps.length + 1;
+    var name = prompt("Name this map", "MAP " + n);
+    if (name === null) return;
+    name = String(name).replace(/\s+/g, " ").replace(/^\s+|\s+$/g, "");
+    if (!name) name = "MAP " + n;
+    store.maps.push({
+      id: "m" + new Date().getTime().toString(36),
+      name: name,
+      data: { layout: [], start: null, goal: { x: 620, y: 120 } },
+      updated: new Date().getTime()
+    });
+    store.current = store.maps.length - 1;
+    saveStore();
+    renderMaps();
+    openMap(store.current);
+  }
+
+  function renameMap(i) {
+    var m = store.maps[i];
+    if (!m) return;
+    var name = prompt("Rename this map", m.name);
+    if (name === null) return;
+    name = String(name).replace(/\s+/g, " ").replace(/^\s+|\s+$/g, "");
+    if (!name) return;
+    m.name = name;
+    m.updated = new Date().getTime();
+    saveStore();
+    renderMaps();
+    setStatus("renamed to " + name, "ok");
+  }
+
+  function deleteMap(i) {
+    var m = store.maps[i];
+    if (!m) return;
+    if (!confirm('Delete "' + m.name + '"? It cannot be brought back.')) return;
+    store.maps.splice(i, 1);
+    if (store.current >= store.maps.length) store.current = store.maps.length - 1;
+    if (store.current < 0) store.current = -1;
+    saveStore();
+    renderMaps();
+    if (store.current >= 0) openMap(store.current);
+    else { showTab("maps"); draw(); }
+  }
 
   function showTab(name) {
     var buttons = document.getElementsByTagName("nav")[0].getElementsByTagName("button");
@@ -1791,12 +2338,15 @@ window.RufflePlayer = window.RufflePlayer || {};
       var on = buttons[i].getAttribute("data-tab") === name;
       buttons[i].className = on ? "on" : "";
     }
-    document.getElementById("main").className = (name === "assets" || name === "help") ? "" : "on";
+    var full = (name === "assets" || name === "help" || name === "maps");
+    document.getElementById("main").className = full ? "" : "on";
     document.getElementById("palette").style.display = name === "editor" ? "flex" : "none";
     document.getElementById("stageWrap").style.display = name === "editor" ? "flex" : "none";
     document.getElementById("assets").className = name === "assets" ? "on" : "";
     document.getElementById("help").className = name === "help" ? "on" : "";
+    document.getElementById("maps").className = name === "maps" ? "on" : "";
     if (name === "assets") loadAssets();
+    if (name === "maps") renderMaps();
     if (name === "editor") resize();
   }
 
@@ -1813,10 +2363,7 @@ window.RufflePlayer = window.RufflePlayer || {};
 
   note("page: plain ES5, no build step");
   note("browser: " + navigator.appName + " — plugin present: " + (navigator.plugins && navigator.plugins.length ? "yes" : "unknown"));
-  loadLocal();
-  syncTools();
-  resize();
-  startBridge();
+  bootStart();
 })();
 </script>
 </body>

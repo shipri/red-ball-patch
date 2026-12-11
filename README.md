@@ -408,6 +408,21 @@ and jumps to its own level frame, and **BACK TO EDITOR** puts the film back to
 its start.  Nothing on the page can reach a game on your own machine --
 `rbRemote` asks, gets nothing, and the playtest stays in the page.
 
+### What a visit costs
+
+- **The first visit** starts the film once and reads the whole library out of it —
+  every block picture, every symbol — behind the loading screen, then **throws the
+  player away**. That library is kept in the browser (`localStorage`, `redball.lib.v1`,
+  keyed on `LIB_VERSION`), so later visits open **straight into your maps with no film
+  running at all**. `MY MAPS → READ THE GAME'S LIBRARY AGAIN` forces the read after a
+  new build of the film.
+- **Maps** live in `localStorage` (`redball.maps.v1`): new map, open, rename, delete,
+  and every edit is saved into the map you have open as you draw.
+- **A playtest is the only time a player exists.** `PLAYTEST IN GAME` mounts the film
+  in the middle of the window (fitted, as large as the window allows, never stretched),
+  hands it the level, and `BACK TO EDITOR` destroys it again — a wasm instance is 14 MB
+  and keeps its own frame loop, so nothing of it is left running behind the editor.
+
 The film is loaded with `flashvars="bridge=1&remote=0"`.  That flashvar is the
 whole handshake: without `bridge=1` the game installs no callbacks and is silent,
 which is what kept the `rb*` dialogs from appearing in a plain browser.
