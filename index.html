@@ -609,7 +609,7 @@
 
 <div id="filmLog"></div>
 
-<div id="verBadge">Red Ball editor <b id="verText">v1.9.16</b> · <span id="verFilm">no film yet</span></div>
+<div id="verBadge">Red Ball editor <b id="verText">v1.9.17</b> · <span id="verFilm">no film yet</span></div>
 
 <div id="gameWrap">
   <div id="gameBar"><span id="barTitle">the game</span><b id="gameState">loading…</b>
@@ -808,7 +808,7 @@ window.RufflePlayer = window.RufflePlayer || {};
    * script and leaves a dead film and a black box.  In a Flash control the
    * LocalConnection is the whole point (it is how a playtest reaches the game
    * window that is already open), so that host keeps it. */
-  var PAGE_VERSION = "v1.9.16";
+  var PAGE_VERSION = "v1.9.17";
 
   /* Bumped only when the film's own library changes.  The kept library is keyed
      on this, not on the page version, so a page fix does not cost the visitor
@@ -3541,9 +3541,13 @@ window.RufflePlayer = window.RufflePlayer || {};
 
   var LIB_KEY = "redball.lib.v1";
   var lib = { stamp: "", blocks: null, icons: null, names: null, art: null };
+  /** Every picture this visit has seen, kept against a save that would lose them. */
+  var bestIcons = {};
   var pendingExtract = null;
   /** The visitor asked for the full read: every picture, not the first screenful. */
   var fullRead = false;
+  /** The read played a level to wake the film; it has to be left afterwards. */
+  var warmedForRead = false;
 
   /** What to do when a re-read finishes, instead of landing on the maps. */
   var extractThen = null;
@@ -3691,6 +3695,13 @@ window.RufflePlayer = window.RufflePlayer || {};
         return;
       }
       lib = data;
+      if (lib.icons) {
+        for (var k2 in lib.icons) {
+          if (lib.icons.hasOwnProperty(k2) && lib.icons[k2] && lib.icons[k2].ok) {
+            bestIcons[k2] = lib.icons[k2];
+          }
+        }
+      }
       applyLibrary();
       logLine("kept library (browser store): " + lib.blocks.length + " blocks, " +
         iconCount() + " pictures");
@@ -3712,6 +3723,13 @@ window.RufflePlayer = window.RufflePlayer || {};
       if (!data || data.stamp !== LIB_VERSION) return false;
       if (!data.blocks || !data.blocks.length) return false;
       lib = data;
+      if (lib.icons) {
+        for (var kk in lib.icons) {
+          if (lib.icons.hasOwnProperty(kk) && lib.icons[kk] && lib.icons[kk].ok) {
+            bestIcons[kk] = lib.icons[kk];
+          }
+        }
+      }
       applyLibrary();
       return true;
     } catch (e) {
@@ -3719,7 +3737,19 @@ window.RufflePlayer = window.RufflePlayer || {};
     }
   }
 
+  function mergeBest() {
+    if (!lib.icons) lib.icons = {};
+    for (var k in bestIcons) {
+      if (!bestIcons.hasOwnProperty(k)) continue;
+      if (!lib.icons[k]) lib.icons[k] = bestIcons[k];
+    }
+    for (var j in lib.icons) {
+      if (lib.icons.hasOwnProperty(j) && lib.icons[j] && lib.icons[j].ok) bestIcons[j] = lib.icons[j];
+    }
+  }
+
   function saveLib() {
+    mergeBest();
     // the real copy: the whole library, pictures and all
     idbSave(lib);
     try {
@@ -3766,6 +3796,20 @@ window.RufflePlayer = window.RufflePlayer || {};
 
   // A level that exists only to be played: while the film is running one, its
   // whole timeline is awake, and that is the state in which it builds art.
+  /** A level built from the catalogue's own first platform, for the read. */
+  function warmLevel() {
+    var pick = 0;
+    var list = state.blocks || lib.blocks || [];
+    for (var i = 0; i < list.length; i++) {
+      if (String(list[i].name).toLowerCase().indexOf("platform") >= 0) { pick = list[i].k; break; }
+    }
+    return {
+      layout: [{ k: pick, x: 260, y: 320, rot: 0 }],
+      start: { x: 140, y: 260 },
+      goal: { x: 500, y: 260 }
+    };
+  }
+
   var READ_LEVEL = {
     layout: [{ k: "platform", x: 200, y: 320, rot: 0 }, { k: "cell", x: 520, y: 200, rot: 0 }],
     start: { x: 120, y: 280 },
@@ -3778,8 +3822,17 @@ window.RufflePlayer = window.RufflePlayer || {};
     // be asked for it: stand them all up, wait, then read
     beginReading();
     silenceFilm();
-    if (fullRead) logLine("first load: reading every block picture");
-    setTimeout(extractWake, fullRead ? 600 : 0);
+    // The film builds a level's art while it is running a frame of the game;
+    // sitting at its first frame it builds almost nothing (`level 1 gave 2
+    // pieces` is what that looks like).  A throwaway level puts it there.
+    Game.ask("rbPlay", [JSON.stringify(warmLevel()), "reading the pictures"],
+      function (res) {
+        var ok = res && res.ok;
+        warmedForRead = !!ok;
+        logLine(ok ? "reading with a throwaway level running"
+                   : "the throwaway level was refused — reading anyway");
+        setTimeout(extractWake, ok ? 1600 : 300);
+      });
   }
 
   function extractWake() {
@@ -3884,7 +3937,8 @@ window.RufflePlayer = window.RufflePlayer || {};
           return;
         }
         bootProgress(0.05 + 0.45 * (1 - missing.length / list.length),
-          "another pass over " + missing.length + " block pictures");
+          "pass " + (rounds + 1) + ": " + (list.length - missing.length) + " of " +
+          list.length + " pictures");
         var at2 = 0;
         var step2 = function () {
           if (readAbortedNow()) { readAssets(); return; }
@@ -3961,9 +4015,10 @@ window.RufflePlayer = window.RufflePlayer || {};
             // with PRELOAD on the film that just read the library is the one
             // the first playtest will use, so it is kept rather than thrown away
             endReading();
-            if (fullRead) {
+            if (fullRead || warmedForRead) {
               Game.ask("rbLeave", [], function () {});
               fullRead = false;
+              warmedForRead = false;
             }
             Game.ask("rbCool", [], function () {});
             // a first read that came up short is finished in the background:
