@@ -123,7 +123,9 @@
   /* ---------- assets ---------- */
   #assets { flex: 1 1 auto; overflow: auto; padding: 14px 16px 40px; background: var(--bone); display: none; }
   #assets.on { display: block; }
-  #assets.on, #help.on, #maps.on { flex: 1 1 auto; min-width: 0; min-height: 0; overflow: auto; }
+  #assets.on, #help.on, #maps.on, #settings.on { flex: 1 1 auto; min-width: 0; min-height: 0; overflow: auto; }
+  #settings { display: none; padding: 16px 20px 30px; max-width: 100%; }
+  #settings.on { display: block; }
   #gallery { display: flex; flex-wrap: wrap; gap: 10px; }
   .asset { width: 124px; background: var(--paper); border: 2px solid var(--ink); border-radius: 10px; padding: 6px; }
   .asset .pic {
@@ -245,6 +247,7 @@
     <button data-tab="maps" type="button">MAPS</button>
     <button data-tab="editor" class="on" type="button">EDITOR</button>
     <button data-tab="assets" type="button">ASSETS</button>
+    <button data-tab="settings" type="button">SETTINGS</button>
     <button data-tab="help" type="button">HELP</button>
   </nav>
   <div id="status"><i id="dot"></i><span id="statusText">starting…</span></div>
@@ -308,11 +311,50 @@
   </section>
 
   <section id="assets">
+    <h2>Pictures in the game</h2>
     <p style="max-width:70ch;color:var(--muted)">
-      Everything in the game's library, drawn by the game itself and sent here as pixels.
-      The names are the symbol names inside the SWF.
+      Every symbol in the film's library, drawn by the game itself and sent here as pixels.
+      The names are the symbol names inside the SWF; the pictures are read from the game the
+      first time a level is played, or on demand below.
     </p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0 12px">
+      <button class="tbtn" id="assetsReload" type="button">RELOAD THE LIST</button>
+      <button class="tbtn go" id="assetsImages" type="button">LOAD IMAGES</button>
+      <span id="assetsNote" style="font-size:12px;color:var(--muted)">—</span>
+    </div>
     <div id="gallery"></div>
+  </section>
+
+  <section id="settings">
+    <h2>Settings</h2>
+    <p style="max-width:70ch;color:var(--muted)">
+      These are for this browser only. Nothing here touches a copy of the game on the
+      computer — the page never has, and never will.
+    </p>
+
+    <div style="border:2px solid var(--ink);border-radius:10px;background:var(--panel);padding:12px 14px;margin:14px 0;display:flex;gap:14px;align-items:center;flex-wrap:wrap">
+      <div style="flex:1 1 320px">
+        <b>PRELOAD THE GAME</b>
+        <div style="font-size:12px;color:var(--muted);margin-top:3px">
+          Start the film once and keep it loaded, so PLAYTEST IN GAME is instant from then on
+          instead of paying the load every time. It costs about fifteen megabytes of memory
+          while the page is open, and the film is put away when you close the page.
+        </div>
+      </div>
+      <button class="tbtn" id="preloadBtn" type="button">OFF</button>
+    </div>
+
+    <div style="border:2px solid var(--ink);border-radius:10px;background:var(--panel);padding:12px 14px;margin:14px 0;display:flex;gap:14px;align-items:center;flex-wrap:wrap">
+      <div style="flex:1 1 320px">
+        <b>THE GAME'S OWN REPORT</b>
+        <div style="font-size:12px;color:var(--muted);margin-top:3px">
+          What the film says it did, and the first thing that went wrong in it. Worth reading
+          over a playtest that did not look like the map.
+        </div>
+      </div>
+      <button class="tbtn" id="reportBtn" type="button">READ IT</button>
+    </div>
+    <pre id="gameReport" style="white-space:pre-wrap;font:12px/1.5 Consolas,monospace;background:var(--panel);border:2px solid var(--ink);border-radius:10px;padding:10px;min-height:3em;margin:0">—</pre>
   </section>
 
   <section id="help">
@@ -350,6 +392,17 @@
           the flag the same way.</li>
       <li><b>SNAP</b> rounds to a 10px grid; turn it off for pixel work.</li>
       <li><b>DARK</b> in the corner switches the theme and remembers the choice.</li>
+    </ul>
+
+    <h2>Settings and the library</h2>
+    <ul>
+      <li><b>SETTINGS → PRELOAD THE GAME</b> starts the film once and keeps it loaded, so every
+          playtest after the first opens instantly instead of loading again. It costs about
+          fifteen megabytes of memory while the page is open.</li>
+      <li><b>ASSETS</b> lists every symbol in the game's library. <b>RELOAD THE LIST</b> asks the
+          film for the list again; <b>LOAD IMAGES</b> reads the pictures, four at a time.</li>
+      <li><b>SETTINGS → THE GAME'S OWN REPORT</b> reads back what the film noted while it ran,
+          which is what to look at when a playtest did not look like the map.</li>
     </ul>
 
     <h2>What is happening right now</h2>
@@ -424,7 +477,7 @@
 
 <div id="filmLog"></div>
 
-<div id="verBadge">Red Ball editor <b id="verText">v1.9.1</b> · <span id="verFilm">no film yet</span></div>
+<div id="verBadge">Red Ball editor <b id="verText">v1.9.2</b> · <span id="verFilm">no film yet</span></div>
 
 <div id="gameWrap">
   <div id="gameBar"><span id="barTitle">the game</span><b id="gameState">loading…</b>
@@ -597,7 +650,7 @@ window.RufflePlayer = window.RufflePlayer || {};
    * script and leaves a dead film and a black box.  In a Flash control the
    * LocalConnection is the whole point (it is how a playtest reaches the game
    * window that is already open), so that host keeps it. */
-  var PAGE_VERSION = "v1.9.1";
+  var PAGE_VERSION = "v1.9.2";
 
   /* Bumped only when the film's own library changes.  The kept library is keyed
      on this, not on the page version, so a page fix does not cost the visitor
@@ -927,6 +980,21 @@ window.RufflePlayer = window.RufflePlayer || {};
   };
 
   /** The film has answered: it is up, and whoever wanted it can go ahead. */
+  /** Run something that needs a live film, mounting one if none is up. */
+  var pendingTask = null;
+
+  function withFilm(task) {
+    if (gameReady && ruff) { task(); return; }
+    pendingTask = task;
+    setStatus("starting the game to answer that…", "busy");
+    startBridge();
+  }
+
+  /** Give the film back unless the page was told to keep it. */
+  function releaseFilm() {
+    if (!settings.preload) destroyFilm();
+  }
+
   function onReady(info) {
     if (gameReady) return;
     gameReady = true;
@@ -943,6 +1011,12 @@ window.RufflePlayer = window.RufflePlayer || {};
       pendingPlay = null;
       setStatus("the game is up — handing it the level", "ok");
       offerPlay(lvl);
+      return;
+    }
+    if (pendingTask) {
+      var task = pendingTask;
+      pendingTask = null;
+      task();
       return;
     }
     setStatus("the game is ready", "ok");
@@ -1014,6 +1088,7 @@ window.RufflePlayer = window.RufflePlayer || {};
     if (gameReady && ruff) {
       var ready = pendingPlay;
       pendingPlay = null;
+      try { if (typeof ruff.play === "function") ruff.play(); } catch (ePlay) {}
       offerPlay(ready);
       return;
     }
@@ -1039,8 +1114,16 @@ window.RufflePlayer = window.RufflePlayer || {};
   }
 
   function stopPlaytest() {
-    destroyFilm();
     expand(false);
+    if (settings.preload && gameReady && ruff) {
+      try { if (typeof ruff.pause === "function") ruff.pause(); } catch (ePause) {}
+      gameState.textContent = "loaded, waiting";
+      setStatus("the playtest is closed — the game stays loaded for the next one", "ok");
+      hint.textContent = "everything you drew is saved; PLAYTEST IN GAME opens instantly now";
+      draw();
+      return;
+    }
+    destroyFilm();
     setStatus("back in the editor", "ok");
     hint.textContent = "everything you drew is saved; press PLAYTEST IN GAME to run it again";
     draw();
@@ -1474,7 +1557,8 @@ window.RufflePlayer = window.RufflePlayer || {};
         if (!pic || !pic.ok) { setTimeout(step, 0); return; }
         pictureToImage(pic, function (img) {
           if (img) {
-            var made = { img: img, bx: pic.bx, by: pic.by, w: pic.w, h: pic.h };
+            var made = { img: img, bx: pic.bx, by: pic.by, w: pic.w, h: pic.h,
+              aw: pic.aw, ah: pic.ah, ox: pic.ox, oy: pic.oy };
             state.icons[job.k] = made;
             paintIcon(job.canvas, made);
             draw();
@@ -1553,18 +1637,13 @@ window.RufflePlayer = window.RufflePlayer || {};
 
   /** The surface of the highest block under (or just below) this point. */
   function surfaceAt(wx, wy) {
-    var best = null, i, it, def, hw, hh, top;
+    var best = null, i, it, r;
     for (i = 0; i < state.layout.length; i++) {
       it = state.layout[i];
-      def = blockDef(it.k);
-      if (!def) continue;
-      hw = def.w / 2;
-      hh = def.h / 2;
-      if (Math.abs(it.rot % 180) === 90) { hw = def.h / 2; hh = def.w / 2; }
-      if (wx < it.x - hw - 2 || wx > it.x + hw + 2) continue;
-      top = it.y - hh;
-      if (wy < top - 26 || wy > it.y + hh) continue;
-      if (best == null || top < best) best = top;
+      r = artRect(it);
+      if (wx < r.x - 2 || wx > r.x + r.w + 2) continue;
+      if (wy < r.y - 26 || wy > r.y + r.h) continue;
+      if (best == null || r.y < best) best = r.y;
     }
     return best;
   }
@@ -1609,10 +1688,14 @@ window.RufflePlayer = window.RufflePlayer || {};
       ctx.translate(at[0], at[1]);
       ctx.rotate(it.rot * Math.PI / 180);
       var def = blockDef(it.k);
-      if (icon && icon.img && def) {
-        // the icon arrives small (the game draws it at 64 pixels); the block's
-        // real size comes from the catalogue, so the picture is stretched to
-        // that and its own origin is stretched with it
+      if (icon && icon.img && icon.aw && icon.ah) {
+        // the art at its own size, on its own origin -- exactly where the game
+        // puts it.  The catalogue's w/h is the collision shape, and stretching
+        // the picture to that is what made a level look one way here and
+        // another way in the playtest
+        ctx.imageSmoothingEnabled = true;
+        ctx.drawImage(icon.img, icon.ox * z, icon.oy * z, icon.aw * z, icon.ah * z);
+      } else if (icon && icon.img && def) {
         var sx = (def.w || icon.w) / icon.w;
         var sy = (def.h || icon.h) / icon.h;
         ctx.imageSmoothingEnabled = true;
@@ -1703,14 +1786,32 @@ window.RufflePlayer = window.RufflePlayer || {};
 
   /* ---- the mouse ---- */
 
+  /** The rectangle a block really covers, in world pixels. */
+  function artRect(it) {
+    var icon = state.icons[it.k];
+    var def = blockDef(it.k);
+    var r;
+    if (icon && icon.aw && icon.ah) {
+      r = { x: it.x + icon.ox, y: it.y + icon.oy, w: icon.aw, h: icon.ah };
+    } else {
+      var w = def ? def.w : (icon ? icon.w : 40);
+      var h = def ? def.h : (icon ? icon.h : 20);
+      r = { x: it.x - w / 2, y: it.y - h / 2, w: w, h: h };
+    }
+    if (Math.abs(it.rot % 180) === 90) {
+      var cx = r.x + r.w / 2, cy = r.y + r.h / 2;
+      var t = r.w; r.w = r.h; r.h = t;
+      r.x = cx - r.w / 2;
+      r.y = cy - r.h / 2;
+    }
+    return r;
+  }
+
   function blockAt(wx, wy) {
     for (var i = state.layout.length - 1; i >= 0; i--) {
       var it = state.layout[i];
-      var icon = state.icons[it.k];
-      var def = blockDef(it.k);
-      var halfW = (def ? def.w : (icon ? icon.w : 40)) / 2 + 4;
-      var halfH = (def ? def.h : (icon ? icon.h : 20)) / 2 + 4;
-      if (Math.abs(wx - it.x) <= halfW && Math.abs(wy - it.y) <= halfH) return it;
+      var r = artRect(it);
+      if (wx >= r.x - 4 && wx <= r.x + r.w + 4 && wy >= r.y - 4 && wy <= r.y + r.h + 4) return it;
     }
     return null;
   }
@@ -2039,6 +2140,65 @@ window.RufflePlayer = window.RufflePlayer || {};
 
   try { if (localStorage.getItem("redball.theme") === "dark") applyTheme(true); } catch (eT2) {}
 
+  /* ---- settings ---- */
+  var settings = { preload: false };
+
+  function loadSettings() {
+    try {
+      var raw = localStorage.getItem("redball.settings.v1");
+      var o = raw ? JSON.parse(raw) : null;
+      if (o) settings.preload = !!o.preload;
+    } catch (eSt) {}
+  }
+
+  function saveSettings() {
+    try { localStorage.setItem("redball.settings.v1", JSON.stringify(settings)); } catch (eSt) {}
+  }
+
+  function paintSettings() {
+    var b = document.getElementById("preloadBtn");
+    if (!b) return;
+    b.textContent = settings.preload ? "ON" : "OFF";
+    b.className = "tbtn" + (settings.preload ? " go" : "");
+  }
+
+  loadSettings();
+
+  var preloadBtn = document.getElementById("preloadBtn");
+  if (preloadBtn) preloadBtn.onclick = function () {
+    settings.preload = !settings.preload;
+    saveSettings();
+    paintSettings();
+    if (settings.preload && gameReady && ruff) {
+      setStatus("the game is loaded and will stay loaded", "ok");
+    } else if (settings.preload) {
+      setStatus("the game will be loaded on your first playtest and kept", "ok");
+    } else if (gameReady && ruff && !isPlaying()) {
+      destroyFilm();
+      setStatus("the game is closed again", "");
+    }
+  };
+
+  var reportBtn = document.getElementById("reportBtn");
+  if (reportBtn) reportBtn.onclick = function () {
+    var out = document.getElementById("gameReport");
+    if (!out) return;
+    if (!gameReady || !ruff) {
+      out.textContent = "the game is not running — start a playtest, or turn PRELOAD on";
+      return;
+    }
+    out.textContent = "reading…";
+    Game.ask("rbDiag", [], function (res, err) {
+      out.textContent = (res && res.report) ? res.report : ("the game did not answer: " + (err ? err.message : "nothing"));
+    });
+  };
+
+  /** The page can be told by the film that the player wants out. */
+  window.rbLeave = function () {
+    if (isPlaying()) stopPlaytest();
+    return true;
+  };
+
   window.onresize = function () { placeGameWrap(); };
 
   document.getElementById("newMap").onclick = function () { newMap(); };
@@ -2111,15 +2271,110 @@ window.RufflePlayer = window.RufflePlayer || {};
 
   var assetsLoaded = false;
 
+  var assetsNote = document.getElementById("assetsNote");
+
+  function noteAssets() {
+    if (!assetsNote) return;
+    var total = lib.names ? lib.names.length : 0;
+    var have = 0;
+    for (var i = 0; i < total; i++) {
+      if (lib.art && lib.art[i] && lib.art[i].ok) have++;
+    }
+    assetsNote.textContent = total
+      ? have + " of " + total + " pictures loaded"
+      : "the library has not been read yet";
+  }
+
+  /** Ask the game for its list of symbols again. */
+  function reloadAssetList() {
+    withFilm(function () {
+      Game.ask("rbAssets", [], function (names, err) {
+        if (err || !names) {
+          if (assetsNote) assetsNote.textContent = "the game would not list its library";
+          releaseFilm();
+          return;
+        }
+        lib.names = names;
+        var art = [];
+        for (var i = 0; i < names.length; i++) {
+          art.push(lib.art && lib.art[i] && lib.art[i].ok ? lib.art[i] : null);
+        }
+        lib.art = art;
+        saveLib();
+        var gallery = document.getElementById("gallery");
+        if (gallery) gallery.setAttribute("data-built", "");
+        loadAssets();
+        noteAssets();
+        releaseFilm();
+      });
+    });
+  }
+
+  /** Read every picture in the library, four at a time. */
+  function loadAssetImages() {
+    withFilm(function () {
+      if (!lib.names || !lib.names.length) {
+        reloadAssetList();
+        return;
+      }
+      if (!lib.art) lib.art = [];
+      var at = 0;
+      var step = function () {
+        if (at >= lib.names.length) {
+          saveLib();
+          var gallery = document.getElementById("gallery");
+          if (gallery) gallery.setAttribute("data-built", "");
+          loadAssets();
+          noteAssets();
+          releaseFilm();
+          return;
+        }
+        var from = at;
+        var count = Math.min(4, lib.names.length - at);
+        at += count;
+        if (assetsNote) assetsNote.textContent = "reading pictures — " + at + " of " + lib.names.length;
+        Game.ask("rbAssetsRange", [from, count], function (res, err) {
+          if (!err && res && res.items) {
+            for (var i = 0; i < res.items.length; i++) {
+              var art = res.items[i];
+              lib.art[from + i] = art && art.ok ? art : null;
+            }
+            setTimeout(step, 0);
+            return;
+          }
+          // a film from before the runs: one at a time
+          var j = 0;
+          var one = function () {
+            if (j >= count) { setTimeout(step, 0); return; }
+            var which = from + j;
+            j++;
+            Game.ask("rbAsset", [which], function (a) {
+              lib.art[which] = a && a.ok ? a : null;
+              one();
+            });
+          };
+          one();
+        });
+      };
+      step();
+    });
+  }
+
+  var assetsReload = document.getElementById("assetsReload");
+  if (assetsReload) assetsReload.onclick = function () { reloadAssetList(); };
+  var assetsImages = document.getElementById("assetsImages");
+  if (assetsImages) assetsImages.onclick = function () { loadAssetImages(); };
+
   function loadAssets() {
     var gallery = document.getElementById("gallery");
     if (!lib.names || !lib.names.length) {
       gallery.textContent = lib.blocks
-        ? "the library has no names in it — press MY MAPS → READ THE GAME'S LIBRARY AGAIN"
-        : "the library has not been read yet";
+        ? "the library has no names in it — press RELOAD THE LIST"
+        : "the library has not been read yet; press RELOAD THE LIST to read it now";
+      noteAssets();
       return;
     }
-    if (gallery.getAttribute("data-built") === lib.stamp) return;
+    if (gallery.getAttribute("data-built") === lib.stamp) { noteAssets(); return; }
     gallery.innerHTML = "";
     gallery.setAttribute("data-built", lib.stamp);
     for (var i = 0; i < lib.names.length; i++) {
@@ -2141,6 +2396,7 @@ window.RufflePlayer = window.RufflePlayer || {};
       }
       gallery.appendChild(card);
     }
+    noteAssets();
   }
 
   /* ---------------------------------------------------------------- *
@@ -2224,7 +2480,8 @@ window.RufflePlayer = window.RufflePlayer || {};
         if (!pic || !pic.ok) return;
         pictureToImage(pic, function (img) {
           if (img) {
-            state.icons[key] = { img: img, bx: pic.bx, by: pic.by, w: pic.w, h: pic.h };
+            state.icons[key] = { img: img, bx: pic.bx, by: pic.by, w: pic.w, h: pic.h,
+              aw: pic.aw, ah: pic.ah, ox: pic.ox, oy: pic.oy };
             draw();
           }
         });
@@ -2309,7 +2566,9 @@ window.RufflePlayer = window.RufflePlayer || {};
             applyLibrary();
             bootProgress(1, "library read — " + lib.blocks.length + " blocks, " +
               lib.names.length + " pictures");
-            destroyFilm();
+            // with PRELOAD on the film that just read the library is the one
+            // the first playtest will use, so it is kept rather than thrown away
+            releaseFilm();
             setTimeout(finishBoot, 120);
           };
           var artNext = function () {
@@ -2559,7 +2818,9 @@ window.RufflePlayer = window.RufflePlayer || {};
     document.getElementById("assets").className = name === "assets" ? "on" : "";
     document.getElementById("help").className = name === "help" ? "on" : "";
     document.getElementById("maps").className = name === "maps" ? "on" : "";
+    document.getElementById("settings").className = name === "settings" ? "on" : "";
     if (name === "assets") loadAssets();
+    if (name === "settings") paintSettings();
     if (name === "maps") renderMaps();
     if (name === "editor") resize();
   }

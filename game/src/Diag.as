@@ -63,6 +63,22 @@ package
          }
       }
 
+      /** Everything noted so far, and the first failure, as one string. */
+      public static function report() : String
+      {
+         var out:String = failure == null ? "" : failure + "\n";
+         if(lines != null)
+         {
+            var i:int = 0;
+            while(i < lines.length)
+            {
+               out += String(lines[i]) + "\n";
+               i++;
+            }
+         }
+         return out;
+      }
+
       public static function fail(param1:String, param2:Error) : void
       {
          failure = param1 + ": " + (param2 == null ? "?" : param2.message);

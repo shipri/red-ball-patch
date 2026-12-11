@@ -201,6 +201,91 @@ package
          particles.setEmitterClip(holder);
          this.addChild(particles);
          addEventListener(Event.ENTER_FRAME,onEnterFrame);
+         this.watchWebMenu();
+      }
+
+      /**
+       * On the web the menu has one job: hand the window back to the page.
+       *
+       * The film is a playtest there, not a game: the levels list, the editor,
+       * the credits and the store buttons all lead somewhere a browser window
+       * cannot go, and the page already has its own version of every one of
+       * them.  So the menu is stripped to a single chip.  Only when the bridge
+       * is actually running -- a film opened on its own keeps its menu.
+       */
+      private function watchWebMenu() : void
+      {
+         if(!WebBridge.on())
+         {
+            return;
+         }
+         addEventListener(Event.ENTER_FRAME,this.onWebMenuFrame);
+      }
+
+      private function onWebMenuFrame(param1:Event) : void
+      {
+         var label:String = "";
+         try
+         {
+            label = currentLabel;
+         }
+         catch(e:Error)
+         {
+            return;
+         }
+         if(label != "menu_main")
+         {
+            return;
+         }
+         if(this.getChildByName("webExit") != null)
+         {
+            return;
+         }
+         this.tidyWebMenu();
+      }
+
+      private function tidyWebMenu() : void
+      {
+         var names:Array = ["playButton","creditsButton","highscoreButton","downloadButton",
+            "moreGamesButton","kingGamesButton","kingGameButton","menuButton","backButton",
+            "returnButton","editorButton","playedButton","nameButton","searchButton"];
+         var i:int = 0;
+         while(i < names.length)
+         {
+            var old:DisplayObject = this.getChildByName(String(names[i]));
+            if(old != null)
+            {
+               old.visible = false;
+               old.mouseEnabled = false;
+               old.mouseChildren = false;
+            }
+            i++;
+         }
+         this.addWebExit();
+      }
+
+      private function addWebExit() : void
+      {
+         var btn:Sprite = new Sprite();
+         var panel:Shape = new Shape();
+         Skin.chip(panel.graphics,190,30,Skin.GREEN,4);
+         btn.addChild(panel);
+         var label:PixLabel = new PixLabel("BACK TO THE EDITOR",1,Skin.INK,PixLabel.CENTER);
+         label.x = 95;
+         label.centreIn(30);
+         btn.addChild(label);
+         btn.x = stage.stageWidth / 2 - 95;
+         btn.y = stage.stageHeight - 56;
+         btn.name = "webExit";
+         btn.buttonMode = true;
+         btn.mouseChildren = false;
+         btn.addEventListener(MouseEvent.CLICK,this.onWebExit);
+         addChild(btn);
+      }
+
+      private function onWebExit(param1:MouseEvent) : void
+      {
+         WebBridge.leave();
       }
       
       public function backButtonHandler(param1:MouseEvent) : void

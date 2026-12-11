@@ -128,6 +128,7 @@ package
             ExternalInterface.addCallback("rbPlay",play);
             ExternalInterface.addCallback("rbReady",ready);
             ExternalInterface.addCallback("rbRemote",remote);
+            ExternalInterface.addCallback("rbDiag",diagText);
             Diag.note("bridge: installed");
             // No call out to the page from here.  A page that answers while
             // this is still running calls straight back into a player that is
@@ -380,6 +381,19 @@ package
       }
 
       /** Whether a page can talk to this copy of the game at all. */
+      /** Ask the page to close the playtest: the menu's only button on the web. */
+      public static function leave() : void
+      {
+         try
+         {
+            ExternalInterface.call("rbLeave");
+         }
+         catch(e:Error)
+         {
+            Diag.fail("bridge/leave",e);
+         }
+      }
+
       public static function on() : Boolean
       {
          return installed;
@@ -390,6 +404,12 @@ package
       private static function ready() : String
       {
          return info();
+      }
+
+      /** The film's own report: what ran, and the first thing that failed. */
+      private static function diagText() : String
+      {
+         return Json.stringify({"ok":true,"report":Diag.report()});
       }
 
       /** One small object saying what this game is and how much it has. */
@@ -543,7 +563,13 @@ package
          {
             return fail("that block has no picture");
          }
-         return picture(String(def.n),bmp,originX,originY,64);
+         var shape:Object = {
+            "aw":bmp.width,
+            "ah":bmp.height,
+            "ox":originX,
+            "oy":originY
+         };
+         return picture(String(def.n),bmp,originX,originY,64,shape);
       }
 
       /** A level from the page, as the game's own map code. */
@@ -915,7 +941,7 @@ package
       // ---- talk ---------------------------------------------------------------
 
       /** `{ ok, name, w, h, data }`, or a failure the page can show. */
-      private static function picture(param1:String, param2:BitmapData, param3:Number = 0, param4:Number = 0, param5:Number = 96) : String
+      private static function picture(param1:String, param2:BitmapData, param3:Number = 0, param4:Number = 0, param5:Number = 96, param6:Object = null) : String
       {
          if(param2 == null)
          {
@@ -956,6 +982,13 @@ package
             "by":param4,
             "data":b64(bytes)
          };
+         if(param6 != null)
+         {
+            for(var key:String in param6)
+            {
+               out[key] = param6[key];
+            }
+         }
          return Json.stringify(out);
       }
 

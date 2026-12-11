@@ -106,6 +106,8 @@ package
             }
          }
 
+         Diag.note("custom level: " + EditorState.layout.length + " parts, ball at " +
+            EditorState.startX + "," + EditorState.startY);
          this.Build(EditorState.layout);
          // what was actually built is what a recording of it should say
          var builtCode:String = EditorState.toCode();

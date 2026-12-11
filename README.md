@@ -428,6 +428,27 @@ its start.  Nothing on the page can reach a game on your own machine --
   tab or map) destroys it again — a wasm instance is 14 MB and keeps its own frame
   loop, so nothing of it is left running behind the editor.
 
+### Blocks are drawn where the game draws them
+
+The catalogue's `w`/`h` for a block is its **collision shape**, not the size of its
+art. `rbBlockIcon` therefore also hands back the art's own rectangle (`aw`, `ah`) and
+its origin (`ox`, `oy`), in world pixels, and the editor draws the picture at that
+rectangle on that origin — the same place `CustomLevel` puts the clip. Stretching the
+picture to the collision shape, which is what the editor used to do, is why a level
+could look one way on the board and another way in the playtest.
+
+### Preloading, the assets page, and the film's own report
+
+- `SETTINGS → PRELOAD THE GAME` keeps the film mounted between playtests (and after the
+  first-visit library read), so a playtest is a `rbPlay` call rather than a load. Off by
+  default: a wasm instance is ~15 MB and keeps a frame loop.
+- `ASSETS` lists `rbAssets` and reads pictures with `rbAssetsRange` on demand; both mount
+  a film only if none is up, and give it back afterwards unless preloading.
+- `rbDiag` returns `Diag.report()` — what the film noted and the first thing that failed.
+  `SETTINGS → READ IT` shows it.
+- On the web the film's menu is stripped to one chip, **BACK TO THE EDITOR**, which calls
+  `rbLeave` on the page: the playtest closes. A film run on its own keeps its menu.
+
 ### Where things sit on the map
 
 The point a spawn is placed at is the **top of the ball**, not its middle: the film's
