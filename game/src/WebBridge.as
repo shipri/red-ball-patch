@@ -605,7 +605,18 @@ package
          }
          if(bmp == null)
          {
-            return fail("that block has no picture yet");
+            // Nothing came off a level: fall back to the block's own symbol,
+            // which is drawn straight from the library and does not need a
+            // stage, a level or a frame to exist.  It is the same art at the
+            // size it was drawn at.
+            var direct:BitmapData = artOf(String(def.n));
+            if(direct == null)
+            {
+               return fail("that block has no picture yet");
+            }
+            bmp = direct;
+            originX = 0;
+            originY = 0;
          }
          // A block's picture is the bounds of its clip, not the pixels that
          // are actually drawn: a sparse block hands back a big empty box, and

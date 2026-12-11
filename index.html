@@ -616,7 +616,7 @@
 
 <div id="filmLog"></div>
 
-<div id="verBadge">Red Ball editor <b id="verText">v1.9.13</b> · <span id="verFilm">no film yet</span></div>
+<div id="verBadge">Red Ball editor <b id="verText">v1.9.14</b> · <span id="verFilm">no film yet</span></div>
 
 <div id="gameWrap">
   <div id="gameBar"><span id="barTitle">the game</span><b id="gameState">loading…</b>
@@ -645,6 +645,7 @@
     <div id="bootLog"></div>
     <div id="bootErr"></div>
     <button class="tbtn" id="bootRetry" type="button" style="display:none;margin-top:12px">TRY AGAIN</button>
+    <button class="tbtn" id="bootStop" type="button" style="display:none;margin-top:12px">STOP READING, USE WHAT IS THERE</button>
   </div>
 </div>
 
@@ -814,7 +815,7 @@ window.RufflePlayer = window.RufflePlayer || {};
    * script and leaves a dead film and a black box.  In a Flash control the
    * LocalConnection is the whole point (it is how a playtest reaches the game
    * window that is already open), so that host keeps it. */
-  var PAGE_VERSION = "v1.9.13";
+  var PAGE_VERSION = "v1.9.14";
 
   /* Bumped only when the film's own library changes.  The kept library is keyed
      on this, not on the page version, so a page fix does not cost the visitor
@@ -3435,6 +3436,29 @@ window.RufflePlayer = window.RufflePlayer || {};
     if (on) bootProgress(0.01, "reading the library again…");
   }
 
+  /** A read that will not finish is a read the visitor can end. */
+  var readAborted = false;
+
+  function showStop(on) {
+    var b = document.getElementById("bootStop");
+    if (b) b.style.display = on ? "inline-block" : "none";
+    if (on) readAborted = false;
+  }
+
+  (function () {
+    var b = document.getElementById("bootStop");
+    if (!b) return;
+    b.onclick = function () {
+      readAborted = true;
+      logLine("reading stopped by the visitor");
+      try { readAssets(); } catch (e) { finishBoot(); }
+    };
+  })();
+
+  function readAbortedNow() {
+    return readAborted;
+  }
+
   function bootMsg(text) {
     var el = document.getElementById("bootStep");
     if (el) el.textContent = text;
@@ -3513,8 +3537,23 @@ window.RufflePlayer = window.RufflePlayer || {};
 
   function libUsable(data) {
     if (!data || !data.blocks || !data.blocks.length) return false;
-    if (data.stamp !== LIB_VERSION) return false;
+    // the stamp only says which shape of library this is; a library with the
+    // pictures in it is worth keeping even if the page has moved on
+    if (data.stamp !== LIB_VERSION && !(data.icons && countPics(data.icons) >= 9)) return false;
     return true;
+  }
+
+  /**
+   * A library worth not asking about again.
+   *
+   * Some blocks never hand over a picture at all — they are built out of
+   * shapes the film cannot draw off-stage — and asking for ever because of
+   * them is how the loading screen got stuck.  Ninety in a hundred is a
+   * library that works.
+   */
+  function libraryGood() {
+    if (!lib.blocks || !lib.blocks.length) return false;
+    return iconCount() >= Math.floor(lib.blocks.length * 0.9);
   }
 
   function loadLibAsync(done) {
@@ -3613,22 +3652,17 @@ window.RufflePlayer = window.RufflePlayer || {};
     // be asked for it: stand them all up, wait, then read
     beginReading();
     silenceFilm();
-    if (fullRead) {
-      bootProgress(0.02, "running a level so the game's timelines are awake");
-      logLine("first load: playing a throwaway level while reading");
-      Game.ask("rbPlay", [JSON.stringify(READ_LEVEL), "reading the pictures"], function () {
-        setTimeout(extractWake, 1500);
-      });
-      return;
-    }
-    extractWake();
+    if (fullRead) logLine("first load: reading every block picture");
+    setTimeout(extractWake, fullRead ? 600 : 0);
   }
 
   function extractWake() {
     bootProgress(0.05, "waking the game's art up");
     logLine("reading the library from the film");
+    showStop(true);
     var rounds = 0;
     var wake = function () {
+      if (readAbortedNow()) { readAssets(); return; }
       Game.ask("rbWarmAll", [], function (res, err) {
         rounds++;
         var left = res && typeof res.left === "number" ? res.left : 0;
@@ -3682,10 +3716,27 @@ window.RufflePlayer = window.RufflePlayer || {};
       // first screenful and a bit, and the rest as it is used.
       var BOOT_ICONS = fullRead ? 10000 : 20;
 
+      var bestSeen = 0;
       var iconsDone = function () {
+        if (readAbortedNow()) { readAssets(); return; }
         var missing = [], i;
         for (i = 0; i < list.length; i++) {
           if (!icons[list[i].k]) missing.push(list[i].k);
+        }
+        var have = list.length - missing.length;
+        if (have > bestSeen) bestSeen = have;
+        else if (rounds > 0) {
+          // a pass that added nothing is a pass that will add nothing: the
+          // film cannot build what is missing, and asking again only makes
+          // the page look stuck
+          logLine("reading stopped: " + have + " of " + list.length + " pictures");
+          readAssets();
+          return;
+        }
+        if (new Date().getTime() - readStart > (fullRead ? 75000 : 12000)) {
+          logLine("reading timed out at " + have + " of " + list.length);
+          readAssets();
+          return;
         }
         if (missing.length && !fullRead) {
           logLine("first read: " + missing.length + " pictures left for later");
@@ -3710,6 +3761,7 @@ window.RufflePlayer = window.RufflePlayer || {};
           "another pass over " + missing.length + " block pictures");
         var at2 = 0;
         var step2 = function () {
+          if (readAbortedNow()) { readAssets(); return; }
           if (at2 >= missing.length) { setTimeout(iconsDone, fullRead ? 700 : 260); return; }
           var k = missing[at2++];
           Game.ask("rbBlockIcon", [k], function (pic) {
@@ -3721,6 +3773,7 @@ window.RufflePlayer = window.RufflePlayer || {};
       };
 
       var iconsNext = function () {
+        if (readAbortedNow()) { readAssets(); return; }
         if (at >= list.length || at >= BOOT_ICONS) { setTimeout(iconsDone, 160); return; }
         var from = at;
         var count = Math.min(4, list.length - at);
@@ -3776,6 +3829,7 @@ window.RufflePlayer = window.RufflePlayer || {};
             lib.stamp = LIB_VERSION;
             saveLib();
             applyLibrary();
+            showStop(false);
             bootProgress(1, "library read — " + lib.blocks.length + " blocks, " +
               lib.names.length + " pictures");
             // with PRELOAD on the film that just read the library is the one
@@ -3815,6 +3869,7 @@ window.RufflePlayer = window.RufflePlayer || {};
   }
 
   function finishBoot() {
+    showStop(false);
     var boot = document.getElementById("boot");
     if (boot) boot.className = "gone";
     renderMaps();
@@ -3828,7 +3883,7 @@ window.RufflePlayer = window.RufflePlayer || {};
     loadStore();
     syncTools();
     resize();
-    if (loadLib() && iconsComplete()) {
+    if (loadLib() && libraryGood()) {
       logLine("kept library: " + lib.blocks.length + " blocks, " + iconCount() + " pictures");
       bootProgress(1, "library ready — kept from the last visit (" + lib.blocks.length + " blocks)");
       setStatus("ready — " + lib.blocks.length + " blocks", "ok");
@@ -3845,7 +3900,7 @@ window.RufflePlayer = window.RufflePlayer || {};
   function bootAfterStore() {
     if (lib.blocks && lib.blocks.length) {
       logLine("kept library: " + lib.blocks.length + " blocks, " + iconCount() + " pictures");
-      if (!iconsComplete()) {
+      if (!libraryGood()) {
         // kept, but short of pictures: offer the one job that fixes it for
         // good, rather than leaving pictures to trickle in for ever
         var have = iconCount(), want = lib.blocks.length;
