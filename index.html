@@ -508,7 +508,7 @@
 
 <div id="filmLog"></div>
 
-<div id="verBadge">Red Ball editor <b id="verText">v1.9.8</b> · <span id="verFilm">no film yet</span></div>
+<div id="verBadge">Red Ball editor <b id="verText">v1.9.9</b> · <span id="verFilm">no film yet</span></div>
 
 <div id="gameWrap">
   <div id="gameBar"><span id="barTitle">the game</span><b id="gameState">loading…</b>
@@ -697,7 +697,7 @@ window.RufflePlayer = window.RufflePlayer || {};
    * script and leaves a dead film and a black box.  In a Flash control the
    * LocalConnection is the whole point (it is how a playtest reaches the game
    * window that is already open), so that host keeps it. */
-  var PAGE_VERSION = "v1.9.8";
+  var PAGE_VERSION = "v1.9.9";
 
   /* Bumped only when the film's own library changes.  The kept library is keyed
      on this, not on the page version, so a page fix does not cost the visitor
@@ -1037,6 +1037,17 @@ window.RufflePlayer = window.RufflePlayer || {};
     startBridge();
   }
 
+  /** Stop a film that is only being kept for later. */
+  function pauseFilm() {
+    if (!ruff || isPlaying()) return;
+    try { if (typeof ruff.pause === "function") ruff.pause(); } catch (eP) {}
+  }
+
+  function resumeFilm() {
+    if (!ruff) return;
+    try { if (typeof ruff.play === "function") ruff.play(); } catch (eP) {}
+  }
+
   /** Give the film back unless the page was told to keep it. */
   function releaseFilm() {
     if (!settings.preload) destroyFilm();
@@ -1144,6 +1155,7 @@ window.RufflePlayer = window.RufflePlayer || {};
 
   function offerPlay(lvl) {
     gameState.textContent = "handing over…";
+    resumeFilm();
     Game.ask("rbPlay", [JSON.stringify(lvl), playName], function (res, err) {
       if (err) {
         setStatus("could not reach the game: " + err.message, "");
@@ -1155,6 +1167,10 @@ window.RufflePlayer = window.RufflePlayer || {};
       }
       gameState.textContent = "playing";
       grabFocusSoon();
+      // The film is up and running a level now, which is the one state in
+      // which it builds art reliably.  Pictures the library is still short of
+      // are read while the level plays, quietly, and kept for next time.
+      if (!iconsComplete() && !filling) setTimeout(fillMissingPictures, 2500);
       setStatus("playing " + playName + " in the game — click it, then press a key", "ok");
       hint.textContent = "BACK TO EDITOR brings the map straight back";
     });
@@ -1644,6 +1660,16 @@ window.RufflePlayer = window.RufflePlayer || {};
 
   function drain() {
     if (draining) return;
+    if (!gameReady || !ruffHandle) {
+      // No player: the rows stay unanswered rather than being marked off, so
+      // they are read the next time one is up.
+      for (var q = 0; q < queue.length; q++) {
+        var el = queue[q].canvas;
+        if (el && el.parentNode) el.parentNode.setAttribute("data-done", "0");
+      }
+      queue.length = 0;
+      return;
+    }
     draining = true;
     var step = function () {
       if (!queue.length) { draining = false; return; }
@@ -1691,14 +1717,15 @@ window.RufflePlayer = window.RufflePlayer || {};
   // The bridge carries text: a block at 900 pixels is a few hundred kilobytes
   // of base64, and asking for seventeen of those at once is the freeze the
   // first open had.  One at a time, and only for what is being drawn.
-  var SHARP = 900;
+  var SHARP = 700;
 
   function pumpFull() {
-    if (fullBusy || !fullQueue.length || !gameReady) return;
+    if (fullBusy || !fullQueue.length || !gameReady || !ruffHandle) return;
     var k = fullQueue.shift();
     if (rawPics[k]) { pumpFull(); return; }
     fullBusy = true;
-    Game.ask("rbBlockIcon", [k, SHARP], function (pic) {
+    fullTried[k] = true;
+    Game.ask("rbBlockIcon", [k, Math.min(SHARP, fullSize[k] || SHARP)], function (pic) {
       fullBusy = false;
       var waiters = fullWant[k] || [];
       fullWant[k] = [];
@@ -1712,10 +1739,16 @@ window.RufflePlayer = window.RufflePlayer || {};
     });
   }
 
-  function askFullPic(k, cb) {
+  var fullTried = {};
+  var fullSize = {};
+
+  function askFullPic(k, cb, size) {
     if (rawPics[k]) { cb(rawPics[k]); return; }
+    if (fullTried[k]) return;          // asked once; a miss is a miss
+    if (!gameReady || !ruffHandle) return;
     if (!fullWant[k]) fullWant[k] = [];
     fullWant[k].push(cb);
+    fullSize[k] = Math.max(size || 0, fullSize[k] || 0);
     if (fullQueue.indexOf(k) < 0) fullQueue.push(k);
     pumpFull();
   }
@@ -2520,7 +2553,8 @@ window.RufflePlayer = window.RufflePlayer || {};
     }
     filling = true;
     logLine("filling in the missing pictures");
-    withFilm(function () {
+    resumeFilm();
+    var run = function () {
       warmLevels(function () {
         var round = 0;
 
@@ -2538,9 +2572,12 @@ window.RufflePlayer = window.RufflePlayer || {};
           var left = missingNow();
           logLine("pictures: " + iconCount() + " of " + lib.blocks.length +
             (left.length ? " (" + left.length + " still missing)" : " — complete"));
-          Game.ask("rbCool", [], function () {});
           filling = false;
-          if (!settings.preload) releaseFilm();
+          if (!isPlaying()) {
+            Game.ask("rbCool", [], function () {});
+            if (settings.preload) pauseFilm();
+            else releaseFilm();
+          }
           if (whenDone) whenDone();
         };
 
@@ -2577,7 +2614,11 @@ window.RufflePlayer = window.RufflePlayer || {};
 
         step(missingNow());
       });
-    });
+    };
+    // a film that is playing a level is the one thing that is certainly
+    // running: never start another, and never put this one down
+    if (isPlaying() && gameReady) run();
+    else withFilm(run);
   }
 
   /** Ask again for every block picture that is not in hand. */
@@ -2672,15 +2713,8 @@ window.RufflePlayer = window.RufflePlayer || {};
       if (icon && icon.ok) {
         try {
           pic.appendChild(pictureToCanvas(icon, 128));
-          (function (el, key) {
-            askFullPic(key, function (full) {
-              if (!el.parentNode) return;
-              try {
-                el.innerHTML = "";
-                el.appendChild(pictureToCanvas(full, 176));
-              } catch (eFull) {}
-            });
-          })(pic, b.k);
+          card._key = b.k;
+          card._pic = pic;
         } catch (ePic) {
           pic.textContent = "could not draw it";
           if (window.console && console.warn) console.warn("gallery: " + b.name, ePic);
@@ -2701,6 +2735,43 @@ window.RufflePlayer = window.RufflePlayer || {};
       gallery.appendChild(card);
     }
     noteAssets();
+    assetsVisible();
+    if (!assetsWatching) {
+      assetsWatching = true;
+      var again = function () { assetsVisible(); };
+      window.addEventListener("scroll", again, true);
+      window.addEventListener("resize", again);
+    }
+  }
+
+  /** Ask for the pictures of the asset cards that are on screen. */
+  var assetsWatching = false;
+  var assetsAsking = {};
+
+  function assetsVisible() {
+    var gallery = document.getElementById("gallery");
+    if (!gallery || !gallery.childNodes.length) return;
+    if (!gameReady || !ruffHandle) return;
+    var h = window.innerHeight || 800;
+    var cards = gallery.childNodes;
+    var asked = 0;
+    for (var i = 0; i < cards.length && asked < 6; i++) {
+      var card = cards[i];
+      if (!card || !card._key || assetsAsking[card._key]) continue;
+      var r = card.getBoundingClientRect();
+      if (r.bottom < -40 || r.top > h + 40) continue;
+      assetsAsking[card._key] = true;
+      asked++;
+      (function (el, key) {
+        askFullPic(key, function (full) {
+          if (!el.parentNode) return;
+          try {
+            el.innerHTML = "";
+            el.appendChild(pictureToCanvas(full, 176));
+          } catch (eFull) {}
+        }, 420);
+      })(card._pic, card._key);
+    }
   }
 
   /* ---------------------------------------------------------------- *
@@ -2967,10 +3038,11 @@ window.RufflePlayer = window.RufflePlayer || {};
             // the film stays up for it, and is put away when the pictures are
             // all in hand
             if (!iconsComplete()) {
-              logLine("first read short of pictures: finishing them in the background");
-              setTimeout(function () { fillMissingPictures(); }, 250);
+              logLine("first read short of pictures: finishing them now");
+              setTimeout(function () { fillMissingPictures(); }, 200);
             } else {
-              releaseFilm();
+              if (settings.preload) pauseFilm();
+              else releaseFilm();
             }
             if (extractThen) {
               var after = extractThen;

@@ -447,6 +447,18 @@ block that still has no picture, with the level and the symbol name.
 The boot read no longer fetches every library symbol's picture: the gallery is the
 block catalogue now, and symbol pictures are read on demand from ASSETS.
 
+### Nothing runs behind an idle page
+
+A Ruffle player left mounted kept its own frame loop going behind the editor: a full
+550×400 film animating at 31 fps for a page that was doing nothing. After a read or a
+playtest the player is `pause()`d (or destroyed when PRELOAD is off), `play()`d again for
+a playtest or a read, and nothing is ever asked of a player that is not there — an
+unanswered palette row is left unmarked so the next visit asks again.
+
+Pictures are also asked for one at a time, once per block per visit
+(`fullTried`/`pumpFull`), and only for what is actually on screen: the board asks for the
+blocks it draws, the ASSETS page asks for the cards in the viewport.
+
 ### Picture quality
 
 `rbBlockIcon(block, size)` takes a size: the palette's thumbnails are read once at 64
