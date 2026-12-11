@@ -466,7 +466,7 @@ package
                Records.clear(pub);
                self.fill();
                self.setStatus("ID " + pub + " NOW RUNS THIS MAP, AND ITS BOARD IS EMPTY",0x9BE86A);
-            });
+            },name);
             return;
          }
          this.setStatus("PUBLISHING " + name.toUpperCase() + "...",0x7FD4FF);

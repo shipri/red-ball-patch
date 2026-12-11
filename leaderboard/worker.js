@@ -209,7 +209,8 @@ async function top(url, env) {
 
   const limit = limitOf(url.searchParams.get("limit"), 10);
   const rows = await env.DB.prepare(
-    "SELECT id, name, time_ms FROM runs WHERE level = ? ORDER BY time_ms ASC, id ASC LIMIT ?"
+    "SELECT id, name, time_ms, created_at FROM runs WHERE level = ? " +
+      "ORDER BY time_ms ASC, created_at ASC, id ASC LIMIT ?"
   )
     .bind(level, limit)
     .all();
@@ -365,12 +366,15 @@ async function update(request, env) {
   if (!row) return bad("no level with that ID", 404);
   if (String(row.token) !== token) return bad("that level was published by another player", 403);
 
+  const name = body.name == null || body.name === "" ? row.name : cleanName(body.name);
+  if (!name) return bad("a name is 1 to 16 letters, spaces, _ - or .");
+
   const ip = request.headers.get("cf-connecting-ip") || "";
   const now = Date.now();
   const changed = await env.DB.prepare(
-    "UPDATE levels SET code = ?, updated_at = ? WHERE id = ? AND token = ?"
+    "UPDATE levels SET code = ?, name = ?, updated_at = ? WHERE id = ? AND token = ?"
   )
-    .bind(code, now, id, token)
+    .bind(code, name, now, id, token)
     .run();
   if (!changed || !changed.meta || !changed.meta.changes) {
     return bad("the level did not change — try again", 503);
@@ -379,7 +383,7 @@ async function update(request, env) {
   const removed = await env.DB.prepare("DELETE FROM runs WHERE level = ?").bind(id).run();
   const wiped = removed && removed.meta && removed.meta.changes != null ? Number(removed.meta.changes) : 0;
 
-  return json({ ok: true, id: String(id), name: row.name, creator: row.creator, wiped });
+  return json({ ok: true, id: String(id), name, creator: row.creator, code, wiped });
 }
 
 async function submit(request, env) {
@@ -447,7 +451,13 @@ async function submit(request, env) {
 
   const id = inserted && inserted.meta ? inserted.meta.last_row_id : null;
   const rank = await rankOf(env, level, time);
-  return json({ ok: true, id: id == null ? null : Number(id), rank, name: filed });
+  const same = await env.DB.prepare(
+    "SELECT COUNT(*) AS n FROM runs WHERE level = ? AND time_ms = ? AND name <> ?"
+  )
+    .bind(level, time, filed)
+    .first();
+  const tie = Number((same && same.n) || 0) > 0;
+  return json({ ok: true, id: id == null ? null : Number(id), rank, name: filed, tie });
 }
 
 async function rankOf(env, level, time) {

@@ -114,7 +114,9 @@ paste a code into, a name, and five things to do with it:
 - **PUBLISH UPDATE** -- lists the maps *this copy* published (by its player
   token) and puts the pasted map in place of one of them; that level's board
   is emptied as it goes, because every run on it was made on a map that no
-  longer exists.
+  longer exists. The name in the box is the level's name from then on: the
+  board's name for it and the name in **MY LEVELS** both change (PUBLISH
+  renames a kept map the same way).
 - **EXPLORE** (`ExploreScreen.as`) -- every published map, newest first, with
   its number, its name and who made it; the box at the top searches numbers,
   names and makers, and a row opens the level's card.
@@ -159,6 +161,12 @@ are written without comments.
 **There is no minimum time on a run.** The 1.2-second floor is gone from the
 game and the board's own floor is 1 ms, so a run of any length is filed; the
 only thing that is refused is a clock that never started (00:00.000).
+
+**Equal times are ties.** A run that lands exactly on a time already on the
+board is filed like any other, and the game says `TIE!!!!` with the rank it
+joins. Equal times share a rank (`rankOf` counts only strictly faster runs),
+the board orders them `time_ms, created_at, id` -- so the first run to set that
+time is the one on top -- and the board screen marks every tied row with a `=`
 
 Routes, all JSON:
 

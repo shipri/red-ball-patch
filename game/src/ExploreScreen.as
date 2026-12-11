@@ -2,6 +2,7 @@ package
 {
    import flash.display.Shape;
    import flash.display.Sprite;
+   import flash.events.Event;
    import flash.events.MouseEvent;
    import flash.text.TextField;
    import flash.text.TextFieldType;
@@ -35,6 +36,7 @@ package
       private var total:int = 0;
       private var busy:Boolean = false;
       private var entries:Array = [];
+      private var leaving:Boolean = false;
 
       public function ExploreScreen(param1:Preloader)
       {
@@ -148,6 +150,35 @@ package
          return s;
       }
 
+      /**
+       * Close, but not from inside the click.
+       *
+       * A clip that takes itself off the stage while its own click is still
+       * being dispatched is a half-removed clip: the next click has nothing to
+       * land on, which is a button that answers once and never again.  So the
+       * screen is marked gone here and taken off on the next frame.
+       */
+      private function leave() : void
+      {
+         if(this.leaving)
+         {
+            return;
+         }
+         this.leaving = true;
+         if(this.field != null)
+         {
+            this.field.text = "";
+         }
+         var self:ExploreScreen = this;
+         this.addEventListener(Event.ENTER_FRAME,function(param1:Event):void
+         {
+            if(self.parent != null)
+            {
+               self.parent.removeChild(self);
+            }
+         });
+      }
+
       private function onKey(param1:* = null) : void
       {
          try
@@ -197,6 +228,10 @@ package
 
       private function fill() : void
       {
+         if(this.leaving)
+         {
+            return;
+         }
          while(this.rows.numChildren > 0)
          {
             this.rows.removeChildAt(0);
@@ -278,10 +313,7 @@ package
          var id:String = s.name;
          if(id == "close")
          {
-            if(this.parent != null)
-            {
-               this.parent.removeChild(this);
-            }
+            this.leave();
             return;
          }
          if(id == "go")

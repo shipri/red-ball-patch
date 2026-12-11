@@ -127,6 +127,7 @@ package
          // a fresh run reads 00:00.000 until the first key is pressed, and a
          // replay is not a run at all: its time is on the bar
          this.clock.reset();
+         ++Diag.built;
          PlayedLevels.note(EditorState.toCode(),Published.playingName,Published.playingId);
          this.addEventListener(Event.REMOVED_FROM_STAGE,this.dispose);
 
@@ -233,7 +234,10 @@ package
             return;
          }
 
-         if(was > 0 && ms >= was)
+         // a run that lands exactly on the best time is a tie, not a loss: it
+         // is filed like any other, and the board says so too
+         var tie:Boolean = was > 0 && ms == was;
+         if(was > 0 && ms > was)
          {
             var slower:Number = (ms - was) / 1000;
             this.say(host,"RUN COMPLETED -- " + slower.toFixed(2) + "S SLOWER THAN YOUR PB " + Replay.clock(was),0xFFC24A);
@@ -249,7 +253,7 @@ package
          {
             Records.offer(local,ms);
          }
-         var better:String = was > 0 ? " " + ((was - ms) / 1000).toFixed(2) + "S BETTER THAN YOUR PB" : "";
+         var better:String = tie ? " -- A TIE WITH YOUR PB!" : (was > 0 ? " " + ((was - ms) / 1000).toFixed(2) + "S BETTER THAN YOUR PB" : "");
 
          if(id.length == 0)
          {
@@ -277,6 +281,12 @@ package
             {
                var filed:String = String(param2.name == null ? Profile.getName() : param2.name);
                Profile.setFiledName(filed);
+               // somebody else already has this exact time: that is a tie
+               if(Boolean(param2.tie) || tie)
+               {
+                  self.say(host,"TIE!!!! " + Replay.clock(ms) + " -- FILED AS " + filed + "  #" + int(param2.rank),0xFFC24A);
+                  return;
+               }
                self.say(host,"FILED AS " + filed + "  #" + int(param2.rank) + "  " + Replay.clock(ms),0x9BE86A);
                return;
             }

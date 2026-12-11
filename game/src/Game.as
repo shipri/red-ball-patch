@@ -27,6 +27,7 @@ package
    import flash.events.KeyboardEvent;
    import flash.events.MouseEvent;
    import flash.media.SoundChannel;
+   import flash.media.SoundMixer;
    import flash.media.SoundTransform;
    import flash.text.TextField;
    import flash.text.TextFormat;
@@ -414,7 +415,18 @@ package
             case 89:
                if(this.quitSprite.visible)
                {
-                  this.ExitGame();
+                  // a page playtest is not this game's own game: it is closed
+                  // by the page, which puts the editor back in front -- going
+                  // to this menu would leave the film on a menu the page is
+                  // not showing
+                  if(WebBridge.webRun)
+                  {
+                     WebBridge.leave();
+                  }
+                  else
+                  {
+                     this.ExitGame();
+                  }
                }
                break;
             case 78:
@@ -441,7 +453,7 @@ package
       {
          this.clearNotice();
          this.hideReplayBar();
-         if(this.m_currLevel)
+         if(this.m_currLevel && this.m_currLevel.parent == this)
          {
             removeChild(this.m_currLevel);
          }
@@ -587,6 +599,55 @@ package
          }
       }
       
+      /**
+       * The page has closed the playtest.
+       *
+       * The game stays exactly where it is: the level is let go -- its world,
+       * its bodies, its sounds -- the clock stops ticking, and the clip waits,
+       * invisible, for the next run.  Going back to the menu instead is what
+       * makes a session slower: a new frame means a new game, and every one of
+       * those carries a whole set of clips, sounds and listeners behind it.
+       */
+      public function webIdle() : void
+      {
+         this.removeEventListener(Event.ENTER_FRAME,this.Update);
+         this.pause = true;
+         this.quitSprite.visible = false;
+         this.pauseSprite.visible = false;
+         closeBoard();
+         Replay.stopGhosts();
+         Replay.stopWatching();
+         if(this.m_currLevel != null && this.m_currLevel.parent == this)
+         {
+            removeChild(this.m_currLevel);
+         }
+         this.m_currLevel = null;
+         try
+         {
+            SoundMixer.stopAll();
+         }
+         catch(e:Error)
+         {
+         }
+         this.visible = false;
+      }
+
+      /**
+       * The page has another level for the game it already has: build it here,
+       * in the same clip, and start ticking again.
+       */
+      public function webStart() : void
+      {
+         this.visible = true;
+         this.pause = false;
+         this.quitSprite.visible = false;
+         this.pauseSprite.visible = false;
+         this.removeEventListener(Event.ENTER_FRAME,this.Update);
+         this.m_currId = EDITOR_LEVEL;
+         this.SetLevel(EDITOR_LEVEL);
+         addEventListener(Event.ENTER_FRAME,this.Update);
+      }
+
       public function PressEsc() : void
       {
          if(!this.pause)
@@ -623,7 +684,7 @@ package
       {
          DiscordRPC.clear();
          this.hideReplayBar();
-         if(this.m_currLevel)
+         if(this.m_currLevel && this.m_currLevel.parent == this)
          {
             removeChild(this.m_currLevel);
          }

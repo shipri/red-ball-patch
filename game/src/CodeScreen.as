@@ -376,6 +376,9 @@ package
             }
             else
             {
+               // the name typed here wins: the level is renamed in MY LEVELS
+               // and the number it answers to is kept beside it
+               Levels.put(label,text,String(kept.id));
                Levels.markPublished(String(kept.id),made);
             }
             Published.playingId = made;
@@ -589,6 +592,7 @@ package
          this.busy = true;
          this.setStatus("REPLACING THE MAP OF ID " + param1 + "...",0x7FD4FF);
          var level:String = param1;
+         var label:String = this.mapName();
          Published.update(level,text,function(param1:Boolean, param2:Object):void
          {
             self.busy = false;
@@ -599,10 +603,18 @@ package
                return;
             }
             var wiped:int = param2.wiped == null ? 0 : int(param2.wiped);
+            // the name typed in this screen is the level's name from now on:
+            // on the board and in MY LEVELS
+            var kept:Object = self.keptFor(text);
+            if(kept != null)
+            {
+               Levels.put(label,text,String(kept.id));
+               Levels.markPublished(String(kept.id),level);
+            }
             Records.clear(level);
             self.closeSheet();
-            self.setStatus("ID " + level + " NOW RUNS THE PASTED MAP, AND ITS BOARD IS EMPTY (" + wiped + " RUNS WIPED)",0x9BE86A);
-         });
+            self.setStatus(PixelText.fit("ID " + level + " IS NOW \"" + label.toUpperCase() + "\", WITH THE PASTED MAP -- ITS BOARD IS EMPTY (" + wiped + " RUNS WIPED)",W - 32,1),0x9BE86A);
+         },label);
       }
 
       // ---- the sheet's own clicks -------------------------------------------

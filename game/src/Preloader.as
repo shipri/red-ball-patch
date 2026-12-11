@@ -245,10 +245,17 @@ package
          if(label == "game")
          {
             this.webInGame = true;
-            // the game's own menu button belongs to the game's own menu: in a
-            // playtest it only gets in the way, so it is hidden every frame
-            // the run is on screen
-            this.hideGameMenus();
+            // the tree walk is only worth its cost for a page playtest that is
+            // on screen: a warm level being read for its pictures is not
+            // drawn, and walking a thousand clips every frame to hide a menu
+            // nobody can see is a page that stutters while it works
+            if(!Preloader.webOnBreak && WebBridge.webRun)
+            {
+               // the game's own menu button belongs to the game's own menu: in
+               // a playtest it only gets in the way, so it is hidden every
+               // frame the run is on screen
+               this.hideGameMenus();
+            }
             return;
          }
          if(this.webInGame && !this.webLeaving)
@@ -361,11 +368,15 @@ package
          addChild(btn);
       }
 
+      /** Whether the game on this clip is parked between runs, not drawn. */
+      public static var webOnBreak:Boolean = false;
+
       /** A run has been started from the page: from here, a menu means leaving. */
       public function markWebRun() : void
       {
          this.webInGame = true;
          this.webLeaving = false;
+         Preloader.webOnBreak = false;
       }
 
       private function onWebExit(param1:MouseEvent) : void
@@ -1185,9 +1196,12 @@ package
       public function openLevelsScreen(param1:MouseEvent = null) : void
       {
          Diag.note("levels: click");
-         if(this.getChildByName("levelsScreen") != null)
+         // a screen that is already up is put away and built again: a list
+         // that answers the second time it is asked for is the whole point
+         var stale:Sprite = this.getChildByName("levelsScreen") as Sprite;
+         if(stale != null)
          {
-            return;
+            removeChild(stale);
          }
          try
          {
@@ -1250,7 +1264,8 @@ package
          {
          }
          Diag.note("code screen: open");
-         if(this.getChildByName("codeScreen") != null)
+         var open:Sprite = this.getChildByName("codeScreen") as Sprite;
+         if(open != null)
          {
             return;
          }
@@ -1277,9 +1292,11 @@ package
 
       public function openExploreScreen(param1:MouseEvent = null) : void
       {
-         if(this.getChildByName("exploreScreen") != null)
+         Diag.note("explore: open");
+         var stale:Sprite = this.getChildByName("exploreScreen") as Sprite;
+         if(stale != null)
          {
-            return;
+            removeChild(stale);
          }
          try
          {
@@ -1295,39 +1312,38 @@ package
       }
 
       /**
-       * Put the film back on its menu, with nothing left running.
+       * Put the film between runs, with nothing left running.
        *
        * A page playtest keeps its player: throwing the film away and mounting
        * a new one costs a download, a parse and a whole new player, and doing
        * that for every run is what made a session get slower the longer it
-       * went on.  So the page asks for this instead, and the film it already
-       * has goes back to the menu it started on.
+       * went on.  So the page asks for this instead, and the game it already
+       * has lets go of its level and waits -- it does not go back to the menu,
+       * because a menu is a different frame of this film, and a different
+       * frame is a different game: a new one built for every run, with the old
+       * one's clips, sounds and listeners still behind it.
        */
       public function webHome() : void
       {
          this.webLeaving = false;
          this.webInGame = false;
-         var i:int = this.numChildren - 1;
-         var game:Game = null;
-         while(i >= 0)
-         {
-            var child:DisplayObject = this.getChildAt(i);
-            if(child is Game)
-            {
-               game = child as Game;
-               break;
-            }
-            i--;
-         }
+         Preloader.webOnBreak = false;
+         var game:Game = this.findGame();
          if(game != null)
          {
+            // the level goes, the game stays: the next playtest is a level in
+            // the clip that is already here, not a new clip on a new frame
             try
             {
-               game.ExitGame();
+               game.webIdle();
+               Preloader.webOnBreak = true;
+               Diag.note("web: game parked between runs");
+               return;
             }
             catch(e:Error)
             {
                Diag.fail("web/home",e);
+               Preloader.webOnBreak = false;
             }
          }
          try
@@ -1338,6 +1354,49 @@ package
          {
          }
          Diag.note("web: back on the menu");
+      }
+
+      /** The game on this clip, or null: there is one at most. */
+      private function findGame() : Game
+      {
+         var i:int = this.numChildren - 1;
+         while(i >= 0)
+         {
+            var child:DisplayObject = this.getChildAt(i);
+            if(child is Game)
+            {
+               return child as Game;
+            }
+            i--;
+         }
+         return null;
+      }
+
+      /**
+       * A level from the page, in the game this film already has.
+       *
+       * A film that has run a playtest keeps its game parked; asking that one
+       * to start again is a level built in the clip that is already there.
+       * Only the very first playtest has to open the game's frame.
+       */
+      public function startWebLevel() : void
+      {
+         var game:Game = this.findGame();
+         if(game != null)
+         {
+            Preloader.webOnBreak = false;
+            game.webStart();
+            Diag.note("web: level started in the parked game");
+            return;
+         }
+         try
+         {
+            this.gotoAndStop("game");
+         }
+         catch(e:Error)
+         {
+            Diag.fail("web/start",e);
+         }
       }
 
       /** The editor failed to open: a plate that says why, and a way out. */

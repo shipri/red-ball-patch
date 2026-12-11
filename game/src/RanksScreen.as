@@ -236,16 +236,30 @@ package
          }
          var mine:String = Profile.hasName() ? Profile.getName() : "";
          this.setStatus(PixelText.fit(this.runsNow.length + " RUN" + (this.runsNow.length == 1 ? "" : "S") + " -- CLICK A ROW TO PICK IT, WATCH TO SEE IT, RACE TO RUN AGAINST IT",W - 16,1));
+         // the board arrives sorted fastest first, and equal times are ordered
+         // by who set them first: a row that shares its time with another one
+         // carries the same rank, marked so nobody reads it as a placing
          var i:int = 0;
+         var lastTime:int = -1;
+         var lastRank:int = 0;
          while(i < this.runsNow.length && i < ROWS)
          {
             var run:Object = this.runsNow[i];
-            this.row(i,int(run.id),String(run.name),int(run.time_ms),String(run.name) == mine);
+            var ms:int = int(run.time_ms);
+            var rank:int = i > 0 && ms == lastTime ? lastRank : i + 1;
+            var tied:Boolean = i > 0 && ms == lastTime;
+            if(!tied && i + 1 < this.runsNow.length && int(this.runsNow[i + 1].time_ms) == ms)
+            {
+               tied = true;
+            }
+            this.row(i,int(run.id),String(run.name),ms,String(run.name) == mine,rank,tied);
+            lastTime = ms;
+            lastRank = rank;
             i++;
          }
       }
 
-      private function row(param1:int, param2:int, param3:String, param4:int, param5:Boolean) : void
+      private function row(param1:int, param2:int, param3:String, param4:int, param5:Boolean, param6:int = 0, param7:Boolean = false) : void
       {
          var y:Number = ROW_Y + param1 * ROW_H;
          var tall:Number = ROW_H - 2;
@@ -277,7 +291,7 @@ package
             this.rows.addChild(tick);
          }
 
-         var rank:PixLabel = new PixLabel(String(param1 + 1),1,Skin.MUTED,PixLabel.RIGHT);
+         var rank:PixLabel = new PixLabel((param7 ? "=" : "") + String(param6 > 0 ? param6 : param1 + 1),1,param7 ? Skin.ink(0xC08A2E) : Skin.MUTED,PixLabel.RIGHT);
          rank.x = 44;
          rank.y = y;
          rank.centreIn(tall);

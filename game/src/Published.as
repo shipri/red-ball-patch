@@ -66,11 +66,12 @@ package
        * one and every run filed on it is deleted, because they were made on a
        * map that no longer exists.
        */
-      public static function update(param1:String, param2:String, param3:Function) : void
+      public static function update(param1:String, param2:String, param3:Function, param4:String = null) : void
       {
          var body:Object = {
             "id":param1,
             "code":param2,
+            "name":param4 == null ? "" : param4,
             "token":Profile.token()
          };
          Board.send2("/update",Json.stringify(body),param3);

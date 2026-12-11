@@ -305,11 +305,14 @@
      that is display:none is not asked to draw, and art that is not drawn is
      not there.  Off the side of the page instead. */
   /* Reading the library: the same size the playtest uses, at the same place,
-     with the page painted over it.  A player that is hidden, tiny or off the
-     page is not asked to draw -- and art that is not drawn is not built. */
+     in the same place on the page, drawing nothing.  A player that is hidden,
+     tiny or off the page is not asked to draw -- and art that is not drawn is
+     not built -- so the box keeps its 550x400 geometry and is made invisible
+     instead: geometry keeps the player drawing, `visibility` keeps the page
+     from painting it.  A background load is a load nobody sees. */
   #gameWrap.reading {
     display: block; position: fixed; left: 0; top: 0;
-    width: 550px; height: 400px; z-index: 0;
+    width: 550px; height: 400px; z-index: 0; visibility: hidden;
   }
   #main, header { position: relative; z-index: 1; background: var(--page); }
   #gameWrap.reading #gameBar { display: none; }
@@ -598,7 +601,8 @@
       whole film inside it, and the memory it takes is never given back to the browser — so
       mounting a fresh one for every playtest is a page that gets heavier with every run.
       The film is mounted once and stays: a playtest is a level inside the player that is
-      already running, and going back to the editor puts it on its menu. Only
+      already running, and going back to the editor lets go of the level and leaves the game
+      waiting, out of sight, for the next run. Only
       <b>SETTINGS → RESET THE GAME</b> throws a player away and fetches another.
     </p>
 
@@ -610,7 +614,8 @@
       <li><b>PUBLISH</b> gives a map a number anybody can type. <b>EXPLORE</b> on the game's
           menu lists every published map — newest first — with its number, its name and who
           made it, and the box at the top searches numbers, names and makers.</li>
-      <li><b>PUBLISH UPDATE</b> lists the maps this copy of the game published. Picking one
+      <li><b>PUBLISH UPDATE</b> lists the maps this copy of the game published, and takes the
+          name in the box on the level screen as the level's new name. Picking one
           replaces its map with the pasted one and empties its <b>board</b>, because every
           run on it was made on a map that no longer exists.</li>
       <li><b>A map that was never published has no board anywhere.</b> Its times are kept on
@@ -619,6 +624,10 @@
       <li>A run carries the code of the map it was made on as well as the number it belongs
           to, and the board refuses a run whose code is not the code that number publishes —
           so a run on one map can no longer appear on another map's board.</li>
+      <li><b>Equal times are ties.</b> A run that lands exactly on a time already on the
+          board is filed like any other and the game says <b>TIE!!!!</b>; equal times share
+          a rank, are marked <b>=</b> on the board, and are listed in the order they were
+          set — the first one to run it is the one on top.</li>
     </ul>
 
     <h2>Keys</h2>
@@ -649,7 +658,7 @@
 
 <div id="filmLog"></div>
 
-<div id="verBadge">Red Ball editor <b id="verText">v1.10.1</b> · <span id="verFilm">no film yet</span></div>
+<div id="verBadge">Red Ball editor <b id="verText">v1.10.2</b> · <span id="verFilm">no film yet</span></div>
 
 <div id="gameWrap">
   <div id="gameBar"><span id="barTitle">the game</span><b id="gameState">loading…</b>
@@ -848,7 +857,7 @@ window.RufflePlayer = window.RufflePlayer || {};
    * script and leaves a dead film and a black box.  In a Flash control the
    * LocalConnection is the whole point (it is how a playtest reaches the game
    * window that is already open), so that host keeps it. */
-  var PAGE_VERSION = "v1.10.1";
+  var PAGE_VERSION = "v1.10.2";
 
   /* Bumped only when the film's own library changes.  The kept library is keyed
      on this, not on the page version, so a page fix does not cost the visitor
@@ -1377,8 +1386,8 @@ window.RufflePlayer = window.RufflePlayer || {};
       }, 140);
     }
     paintSettings();
-    gameState.textContent = "on its menu";
-    setStatus("back in the editor — the game is on its menu", "ok");
+    gameState.textContent = "waiting";
+    setStatus("back in the editor — the game is waiting in the background", "ok");
     hint.textContent = "everything you drew is saved; PLAYTEST IN GAME starts the next run in the same game";
     draw();
     return;
@@ -1625,6 +1634,8 @@ window.RufflePlayer = window.RufflePlayer || {};
   function beginReading() {
     readingFilm = true;
     if (gameWrap) gameWrap.className = "reading";
+    // nothing is read aloud: a library load is not a game
+    silenceFilm();
   }
 
   function endReading() {

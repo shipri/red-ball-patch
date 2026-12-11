@@ -810,24 +810,13 @@ package
                }
                k--;
             }
-            // a run that is already on the stage would keep its own physics:
-            // take it off, then jump, so the frame builds the level again
-            var old:int = pre.numChildren - 1;
-            while(old >= 0)
-            {
-               var kid:DisplayObject = pre.getChildAt(old);
-               // only the class that is compiled in: `Level` is the game's
-               // own and referring to it here is what threw #1065 and made
-               // every playtest answer "could not start it"
-               if(kid is CustomLevel)
-               {
-                  pre.removeChildAt(old);
-               }
-               old--;
-            }
             webRun = true;
             pre.markWebRun();
-            pre.gotoAndStop("game");
+            // the level is built in the game this film already has.  Jumping
+            // to the game frame every time would build a new game for every
+            // run and leave the old ones behind -- one more clip, one more set
+            // of sounds, one more frame loop, every playtest
+            pre.startWebLevel();
             try
             {
                // let the page bring its own window forward, and take the

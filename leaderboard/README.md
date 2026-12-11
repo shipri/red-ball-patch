@@ -39,11 +39,11 @@ GET  /crossdomain.xml               the policy the game's own player wants
 GET  /levels?q=&limit=&offset=      { ok, total, levels:[...] }
 GET  /mine?token=                   { ok, levels:[...] }
 GET  /level?id=                     { ok, id, name, creator, code, created_at, updated_at }
-GET  /top?level=<id>&limit=         { ok, level, name, creator, runs:[{id,name,time_ms}] }
+GET  /top?level=<id>&limit=         { ok, level, name, creator, runs:[{id,name,time_ms}] }   fastest first, ties oldest first
 GET  /replay?id=<run>               { ok, id, level, name, time_ms, sample_ms, replay }
 POST /publish   {code,name,creator,token}   -> { ok, id, name, creator }
-POST /update    {id,code,token}             -> { ok, id, name, creator, wiped }
-POST /submit    {level,code,name,time_ms,deaths,replay,token,sample_ms}
+POST /update    {id,code,name,token}        -> { ok, id, name, creator, code, wiped }
+POST /submit    {level,code,name,time_ms,deaths,replay,token,sample_ms}   -> { ok, id, rank, name, tie }
 POST /wipe      {level,token,name}
 ```
 
@@ -53,7 +53,13 @@ pages.
 
 `/update` checks the token against the level's own token: only the copy of the
 game that published a level can replace its map. Replacing it deletes every run
-filed on it, because those runs were made on a map that no longer exists.
+filed on it, because those runs were made on a map that no longer exists. A
+`name` replaces the level's name; an update with no name keeps the one it has.
+
+`/top` orders `time_ms ASC, created_at ASC, id ASC`: equal times are listed in
+the order they were set, so the first run on a time is above the ones that
+matched it. `/submit` answers `tie: true` when another player already holds that
+exact time, and `rank` counts only strictly faster runs, so a tie shares a rank.
 
 ## A replay
 

@@ -5,6 +5,7 @@ package
    import flash.events.Event;
    import flash.events.KeyboardEvent;
    import flash.system.Capabilities;
+   import flash.system.System;
    import flash.text.TextField;
    import flash.text.TextFormat;
    import flash.ui.Keyboard;
@@ -22,6 +23,9 @@ package
    public class Diag
    {
       public static var enabled:Boolean = false;
+
+      /** How many levels this film has built: one per run, all being well. */
+      public static var built:int = 0;
 
       private static var root:DisplayObject;
       private static var tf:TextField;
@@ -67,6 +71,16 @@ package
       public static function report() : String
       {
          var out:String = failure == null ? "" : failure + "\n";
+         // what a game that gets slower looks like from inside: how many
+         // levels this film has built, and how big the player has grown
+         try
+         {
+            out += "levels built " + Diag.built + ", memory " + System.totalMemory + "KB\n";
+         }
+         catch(eMem:Error)
+         {
+            out += "levels built " + Diag.built + "\n";
+         }
          if(lines != null)
          {
             var i:int = 0;
